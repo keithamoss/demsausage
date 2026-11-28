@@ -7,8 +7,11 @@ import pandas as pd
 DATE_FORMAT = "%d/%b/%Y"
 START_DATE = datetime.strptime("01/Apr/2025", DATE_FORMAT)
 END_DATE = datetime.strptime("04/May/2025", DATE_FORMAT)
-LOG_FILE = "demsausage-fed2025-logs/nginx/access.log"
-FILTERED_LOG = "processed/access_filtered_1Apr_4May.log"
+LOG_FILE = "elections/federal-election-2025/logs/nginx/access.log"
+FILTERED_LOG = (
+    "elections/federal-election-2025/legacy/processed/"
+    "access_filtered_1Apr_4May.log"
+)
 
 
 # Function to check if log date is within range

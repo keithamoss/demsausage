@@ -1,7 +1,10 @@
 import pandas as pd
 
 # Define constants
-FILTERED_LOG = "processed/access_filtered_1Apr_4May.log"
+FILTERED_LOG = (
+    "elections/federal-election-2025/legacy/processed/"
+    "access_filtered_1Apr_4May.log"
+)
 
 # Step 2: Reload filtered log for further processing
 df = pd.read_csv(FILTERED_LOG, header=None, names=["log_entry"], engine="python")
@@ -19,8 +22,14 @@ table = ip_counts.to_markdown(index=False)
 
 # Print and save ASCII table
 print(table)
-with open("reports/ip_address/report.txt", "w") as f:
+with open(
+    "elections/federal-election-2025/legacy/reports/ip_address/report.txt",
+    "w",
+) as f:
     f.write(table)
 
 # Step 6: Save IP counts to CSV
-ip_counts.to_csv("reports/ip_address/report.csv", index=False)
+ip_counts.to_csv(
+    "elections/federal-election-2025/legacy/reports/ip_address/report.csv",
+    index=False,
+)
