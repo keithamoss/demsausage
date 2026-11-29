@@ -34,6 +34,8 @@ Status: decision and design. Nothing is built. Research was done on 2026-11-29 b
 2. **The elections list is deleted, not replaced.** `clear_elections_cache()` deletes the key on every election save, so requests miss until something repopulates it.
 3. **Nothing rebuilds after a memcached restart or eviction.** With `TIMEOUT: None`, keys come back only on the next edit, and every request in between falls through to Django.
 4. **The test suite needs a live Redis.** Signals enqueue real jobs, and only the loader's call is mocked in `tests/conftest.py`.
+5. **The data rebuild waits for Selenium.** The data and the screenshot are in one job, so fresh GeoJSON is delayed by a render that takes about 8–28s: a fixed 8s sleep, then up to 10 × 2s waiting for the loading indicator. During bursts it renders back-to-back.
+6. **An image miss serves the wrong picture.** On a memcached miss, `map_image` and `current_map_image` return a fixed 2019 federal election PNG and enqueue a screenshot (`election_views.py`, around lines 216–280). After a memcached restart, share-card crawlers get the 2019 map.
 
 ## 3. Options considered
 
@@ -61,7 +63,7 @@ None of the alternatives can hard-kill a hung synchronous task the way RQ's work
 
 ### 4.2 Change signal: a version column plus LISTEN/NOTIFY
 - Add `data_version` and `published_version` to `Elections`, plus `published_at` and `last_publish_error`.
-- A helper `mark_election_changed(election_id)` runs inside the caller's transaction. It increments `data_version` and calls `pg_notify('election_changed', '<id>')`. It replaces the `.delay()` calls in the signals, the loader and the views.
+- **One trigger for everything (decided).** A helper `mark_election_changed(election_id)` runs inside the caller's transaction. It increments `data_version` and calls `pg_notify('election_changed', '<id>')`. It replaces the `.delay()` calls in the signals, the loader and the views. Stall approvals and any other admin edit that changes public election data call it too (file 09 publishes on approval).
 - Postgres semantics this relies on:
   - Notifications are delivered **only on commit**. Rolled-back saves never fire, which fixes defect 1.
   - Identical payloads in one transaction are **merged**, so a load touching thousands of rows sends one message.
@@ -94,13 +96,15 @@ sweep():
 - The serialisers stay in Python. Building the GeoJSON in SQL (`json_agg` / `ST_AsGeoJSON`) is an optional speed-up if timing shows it's needed (section 7).
 
 ### 4.4 Where outputs are written
-- **Now:** keep memcached keys so nginx is unchanged, and have the startup sweep repopulate after a restart. That still leaves a miss window after a memcached restart.
-- **Better, near term:** also write files to a shared Docker volume and have nginx serve them with `try_files`, falling back to memcached and then Django during migration. Write to a temp file and `rename()` it into place, so readers never see a partial or missing file. Files survive restarts, which closes defect 3. Memcached could then be removed for these endpoints.
+- **First version (decided):** keep the memcached keys so nginx is unchanged. The startup sweep and the 30s sweep repopulate after a memcached restart. A miss window remains until that sweep finishes.
+  - To make it detectable, the sweep checks for missing keys, not only changed versions: a `get` per published key per election, which is cheap.
+- **Later:** also write files to a shared Docker volume and have nginx serve them with `try_files`, falling back to memcached and then Django during migration. Write to a temp file and `rename()` it into place, so readers never see a partial or missing file. Files survive restarts, which closes defect 3. Memcached could then be removed for these endpoints.
 - **With file 08 (S3/CloudFront):** write versioned immutable objects, then flip `manifest.json`. "Within seconds" needs the manifest's TTL cut from the planned 30s to a few seconds, or an invalidation on flip.
 
 ### 4.5 Map image (slow path)
 - Decouple it from the data rebuild. It can lag by minutes; the data mustn't.
-- Track `image_version` separately. Rebuild at most once every N minutes per changed election.
+- Track `image_version` separately. Keep today's behaviour (re-render after a change, coalesced), but on its own track, with a minimum gap of about 1 minute per election so bursts don't render back-to-back. The gap is proposed and needs confirming.
+- Replace the 2019 fallback (defect 6): on a miss, serve the last rendered image from a durable copy (a file on the volume or in Postgres) instead of the 2019 PNG.
 - Run Selenium in a **subprocess with a timeout** (`subprocess.run([... "manage.py", "render_map_image", id], timeout=60)`). That restores RQ's hard kill.
 - Later: replace Selenium and the fixed 8s sleep with a server-side map renderer. File 09 already plans a pre-rendered PNG per election in S3.
 
@@ -108,7 +112,7 @@ sweep():
 - States: `uploaded → processing → ready_for_review → approved → applying → applied`, plus `failed` and `cancelled`.
 - A partial unique constraint allows **one active import per election**, replacing the uniqueness flag.
 - **Processing** (parse, geocode, match, dedupe) writes to a staging table. Progress stages are fields on the row, so the admin UI polls the model instead of `job.meta`.
-- **Review:** admins see the diff against current data and reconcile it. This is the start of letting other admins run loads.
+- **Review and approve are in scope for the first version (decided).** After processing, the import stops at `ready_for_review`. An admin sees the diff against current data (added, removed, changed and unmatched booths) and must approve before it is applied. Reconciling individual differences, and letting other admins run imports, come later.
 - **Applying** is one transaction ending in `mark_election_changed()`.
 - **Runner:** the same process claims `uploaded` rows with `SELECT … FOR UPDATE SKIP LOCKED` and runs each in a subprocess with a timeout.
   - Retry once on crash: an `attempts` counter.
@@ -138,7 +142,11 @@ sweep():
 
 ## 7. Open questions
 - How long does a full-election rebuild take with the current serialisers, for example Federal 2025 with about 6,600 booths? Does it need the SQL path?
-- Serve published files from a volume now, or keep memcached until the S3 move?
-- Cadence for re-rendering the map image during election night (every 1 minute? every 5?).
-- Scope of the review and reconcile UI for imports in the first version, versus the current upload-and-apply.
-- Should stall approvals also go through `mark_election_changed()`? File 09 publishes on approval.
+- Confirm the roughly 1-minute minimum gap between map image renders per election.
+- What exactly the import diff shows, and whether an admin can approve a partial import.
+
+## 8. Decisions log
+- 2026-11-29: Replace Redis/RQ with the publisher and the `Import` model; RQ 3 is the fallback.
+- 2026-11-29: The first version keeps writing to memcached; files and S3 come later.
+- 2026-11-29: Import v1 includes review and approval before applying.
+- 2026-11-29: All changes to public election data, including stall approvals, go through `mark_election_changed()`.
