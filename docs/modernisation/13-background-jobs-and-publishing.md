@@ -138,10 +138,15 @@ sweep():
 - **Own code.** The loop, claiming, heartbeats and crash recovery need tests for restart, crash mid-publish, a missed notification and two publishers starting.
 - **No general task runner.** Any future one-off background job has to be added to the same process, or a library brought in (section 3).
 - **The listener connection drops.** Reconnect with backoff, and rely on the 30s sweep.
-- **Rebuild time sets freshness.** If the serialisers take several seconds per election, "within seconds" depends on it. Measure first (section 7).
+- **Rebuild time sets freshness.** The maintainer's estimate is about 6s to build the GeoJSON for a federal election, the largest case; this hasn't been measured.
+  - An edit arriving while the publisher is idle is live in about 6s.
+  - An edit arriving just after a rebuild started waits for that rebuild, then one more: about 12s worst case.
+  - Smaller state elections are proportionally faster.
+  - If that's too slow: build the GeoJSON in SQL (`json_agg` / `ST_AsGeoJSON`), or patch only the changed booths into the last published output. File 08's per-booth objects point the same way.
+  - Profile the serialisers first for N+1 queries.
 
 ## 7. Open questions
-- How long does a full-election rebuild take with the current serialisers, for example Federal 2025 with about 6,600 booths? Does it need the SQL path?
+- Is about 12s worst case on federal election night acceptable, or should the SQL or incremental path be in the first version?
 - Confirm the roughly 1-minute minimum gap between map image renders per election.
 - What exactly the import diff shows, and whether an admin can approve a partial import.
 
@@ -149,4 +154,5 @@ sweep():
 - 2026-11-29: Replace Redis/RQ with the publisher and the `Import` model; RQ 3 is the fallback.
 - 2026-11-29: The first version keeps writing to memcached; files and S3 come later.
 - 2026-11-29: Import v1 includes review and approval before applying.
+- 2026-11-29: The current Python serialisers are kept; federal GeoJSON takes about 6s (maintainer estimate). SQL and incremental builds are optional later optimisations.
 - 2026-11-29: All changes to public election data, including stall approvals, go through `mark_election_changed()`.
