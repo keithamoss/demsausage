@@ -106,7 +106,7 @@ sweep():
 - Track `image_version` separately. Keep today's behaviour (re-render after a change, coalesced), but on its own track, with a minimum gap of about 1 minute per election so bursts don't render back-to-back. The gap is proposed and needs confirming.
 - Replace the 2019 fallback (defect 6): on a miss, serve the last rendered image from a durable copy (a file on the volume or in Postgres) instead of the 2019 PNG.
 - Run Selenium in a **subprocess with a timeout** (`subprocess.run([... "manage.py", "render_map_image", id], timeout=60)`). That restores RQ's hard kill.
-- Later: replace Selenium and the fixed 8s sleep with a server-side map renderer. File 09 already plans a pre-rendered PNG per election in S3.
+- Replace Selenium with a server-side render: a cached basemap plus Pillow-drawn icons (file 14). Until then, Selenium runs in the subprocess above. File 09 already plans a pre-rendered PNG per election in S3.
 
 ### 4.6 `Import` model (polling place loader)
 - States: `uploaded → processing → ready_for_review → approved → applying → applied`, plus `failed` and `cancelled`.

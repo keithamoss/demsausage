@@ -19,6 +19,7 @@ The plan was split from one document, so section numbers (1 to 15) are kept and 
 | [11-electoral-boundaries-pipeline.md](11-electoral-boundaries-pipeline.md) | n/a | Flagged need: a source and pipeline for current boundaries across all jurisdictions (for point-in-polygon checks and the loader) |
 | [12-mui-upgrade.md](12-mui-upgrade.md) | n/a | Stub: investigate upgrading Material UI and the admin drawer backdrop fix |
 | [13-background-jobs-and-publishing.md](13-background-jobs-and-publishing.md) | n/a | Decision to replace Redis/RQ with a Postgres LISTEN/NOTIFY publisher and an `Import` model; options compared (RQ 3, Procrastinate, DBOS, Hatchet, Temporal, django.tasks) |
+| [14-map-image-rendering.md](14-map-image-rendering.md) | n/a | Replace the Selenium map screenshot with a cached Mapbox basemap plus Pillow-drawn booth icons; projection maths, icons, zoomed-in views |
 | [experiments/](experiments/) | n/a | Throwaway scripts behind the matcher and detector evidence |
 
 ## Notes
