@@ -2,6 +2,8 @@
 
 Status: decision and design. Nothing is built. Research was done on 2026-11-29 by reading the code here and the source, docs and issue trackers of each candidate.
 
+> For NSW 2027 the serverless public site design in [15-serverless-public-site.md](15-serverless-public-site.md) changes the sequencing: RQ stays through NSW and calls a new `publish_election()`; this publisher replaces only the trigger afterwards, and the scheduled sweep is replaced by an alarm. See its sections 5 and 12, which take precedence.
+
 ## 1. Decision
 - Replace the general-purpose job queue (Redis, RQ, django-rq, rq-dashboard) with two purpose-built pieces on the existing Postgres:
   1. A **publisher**: a Python process woken by Postgres `LISTEN/NOTIFY` that rebuilds an election's published data whenever its version changes.
