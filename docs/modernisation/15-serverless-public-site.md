@@ -94,12 +94,35 @@ What this means here:
 | F25 | Staging | **Yes, a second stack in the same account.** |
 | F26 | Cutover | **All at once.** |
 
-## 9. Follow-ups
+## 9. Decisions, round 2 (after the cost comparison)
+
+| Question | Decision |
+|---|---|
+| Traffic assumptions (1.5M page views, 30M CDN requests in an election month) | **Probably too high.** Re-estimate from real figures (see 9.1). |
+| Provider | **Not yet: verify prices first.** Check every (unverified) figure against the vendor pages or the AWS Pricing Calculator before choosing. |
+| Reaching Postgres from serverless | **All three remain options:** the database host **has IPv6** (Mapa's approach works); running **`cloudflared`** on the VM is acceptable; the **VM pulling** from the queue stays a live option. |
+| Email | **SES with one basic log pipeline, or stay on Mailgun.** Re-evaluate Cloudflare Email Service once it is out of beta. |
+
+### 9.1 What counts as a CDN request
+Each HTTP request the browser sends to our CDN is one billable request. Mapbox tiles and Google Fonts go to their own servers and don't count. Per visit, under this design:
+
+| Moment | Requests to our CDN | Notes |
+|---|---|---|
+| First visit | about 8-10 | `index.html`, the `index` and `vendor` JS bundles and CSS (`vite.config.ts` splits only `vendor`), favicons, `manifest.json` (PWA), `elections.json`, the data `manifest.json`, the points file. Icons are inlined by svgr, so they cost nothing. |
+| Repeat visit | about 4 | Hashed bundles come from the browser cache; HTML, the two manifests and the points file (if changed) are fetched. |
+| Click a single pin, or open a permalink | 1 | One booth object (or one tile). |
+| Click a cluster, or nearby search | up to 20 (per-booth) or 1-3 (tiles), or 0 (fatter points file) | Where the per-booth design multiplies requests. |
+| In-app navigation | 0-1 | The SPA doesn't reload the page. |
+
+So the real driver is **visits (sessions) × (about 8 + interactions × objects per interaction)**, not page views. With tiles or a fatter points file, an election month is roughly sessions × 10-12. The agent's 30M assumed about 20 per page view.
+
+## 10. Follow-ups
 
 1. **Cost comparison** of AWS vs Cloudflare against the A4 budget, including idle months and the Pi option. Drives B5, B6, B8 and E18. Done: [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md). Election month at the stated workload: AWS pay-as-you-go about US$42 (over budget), AWS with CloudFront's Pro flat-rate plan about US$32 (about US$21 with fewer object writes), Cloudflare about US$14-20. Idle: about US$0-5 for all three. The main cost drivers are request counts (per-booth fan-out) and publish writes, not bandwidth. Most AWS and Cloudflare figures were read through search results, not the vendor pages, so they need checking.
-2. **Mapa review.** Done (section 7). Open: does the Democracy Sausage database host have IPv6?
+2. **Mapa review.** Done (section 7). The database host has IPv6.
 3. **Production nginx logs**, to find which external API routes are used (C13).
 4. **Local emulator fidelity and cost** (LocalStack, MinIO, Miniflare) vs a shortcut plus staging (F24).
-5. **Email logging parity**: can SES (or the Cloudflare-side option) match Mailgun's sent, delivered, failed and opened logs (E21)?
+5. **Email**: decided as SES with a basic log pipeline, or Mailgun (section 9). Design the SES pipeline to show sent, delivered, failed and opened per stall.
+8. **Verify prices** on the vendor pages for both providers, then re-cost with real traffic (section 9.1).
 6. **Tiles vs a fatter points file**, measured on Federal 2025 data (C9).
 7. **Confirm the state election** that sets the deadline (A3). An all-at-once cutover (F26) close to an election is a risk; keeping Django as a fallback origin per path during the switch would allow a quick rollback.
