@@ -116,6 +116,12 @@ Each HTTP request the browser sends to our CDN is one billable request. Mapbox t
 
 So the real driver is **visits (sessions) × (about 8 + interactions × objects per interaction)**, not page views. With tiles or a fatter points file, an election month is roughly sessions × 10-12. The agent's 30M assumed about 20 per page view.
 
+### 9.2 Decisions, round 3
+- **Deadline: the NSW state election, March 2027** (A3).
+- **Traffic figures** come from Cloudflare analytics (supplied by the maintainer). Per-flow detail (for example `?ids=` calls and how many ids each carries) comes from the raw nginx logs.
+- **External API usage** is measured with a standalone script the maintainer runs on the production logs: [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py). It splits traffic by election period (default 42 days before to 3 days after election day) and between elections, classifies callers as first-party, other-site, bot/script or no-referer, and prints only counts and domains.
+- **Price verification**: the research sandbox's network allowlist is to be widened to the vendor pricing and docs hosts so the figures can be checked directly.
+
 ## 10. Follow-ups
 
 1. **Cost comparison** of AWS vs Cloudflare against the A4 budget, including idle months and the Pi option. Drives B5, B6, B8 and E18. Done: [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md). Election month at the stated workload: AWS pay-as-you-go about US$42 (over budget), AWS with CloudFront's Pro flat-rate plan about US$32 (about US$21 with fewer object writes), Cloudflare about US$14-20. Idle: about US$0-5 for all three. The main cost drivers are request counts (per-booth fan-out) and publish writes, not bandwidth. Most AWS and Cloudflare figures were read through search results, not the vendor pages, so they need checking.
@@ -125,4 +131,4 @@ So the real driver is **visits (sessions) × (about 8 + interactions × objects 
 5. **Email**: decided as SES with a basic log pipeline, or Mailgun (section 9). Design the SES pipeline to show sent, delivered, failed and opened per stall.
 8. **Verify prices** on the vendor pages for both providers, then re-cost with real traffic (section 9.1).
 6. **Tiles vs a fatter points file**, measured on Federal 2025 data (C9).
-7. **Confirm the state election** that sets the deadline (A3). An all-at-once cutover (F26) close to an election is a risk; keeping Django as a fallback origin per path during the switch would allow a quick rollback.
+7. **Deadline confirmed as NSW, March 2027** (A3). An all-at-once cutover (F26) close to an election is a risk; keeping Django as a fallback origin per path during the switch would allow a quick rollback.
