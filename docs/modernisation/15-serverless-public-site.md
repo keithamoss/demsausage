@@ -236,6 +236,15 @@ The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each c
 | Opt-out links | **Through the queue.** Recorded in the serverless store at once, so the notifier won't email that address again, and applied in Postgres on ingest. |
 | Link signing secret | **A separate HMAC key**, shared by Django and the functions through the provider's secrets store and Django's environment, instead of Django's `SECRET_KEY`. |
 
+### 10.11 Publishing scope, stats, captcha and logs (round 10)
+
+| Topic | Decision |
+|---|---|
+| Hidden and test elections | **Never published** to storage. Admins preview them in the admin site through Django. |
+| Sausagelytics stats for an active election | **Republished with each data publish**, so they are always in step with the map. The stats query adds to the build time (about 6 s for a federal election), so measure it; if it pushes freshness past the 5-15 s target, run it after the points flip in the same job. |
+| Turnstile | **On edits as well as new submissions.** |
+| Retention of function and CDN logs (which include IP addresses) | **Forever**, as the maintainer chose. Note for later: IP addresses are personal information under the Australian Privacy Principles (APP 11 says to destroy or de-identify data that is no longer needed). Small organisations may be exempt from the Privacy Act; check whether that applies. Storage cost at this volume is negligible. |
+
 ### 10.6 Trade-offs of a fully static public site in general
 Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
 - **Freshness has a floor:** rebuild time (about 6 s for a federal election) plus the manifest cache time or a purge.
