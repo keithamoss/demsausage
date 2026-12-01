@@ -194,6 +194,17 @@ The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each c
 | Redis image | **Official `redis:6.2`**, like-for-like. |
 | Write to memcached and storage until the switchover | **Storage only in staging.** Production keeps memcached only until the switchover. Publishing to production storage is tested at switchover. |
 
+### 10.8 Switchover and write-path decisions (round 7)
+
+| Topic | Decision |
+|---|---|
+| Filling production storage | **A one-off migration with brief downtime is acceptable**, at least two months before NSW polling day (27 March 2027), so by about **late January 2027**. Publish every election to production storage, check it, then flip the CDN rules. |
+| Order | **The staging load test and shadow mode come before any change to production.** Order: build, then staging (shadow mode, load test, dry-run switchover), then the production migration and switchover by late January, then about two months live before polling day. This replaces the earlier "a month before the election" timing for the load test. |
+| Rollback | **No rollback to Django.** The public Django stall endpoints are removed at the switchover; problems are fixed forward. This replaces doc 09 phase 6's "keep Django as a fallback origin". |
+| Django security fixes (mass assignment on public create and edit) | **Only in the new functions.** The Django endpoints are removed at the switchover, so no fix there. The allow-list goes into the shared schema (E18b). |
+| Write-path protections for NSW | **Turnstile on submit**, plus **HTML escaping of every user-supplied field in emails** (doc 06 #2). The per-IP limit in the function and idempotency keys are **not** in the first version. The election-month firewall rule (9.3) still applies. |
+| Shadow mode | **In staging**: replay real-shaped payloads against Django and the functions, and compare accept or reject and the ingested rows. |
+
 ### 10.6 Trade-offs of a fully static public site in general
 Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
 - **Freshness has a floor:** rebuild time (about 6 s for a federal election) plus the manifest cache time or a purge.
