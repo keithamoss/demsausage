@@ -128,6 +128,67 @@ So the real driver is **visits (sessions) × (about 8 + interactions × objects 
 - **Email: decided with the provider.** SES with a basic event log if AWS; on Cloudflare, a Worker calls SES or Mailgun (Cloudflare Email Service has no open tracking).
 - **Infrastructure tool: CDK if AWS**, reusing Mapa's CDK and OIDC `TrustStack` patterns; Wrangler or Terraform if Cloudflare.
 
+### 9.4 Decisions, round 5
+- **Admins never edit stall content**; they only approve, decline or match. So section 6's conflict handling is not needed. **Today's rule stands:** any public edit puts the stall back to Pending for re-review, even if an admin approved or declined the earlier version while the edit was queued. The version check in section 6 is dropped. Admin status changes still flow out to the serverless store.
+- **Share cards: per election only** (replaces D16). Every link shows its election's card. No edge function and no per-booth HTML. Booth links still work; only their preview is generic. The maintainer's concern was that a rich card gives people the answer without clicking through.
+- **Map images: national and per electorate** (replaces D17b). Per-booth images are dropped. Electorate images are for the embed builder and social sharing. The public site has no electorate pages today, so an electorate share card would need an electorate route (to be confirmed).
+- **Past elections: all, published once** and frozen, so old permalinks, Sausagelytics and embeds keep working without Django.
+- **Status page: admins only**, in the admin site, alongside the Discord alarms.
+- **Election-day operations: the maintainer alone, with a one-page runbook** (roll back CDN rules, drain or replay the queue, re-run a publish, pause submissions).
+- **Sequencing:** explore keeping RQ for now and having its regeneration job also write to storage (section 11).
+
+## 11. Option: keep RQ and publish to storage from the existing job
+
+Question: before doc 13 (Postgres publisher) is built, can the existing RQ job feed the static site, and does that weaken the goal of surviving the app and database servers being down?
+
+### 11.1 Outage survival is unaffected
+Whether the public site survives depends only on **where reads are served** (CDN plus object storage) and **where writes land** (functions plus queue). The publisher only decides **how fresh** the published data is while Django is up. When Django, Postgres, Redis or the worker are down, every option (RQ, doc 13's publisher, anything else) behaves the same: the last published version keeps being served, submissions queue, and nothing new is published. So option 3 gives the **same resilience** as building doc 13 first.
+
+### 11.2 What exists today (`django/demsausage/rq/jobs.py`, `custom_classes.py`, `signals.py`)
+- `task_regenerate_cached_election_data(election_id)` builds the GeoJSON and flat JSON from one queryset, writes them to memcached, then takes the Selenium screenshot in the same job. Timeout 90 s.
+- It is enqueued from signals on noms and polling-place changes, the loader (4 sites), `pollingplace_views.py:515`, `election_views.py:186` and `sausage/elections.py:65`.
+- It is deduplicated by name with `_ensure_task_is_unique_in_scheduled_jobs`: a new job is skipped only if one is already **queued**, not if one is **running**. So an edit during a rebuild queues exactly one more. **Coalescing already works.**
+
+### 11.3 What has to change for option 3
+
+| Change | Why | Size |
+|---|---|---|
+| A provider-agnostic `publish_election(election_id)`: build points, per-booth or tile objects, lookups and stalls; write them under a new version prefix; flip `manifest.json` last; prune to 5 versions | The real work, needed whatever the trigger | Medium |
+| Call it from the RQ job, alongside the memcached writes (kept until cutover so nginx keeps working) | The trigger | Small |
+| Move the screenshot out of the job into its own job (`task_generate_election_map_screenshot` already exists) | It holds fresh data back by 8-28 s, which breaks the 5-15 s target (doc 13 defect 5) | Small |
+| Wrap every `.delay()` in `transaction.on_commit` | Jobs run before commit and can publish pre-commit data. With durable storage the wrong data would persist until the next change, not just until a cache eviction (doc 13 defect 1) | Small, about 10 call sites |
+| Publish `elections.json` on every election save, instead of deleting the cache key | Doc 13 defect 2 | Small |
+| A scheduled "republish if stale" job (RQ's `--with-scheduler` already runs), comparing a per-election change marker with what was published | Without it, a lost job, a crash mid-publish or a failed storage write leaves the site stale until the next edit. This is the piece that starts to reimplement doc 13's version columns | Small to medium |
+| Replace `bitnami/redis:6.2-debian-10` with the official `redis` image | The image can no longer be pulled (doc 13). Needed anyway | Small |
+| Storage credentials and outbound access from the VM to S3 or R2 | Publishing writes from the VM | Small |
+| Backfill: a management command to publish every past election once | Section 9.4 | Small |
+
+### 11.4 Trade-offs
+
+For option 3:
+- **Least work before NSW.** The publish function is the bulk of the work, and it carries over unchanged. When doc 13 lands, only the trigger changes (`.delay()` becomes `mark_election_changed()`).
+- RQ keeps the hard timeout kill and the existing coalescing.
+- Storage is durable, so doc 13's memcached-restart defect (3) does not apply to the static site.
+
+Against:
+- Redis, the RQ worker and rq-dashboard stay through the election (three containers), and the custom RQ classes stay.
+- The tests still need a live Redis (doc 13 defect 4).
+- Two systems of record for "published or not": the RQ job state and the change marker for the stale sweep. Doc 13 replaces both with version columns.
+- Being stale is silent unless publish lag is alarmed. The Discord alarm (F23) needs the change marker anyway.
+
+### 11.5 Recommendation (to confirm)
+Take option 3 for NSW 2027, with the on-commit, screenshot-split, elections-list and stale-sweep fixes, which are all small. Build `publish_election()` independent of the trigger so doc 13 swaps only the trigger after the election.
+
+### 11.6 Trade-offs of a fully static public site in general
+Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
+- **Freshness has a floor:** rebuild time (about 6 s for a federal election) plus the manifest cache time or a purge.
+- **Everything dynamic must be precomputed:** lookups, stall-to-booth maps, stats. Anything not precomputed needs a function.
+- **Pending stalls aren't visible publicly** (approved-only permalinks, C12b).
+- **External query endpoints** (`nearby`, `lookup`, `search`) need a function if they must keep working (C13).
+- **Silent staleness** if publishing stops. It must be alarmed.
+- **Many objects per version** (per-booth or tiles times versions times elections), so pruning and backfill need care.
+- **No admin from the public side during an outage**, which has been accepted (A1).
+
 ## 10. Follow-ups
 
 1. **Cost comparison** of AWS vs Cloudflare against the A4 budget, including idle months and the Pi option. Drives B5, B6, B8 and E18. Done and price-checked against vendor sources (AWS bulk price list for ap-southeast-2, Cloudflare and Mailgun pages): [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md). Election month, USD: with the realistic request model (sessions × 10, 500k publish writes), AWS pay-as-you-go is about $5.50-5.75 (about $15-20 with WAF), AWS CloudFront Pro flat-rate about $20, and Cloudflare about $7.45. With the original high guess (30M requests, 2.5M writes): AWS about $43, AWS Pro about $32, Cloudflare about $16-22. Idle: $0-5 on all. Postmark and Resend prices, and the Pi electricity rate, are still unverified.
