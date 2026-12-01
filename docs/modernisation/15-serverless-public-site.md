@@ -254,6 +254,15 @@ The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each c
 | Cloud account access | **The maintainer only (with MFA), plus CI through GitHub OIDC.** No long-lived keys. |
 | Billing alarms | **US$5, US$20 and US$30 a month**, to Discord and email. |
 
+### 10.13 Public data, election end, search and tip-offs (round 12)
+
+| Topic | Decision |
+|---|---|
+| Fields in the public per-booth files | **Exactly what today's public API returns.** No fields dropped or added. |
+| When an election finishes | **The serverless store's stall copies expire** (TTL at election end), and **the functions reject submissions and edits** for finished elections (today's 400 and 418 rules). **Publishing stays live**: data and the map image keep republishing on change, because admins apply a few corrections that arrive by email in the days afterwards. No freeze at election end. "Published once and frozen" (C15) applies to past elections being backfilled, not to an election that has just finished. |
+| Mapbox address search | **Kept as is**, called directly from the browser. |
+| Election-day tip-offs (run out, red cross of shame) | **Same rules**, ported as they are: polling day only, `TIPOFF_RUN_OUT` forces `noms.run_out`, and no edits. |
+
 ### 10.6 Trade-offs of a fully static public site in general
 Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
 - **Freshness has a floor:** rebuild time (about 6 s for a federal election) plus the manifest cache time or a purge.
