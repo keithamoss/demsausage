@@ -245,6 +245,15 @@ The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each c
 | Turnstile | **On edits as well as new submissions.** |
 | Retention of function and CDN logs (which include IP addresses) | **Forever**, as the maintainer chose. Note for later: IP addresses are personal information under the Australian Privacy Principles (APP 11 says to destroy or de-identify data that is no longer needed). Small organisations may be exempt from the Privacy Act; check whether that applies. Storage cost at this volume is negligible. |
 
+### 10.12 Compression, errors, access and billing (round 11)
+
+| Topic | Decision |
+|---|---|
+| Compression of data files | **Measure first**, as part of the tiles vs points-file measurement. Compare on-the-fly CDN compression (brotli for browsers that ask, gzip or plain for everyone else) with pre-compressed brotli-11, by size and load time. Pre-compressed objects are served as stored, whatever the client asked for, so they'd need gzip and plain fallbacks chosen by `Accept-Encoding` at the edge. Clients without brotli: IE11, very old iOS and Android WebViews, and many non-browser clients (curl without `--compressed`, Python `requests` without the `brotli` package, older HTTP libraries), which matters for external API users. |
+| Form behaviour when submit or edit fails | **Show an error only**, as today. No automatic retry or saved draft. |
+| Cloud account access | **The maintainer only (with MFA), plus CI through GitHub OIDC.** No long-lived keys. |
+| Billing alarms | **US$5, US$20 and US$30 a month**, to Discord and email. |
+
 ### 10.6 Trade-offs of a fully static public site in general
 Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
 - **Freshness has a floor:** rebuild time (about 6 s for a federal election) plus the manifest cache time or a purge.
