@@ -96,7 +96,7 @@ What this means here:
 
 ## 9. Follow-ups
 
-1. **Cost comparison** of AWS vs Cloudflare against the A4 budget, including idle months and the Pi option. Drives B5, B6, B8 and E18. In progress: `experiments/serverless-cost-comparison.md`.
+1. **Cost comparison** of AWS vs Cloudflare against the A4 budget, including idle months and the Pi option. Drives B5, B6, B8 and E18. Done: [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md). Election month at the stated workload: AWS pay-as-you-go about US$42 (over budget), AWS with CloudFront's Pro flat-rate plan about US$32 (about US$21 with fewer object writes), Cloudflare about US$14-20. Idle: about US$0-5 for all three. The main cost drivers are request counts (per-booth fan-out) and publish writes, not bandwidth. Most AWS and Cloudflare figures were read through search results, not the vendor pages, so they need checking.
 2. **Mapa review.** Done (section 7). Open: does the Democracy Sausage database host have IPv6?
 3. **Production nginx logs**, to find which external API routes are used (C13).
 4. **Local emulator fidelity and cost** (LocalStack, MinIO, Miniflare) vs a shortcut plus staging (F24).
