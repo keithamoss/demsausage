@@ -205,6 +205,21 @@ The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each c
 | Write-path protections for NSW | **Turnstile on submit**, plus **HTML escaping of every user-supplied field in emails** (doc 06 #2). The per-IP limit in the function and idempotency keys are **not** in the first version. The election-month firewall rule (9.3) still applies. |
 | Shadow mode | **In staging**: replay real-shaped payloads against Django and the functions, and compare accept or reject and the ingested rows. |
 
+### 10.9 Ids, notifications and editing (round 8)
+
+| Topic | Decision |
+|---|---|
+| Stall ids | **ULID public id** for new stalls, used in edit and opt-out links and permalinks. `stalls.id` stays internal. Old numeric links can break. |
+| Stalls submitted before the switchover | **Their edit links break, and they are not backfilled** into the serverless store. Accepted, including for NSW stalls submitted before late January 2027. |
+| Discord pending count | **Counted from Postgres.** The Discord message exists to send admins to the pending queue, and they can only act on stalls that are already in Postgres. Doc 09's atomic counter, its decrement path and its reconcile are dropped. |
+| Admin notification | **Sent by Django after ingest**, not by a function. Nothing is posted during an outage, when nobody could approve anyway. |
+| Submitter confirmation email | **Sent immediately by the notifier function**, with the edit link, whether or not Django is up. |
+| Editing during an outage | **Works for every stall submitted after the switchover.** The edit link (ULID, token, HMAC signature) goes to a token-read function that checks the signature with a secret, then loads the stall from the serverless store. The store keeps the non-PII fields after ingest, until the election ends (E20). Saving updates the store and queues the edit; Django applies it on ingest and the stall returns to Pending. |
+
+**What "match" is, and why it needs no sync.** A stall submitted before an election's official polling places are loaded is "unofficial": it has a free-text `location_info` and no booth. After loading, an admin either **matches** it to an official booth (`MatchUnofficialStallView`, `stall_unofficial_views.py`, which sets `stall.polling_place` and leaves it Pending), or approves it as a new booth (`ApproveUnofficialStallView`). Both happen only while the stall is Pending. The public edit serializer already makes `location_info` and `polling_place` read-only (`StallsUserEditSerializer`, `serializers.py:981-998`), so **edits never change a stall's location**. Ingest keeps that rule: it applies the text fields only and never touches `polling_place`. The one visible effect is that the edit form shows the submitter's original location rather than the matched booth's name.
+
+**Consequence for section 6:** with admins unable to edit stalls, the count coming from Postgres and edits unable to touch location, **Django pushes nothing back to the serverless store**. Section 6's "admin changes flow out", the version check and the reconcile job are all dropped. The store holds what the submitter sent; Postgres owns status and booth.
+
 ### 10.6 Trade-offs of a fully static public site in general
 Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
 - **Freshness has a floor:** rebuild time (about 6 s for a federal election) plus the manifest cache time or a purge.
