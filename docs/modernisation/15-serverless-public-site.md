@@ -224,10 +224,11 @@ The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each c
 
 | Topic | Decision |
 |---|---|
-| Name of the data manifest | **`data/versions.json`**, not `manifest.json`. `public-redesign/public/manifest.json` is already the PWA web app manifest (`index.html:42`). Earlier mentions of `manifest.json` in docs 08, 09, 13 and this file mean the data manifest. |
-| How the data manifest works | Published data files are written under a new version folder on every publish and never change, so they are cached indefinitely. `versions.json` is a small file at a fixed URL naming each election's current version and file paths. The app fetches it first. A publish writes the full new version, then overwrites `versions.json` last, so nobody sees a partial set (the no-cache-miss rule). |
-| Cache time for `versions.json` | **About 5 s** at the CDN and in browsers. No purge calls. New data appears about 5 s after the flip, plus the build time (about 6 s for a federal election). |
-| Elections list and `versions.json` | **Kept separate.** |
+| Data manifest | **`data/elections.json` is the manifest.** The elections list carries each election's current data version and file paths, so there is no separate manifest file. Not called `manifest.json`, because `public-redesign/public/manifest.json` is already the PWA web app manifest (`index.html:42`). Earlier mentions of `manifest.json` in docs 08, 09, 13 and this file mean this file. |
+| How it works | Published data files are written under a new version folder on every publish and never change, so they are cached indefinitely. `elections.json` sits at a fixed URL and is fetched first, as the elections list already is today. A publish writes the full new version of an election's files, then rewrites `elections.json` last (written to a temporary key and then put in place), so nobody sees a partial set (the no-cache-miss rule). It is rewritten when any election's data is published and when any election's details change. |
+| Cache time for `elections.json` | **About 5 s** at the CDN and in browsers. No purge calls. New data appears about 5 s after the flip, plus the build time (about 6 s for a federal election). |
+| Why merged | It saves one round trip before the points file on every first load, and election details and data versions can't disagree. The cost (a slightly bigger file on the short cache, and one shared file every publish touches) is small. |
+| External `/api/0.1/elections/public/` | Served from a **separate copy published in today's exact shape**, so the extra version fields don't reach existing external users. |
 | Live updates to an open map | **No.** New data on reload only, as today. |
 | Tiles vs fatter points file (C9) | **Decided by measured load time**: first map plus first click on a throttled mobile profile, on Federal 2025 data. |
 | Offline (service worker caching the app shell and last points file) | **Wanted, but after NSW.** |
