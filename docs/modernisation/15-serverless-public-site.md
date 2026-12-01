@@ -133,6 +133,9 @@ So the real driver is **visits (sessions) × (about 8 + interactions × objects 
 - **Share cards: per election only** (replaces D16). Every link shows its election's card. No edge function and no per-booth HTML. Booth links still work; only their preview is generic. The maintainer's concern was that a rich card gives people the answer without clicking through.
 - **Map images: national and per electorate** (replaces D17b). Per-booth images are dropped. Electorate images are for the embed builder and social sharing. The public site has no electorate pages today, so an electorate share card would need an electorate route (to be confirmed).
 - **Past elections: all, published once** and frozen, so old permalinks, Sausagelytics and embeds keep working without Django.
+- **Electorate images: later**, after NSW 2027. National image only for NSW.
+- **No documented open-data feed.** Keep `/api/0.1` compatible for existing users and don't advertise anything new.
+- **Load test: on staging, about a month before the election**, with a dry-run switchover.
 - **Status page: admins only**, in the admin site, alongside the Discord alarms.
 - **Election-day operations: the maintainer alone, with a one-page runbook** (roll back CDN rules, drain or replay the queue, re-run a publish, pause submissions).
 - **Sequencing:** explore keeping RQ for now and having its regeneration job also write to storage (section 10).
@@ -178,6 +181,18 @@ Against:
 
 ### 10.5 Recommendation (to confirm)
 Take option 3 for NSW 2027, with the on-commit, screenshot-split, elections-list and stale-sweep fixes, which are all small. Build `publish_election()` independent of the trigger so doc 13 swaps only the trigger after the election.
+
+### 10.7 Decisions on each change (round 6)
+The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each change separately:
+
+| Change | Decision |
+|---|---|
+| `transaction.on_commit` around `.delay()` | **Fix.** Not observed in production, but the code shows the race: `approve` (`stall_views.py:180-239`, `@transaction.atomic`) saves noms (signal queues the job), then saves the stall and sends the Mailgun email before committing, so the worker can rebuild from pre-approval data. With durable storage, a missed approval would stay published until the next edit. Add a regression test. |
+| Split the screenshot from the data job | **Split, keep Selenium for NSW.** A single edit isn't delayed (GeoJSON is written before the screenshot), but under a burst with one worker each cycle is rebuild plus 8-28 s of screenshot. Screenshot job at most once a minute per election. Doc 14's Pillow render comes after NSW. |
+| Republish `elections.json` on every election save | **Yes.** |
+| Stale sweep | **Alarm only.** No scheduled republish; alarm on publish lag and republish by hand (runbook). |
+| Redis image | **Official `redis:6.2`**, like-for-like. |
+| Write to memcached and storage until the switchover | **Storage only in staging.** Production keeps memcached only until the switchover. Publishing to production storage is tested at switchover. |
 
 ### 10.6 Trade-offs of a fully static public site in general
 Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
