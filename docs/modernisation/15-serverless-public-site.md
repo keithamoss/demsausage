@@ -220,6 +220,21 @@ The maintainer accepted keeping RQ for NSW 2027 in principle, and decided each c
 
 **Consequence for section 6:** with admins unable to edit stalls, the count coming from Postgres and edits unable to touch location, **Django pushes nothing back to the serverless store**. Section 6's "admin changes flow out", the version check and the reconcile job are all dropped. The store holds what the submitter sent; Postgres owns status and booth.
 
+### 10.10 Freshness, client behaviour and links (round 9)
+
+| Topic | Decision |
+|---|---|
+| Name of the data manifest | **`data/versions.json`**, not `manifest.json`. `public-redesign/public/manifest.json` is already the PWA web app manifest (`index.html:42`). Earlier mentions of `manifest.json` in docs 08, 09, 13 and this file mean the data manifest. |
+| How the data manifest works | Published data files are written under a new version folder on every publish and never change, so they are cached indefinitely. `versions.json` is a small file at a fixed URL naming each election's current version and file paths. The app fetches it first. A publish writes the full new version, then overwrites `versions.json` last, so nobody sees a partial set (the no-cache-miss rule). |
+| Cache time for `versions.json` | **About 5 s** at the CDN and in browsers. No purge calls. New data appears about 5 s after the flip, plus the build time (about 6 s for a federal election). |
+| Elections list and `versions.json` | **Kept separate.** |
+| Live updates to an open map | **No.** New data on reload only, as today. |
+| Tiles vs fatter points file (C9) | **Decided by measured load time**: first map plus first click on a throttled mobile profile, on Federal 2025 data. |
+| Offline (service worker caching the app shell and last points file) | **Wanted, but after NSW.** |
+| Local development (F24) | **Decided with the provider** (Cloudflare's `wrangler dev` is close to production; AWS emulation is weaker). |
+| Opt-out links | **Through the queue.** Recorded in the serverless store at once, so the notifier won't email that address again, and applied in Postgres on ingest. |
+| Link signing secret | **A separate HMAC key**, shared by Django and the functions through the provider's secrets store and Django's environment, instead of Django's `SECRET_KEY`. |
+
 ### 10.6 Trade-offs of a fully static public site in general
 Separate from the trigger question. This is what serving everything from storage costs, whichever publisher is used:
 - **Freshness has a floor:** rebuild time (about 6 s for a federal election) plus the manifest cache time or a purge.
