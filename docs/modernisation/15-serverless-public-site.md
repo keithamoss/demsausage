@@ -122,6 +122,12 @@ So the real driver is **visits (sessions) × (about 8 + interactions × objects 
 - **External API usage** is measured with a standalone script the maintainer runs on the production logs: [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py). It splits traffic by election period (default 42 days before to 3 days after election day) and between elections, classifies callers as first-party, other-site, bot/script or no-referer, and prints only counts and domains.
 - **Price verification**: the research sandbox's network allowlist is to be widened to the vendor pricing and docs hosts so the figures can be checked directly.
 
+### 9.3 Decisions, round 4 (after price verification)
+- **Provider: wait for the Cloudflare traffic data.** Under the realistic model both fit: AWS pay-as-you-go is about US$5.50 while an election month stays under CloudFront's 10M free requests; Cloudflare is about US$7.45 regardless of traffic. The traffic numbers decide whether an election month stays under 10M requests.
+- **Abuse protection: a firewall in election months**, switched on by an infrastructure toggle, on top of Turnstile and the in-function per-IP limit. On Cloudflare that's a rate-limiting rule; on AWS, WAF (about US$10-14/month extra).
+- **Email: decided with the provider.** SES with a basic event log if AWS; on Cloudflare, a Worker calls SES or Mailgun (Cloudflare Email Service has no open tracking).
+- **Infrastructure tool: CDK if AWS**, reusing Mapa's CDK and OIDC `TrustStack` patterns; Wrangler or Terraform if Cloudflare.
+
 ## 10. Follow-ups
 
 1. **Cost comparison** of AWS vs Cloudflare against the A4 budget, including idle months and the Pi option. Drives B5, B6, B8 and E18. Done and price-checked against vendor sources (AWS bulk price list for ap-southeast-2, Cloudflare and Mailgun pages): [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md). Election month, USD: with the realistic request model (sessions × 10, 500k publish writes), AWS pay-as-you-go is about $5.50-5.75 (about $15-20 with WAF), AWS CloudFront Pro flat-rate about $20, and Cloudflare about $7.45. With the original high guess (30M requests, 2.5M writes): AWS about $43, AWS Pro about $32, Cloudflare about $16-22. Idle: $0-5 on all. Postmark and Resend prices, and the Pi electricity rate, are still unverified.
