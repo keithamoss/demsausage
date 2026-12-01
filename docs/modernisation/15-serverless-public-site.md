@@ -108,7 +108,7 @@ Each HTTP request the browser sends to our CDN is one billable request. Mapbox t
 
 | Moment | Requests to our CDN | Notes |
 |---|---|---|
-| First visit | about 8-10 | `index.html`, the `index` and `vendor` JS bundles and CSS (`vite.config.ts` splits only `vendor`), favicons, `manifest.json` (PWA), `elections.json`, the data `manifest.json`, the points file. Icons are inlined by svgr, so they cost nothing. |
+| First visit | about 7-9 | `index.html`, the `index` and `vendor` JS bundles and CSS (`vite.config.ts` splits only `vendor`), favicons, `manifest.json` (PWA), `elections.json` (which is also the data manifest, see 10.10), the points file. Icons are inlined by svgr, so they cost nothing. |
 | Repeat visit | about 4 | Hashed bundles come from the browser cache; HTML, the two manifests and the points file (if changed) are fetched. |
 | Click a single pin, or open a permalink | 1 | One booth object (or one tile). |
 | Click a cluster, or nearby search | up to 20 (per-booth) or 1-3 (tiles), or 0 (fatter points file) | Where the per-booth design multiplies requests. |
