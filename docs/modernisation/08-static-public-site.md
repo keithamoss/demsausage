@@ -2,6 +2,8 @@
 
 Detail and working notes live in `project_cache/PLAN.md`; this file is the summary.
 
+> Decisions made since this was written (fan-out vs tiles, freshness, `/by_ids/` cap, versions kept, share cards) are in [15-serverless-public-site.md](15-serverless-public-site.md), which takes precedence.
+
 ### Goals
 - Make the public site serverless so an election day does not depend on Django or the database.
 - Load at least as fast as production.

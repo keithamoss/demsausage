@@ -1,0 +1,105 @@
+# 15. Serverless public site: decisions
+
+Status: decisions captured from a question-and-answer session with the maintainer on 2026-11-30 and 2026-12-01. This file records **what was decided**. The designs behind the decisions are in [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Where this file and those disagree, this file wins.
+
+Nothing is built.
+
+## 1. Scope
+
+| # | Question | Decision |
+|---|---|---|
+| A1 | What survives Django and Postgres being down? | **Everything public**: the SPA's HTML and JS, all reads, and stall submit, edit, token read and opt-out. **Admin is down** during an outage. |
+| A2 | Map frozen while Django is down? | **Acceptable.** Submissions queue durably. Publishing stays in Django, and the map catches up when it returns. |
+| A3 | Deadline | **The next state election.** (Which one is to be confirmed.) |
+| A4 | Budget | **≤ US$5/month idle, ≤ US$30/month during an election.** Running on a local Raspberry Pi between elections is an option, but means maintaining two pathways; decide once the real cost is known (follow-up 1). |
+| — | Database access | **Postgres must only accept allowlisted IPs.** Nothing serverless may need an open database. |
+
+## 2. Platform
+
+| # | Question | Decision |
+|---|---|---|
+| B5 | Provider | **Open: compare AWS and Cloudflare costs first** against the A4 budget (follow-up 1). |
+| B6 | Domain layout | **Open.** Must account for external API customers whose routes need to keep working when Django is down (see C13). |
+| B7 | Data residency | **Australia preferred, flexible** where a service isn't offered there. |
+| B8 | Infrastructure as code | **Terraform with CI deploys via GitHub OIDC preferred.** A provider-native tool (CDK, Wrangler) is acceptable. Mapa already uses CDK with an OIDC `TrustStack` (section 7). |
+
+## 3. Read path
+
+| # | Question | Decision |
+|---|---|---|
+| C9 | Fan-out (many small GETs) vs tiles | **Compare spatial tiles against a fatter points file.** A fatter points file needs much more than address and wheelchair access: stall names, descriptions and the other card fields. Measure both on Federal 2025 data. Plain per-booth fan-out is not the default. |
+| C10 | Freshness (approval to public) | **Ideally 5-15 s; 30-60 s acceptable** if it is much simpler or cheaper. |
+| C10 | Principle | **No user ever gets a cache miss.** Federal GeoJSON takes several seconds to build, so the previous version is served until the next is fully written (versioned objects, manifest flipped last). |
+| C11 | Nearby search | **Client-side**, from the points file. |
+| C12 | `/by_ids/` cap | **20**, matching the map click limit (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)` of the pins within a 5 px hit tolerance; `/by_ids/` is what that click navigates to). |
+| C12b | Stall permalink lookup | **Approved stalls only.** Unapproved stall ids are not published. |
+| C13 | External API routes needed during an outage | **Unknown: check production nginx logs** (`project_cache/aws/analyse_api_usage.py`). |
+| C13b | External API compatibility | **Keep `/api/0.1` URLs and shapes as they are, ideally.** Breaking them with notice to customers is acceptable if necessary. |
+| C14 | Booth ids | **Today's numeric ids.** Add redirects or an old-to-new mapping when the Booth/Venue model (file 02) lands. |
+| C15 | Versions | **Keep the last 5 versions** of an active election for rollback by flipping the manifest. Past elections are published once and frozen. |
+
+## 4. Share cards and map images
+
+| # | Question | Decision |
+|---|---|---|
+| D16 | Share-card granularity | **Per election and per booth.** Crawlers don't run JS, so this needs per-route HTML: an edge function that rewrites the SPA's meta tags, or pre-rendered HTML per booth. |
+| D17 | Where map images live | **In storage at stable URLs** (for example `/data/{election}/og.png`), written by the publisher. The old `/api/0.1/map_image` routes are rewritten to them. |
+| D17b | Zoomed-in images | **Per electorate and per booth**, as well as national. A federal election has about 6,600 booth images, re-rendered when that booth's noms change (file 14). |
+
+## 5. Write path
+
+| # | Question | Decision |
+|---|---|---|
+| E18 | Function language | **Chosen with the provider** (Workers favour TypeScript; Lambda suits Python, which reuses Django's validation and HMAC code). |
+| E18b | Payload contract | **One schema (OpenAPI or JSON Schema)** for the stall submission, used by Django, the functions and the form, with contract tests in CI. |
+| E19 | Queue to Postgres ingest | **Open.** The VM pulling from the queue (a loop in doc 13's `manage.py background`) works and keeps the allowlist. **Explore a serverless push first**, using Mapa's IPv6 approach (section 7). |
+| E20 | Retention of stall data in the serverless store | **After ingest, strip PII (email, IP), keep the stall fields the edit form needs**, so editing works during an outage. See the sync design in section 6. |
+| E21 | Email provider | **Single provider for Django and the functions**, only if it gives the same sent, delivered, failed and opened logging as Mailgun today. |
+| E22 | Link expiry | **Edit links expire when the election is over. Opt-out links never expire.** |
+
+## 6. Keeping Postgres and the serverless store in sync
+
+Raised by E20. Proposed design, to be confirmed:
+
+- **Ownership.** The serverless store owns a stall until it is ingested. After that, **Postgres is authoritative**, and the serverless copy is a cache of the non-PII fields the edit form needs.
+- **Admin changes flow out.** Every admin change to a stall (approve, decline, edit, match, delete) bumps a `version` on the stall and calls a "stall changed" step. That step pushes the new state to the serverless store **outbound from Django**, the same way the publisher pushes data, so nothing needs inbound database access. This generalises file 09's "stall resolved" step, which also maintains the Discord pending counter.
+- **Public edits flow in.** A public edit writes the new fields, plus the `version` it was based on, to the serverless store and the queue. On ingest:
+  - versions match: apply it, bump the version, and the stall returns to Pending;
+  - versions differ (an admin changed it meanwhile): apply nothing automatically, and flag it in the admin review queue as a conflict.
+- **Reconcile.** A scheduled job compares the two (status, version, pending count) once the queue is empty, alerts on a difference, and repairs the serverless store from Postgres.
+- **Expiry.** Items get a TTL at election end plus a margin. That matches E22 (edits stop when the election is over). Opt-out needs only the signed link and the stall id, not the stored item.
+
+## 7. Mapa's approach to Lambdas reaching an allowlisted database
+
+From `keithamoss/mapa` (`README.md`, `cdk/lib/mapa-infra-stack.ts`, `cdk/lib/mapa-app-stack.ts`):
+
+- Django runs **inside Lambda** (Docker image from ECR, 2 GB, function URL behind CloudFront). A second Lambda runs cron.
+- The Lambdas sit in a **dual-stack VPC with public subnets and no NAT gateway** (`natGateways: 0`). The VPC gets an Amazon-provided IPv6 `/56`; each subnet gets a `/64`, with a `::/0` route to the internet gateway.
+- The Lambdas set `ipv6AllowedForDualStack: true`, and connect to Postgres (on EC2) **over IPv6**. The database's security group allows TCP 5432 from each subnet's IPv6 `/64` only. **That is the allowlist: the VPC's own IPv6 range, at no cost.** An Elastic IPv4 was rejected at about US$3.60/month; a NAT gateway at about US$40/month.
+- Deployed with **AWS CDK** (TypeScript), with a `TrustStack` that sets up GitHub Actions OIDC. Secrets are in Secrets Manager.
+- The README notes outbound internet "still works" with no NAT and no egress-only gateway, without an established reason.
+
+What this means here:
+- A serverless ingest Lambda could connect to Postgres the same way, **if the Democracy Sausage database host has IPv6** and its firewall can allow a `/64`.
+- **Unverified and worth testing:** with no NAT, a Lambda in that VPC probably reaches the internet over IPv6 only. Every outbound call the functions make (SES or Mailgun, Discord, Turnstile `siteverify`, SQS, DynamoDB, Secrets Manager) would need an IPv6 or dual-stack endpoint, or a VPC endpoint. Gateway endpoints for S3 and DynamoDB are free; interface endpoints (SQS, Secrets Manager) cost about US$7-8/month each per AZ (unverified), which would break the idle budget. Mapa's "it still works" may be because its outbound targets happen to be IPv6-capable.
+- A split avoids that: the public-facing functions run **outside** a VPC (full internet, no database), and only a small ingest function runs **inside** the IPv6 VPC (database only). An SQS event source mapping invokes the in-VPC function without the function itself calling SQS.
+- Mapa runs all of Django in Lambda. That isn't the goal here (admin stays on the VM), but it is a proven route if the VM is ever retired.
+
+## 8. Operations
+
+| # | Question | Decision |
+|---|---|---|
+| F23 | Monitoring | **Sentry for the functions, alarms to Discord, and a status page** (last publish time, publish lag, queue depth). |
+| F24 | Local development | **Leaning to both**: a local shortcut (frontend reads published files from disk, posts straight to Django) by default, plus an emulation profile. Needs evidence on how faithful the emulators are, and their cost (follow-up 4). A cloud staging stack exercising the real code paths is an acceptable substitute for emulation. |
+| F25 | Staging | **Yes, a second stack in the same account.** |
+| F26 | Cutover | **All at once.** |
+
+## 9. Follow-ups
+
+1. **Cost comparison** of AWS vs Cloudflare against the A4 budget, including idle months and the Pi option. Drives B5, B6, B8 and E18. In progress: `experiments/serverless-cost-comparison.md`.
+2. **Mapa review.** Done (section 7). Open: does the Democracy Sausage database host have IPv6?
+3. **Production nginx logs**, to find which external API routes are used (C13).
+4. **Local emulator fidelity and cost** (LocalStack, MinIO, Miniflare) vs a shortcut plus staging (F24).
+5. **Email logging parity**: can SES (or the Cloudflare-side option) match Mailgun's sent, delivered, failed and opened logs (E21)?
+6. **Tiles vs a fatter points file**, measured on Federal 2025 data (C9).
+7. **Confirm the state election** that sets the deadline (A3). An all-at-once cutover (F26) close to an election is a risk; keeping Django as a fallback origin per path during the switch would allow a quick rollback.
