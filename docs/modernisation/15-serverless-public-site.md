@@ -48,7 +48,9 @@ Django after ingest ─► Discord ping with the pending count
 - **`data/elections.json` is the manifest.** Each election's entry carries its current data version and file paths. It is fetched first, as the elections list already is today. It is not called `manifest.json` because `public-redesign/public/manifest.json` is the PWA web app manifest.
 - **Publishing order:** write the full new version, then rewrite `elections.json` last (to a temporary key, then into place). Readers always get a complete set.
 - **Caching:** versioned files are immutable and cached indefinitely. `elections.json` is cached about 5 s at the CDN and in browsers. No purge calls. Freshness is the build time (about 6 s for a federal election) plus up to 5 s.
-- **Versions kept:** the last 5 per active election, for rollback by pointing `elections.json` at an earlier one.
+- **Versions kept: by age and count.** A version is deleted only once it is **over 24 hours old and not among the last 5**. The last 5 allow rollback by pointing `elections.json` at an earlier one; the 24 hours protect open tabs. An open map doesn't refresh itself, so a tab opened at 10:00 on v42 still asks for v42's booth or tile files when someone clicks at 10:20, by which time election-night publishing may be at v150.
+- **Content-hashed files.** Booth or tile files are named by a hash of their contents and shared between versions; each version is an index of the files it uses. A publish writes only the files that changed, which also cuts write costs a lot. A file is deleted only when no kept version refers to it.
+- **A second file for card details is expected.** Today's points file holds only `id`, `noms`, `name`, `premises`, `state` and `ec_id` (`serializers.py:777-783`, about 290 KB gzipped for 6,630 booths), while the card (`pollingPlaceCard.tsx`) also needs `address`, `booth_info`, `entrance_desc`, `divisions`, the wheelchair fields and the stall's name, description, opening hours and noms, several of them free text.
 - **Hidden and test elections are never published.** Admins preview them through Django.
 - **Public fields** are exactly what today's public API returns.
 
@@ -70,7 +72,7 @@ Django after ingest ─► Discord ping with the pending count
 
 ### 4.4 Tiles vs a fuller points file
 - Per-booth fan-out (up to 20 requests per cluster click or nearby search) is not the default.
-- Compare **spatial tiles** with a **fuller points file** carrying all the card fields (stall names, descriptions and so on, not just address and wheelchair access).
+- Measure all three: a light points file with **spatial tiles**, a light points file with **per-booth files**, and a **fuller points file** carrying every card field. A second file is expected to win (4.1), but the measurement confirms it.
 - **Decided by measured load time:** first map plus first click, on a throttled mobile profile, on Federal 2025 data.
 - **Compression** is measured in the same run: on-the-fly CDN compression vs pre-compressed brotli. Pre-compressed objects are served as stored, so non-brotli clients (IE11, old WebViews, curl without `--compressed`, Python `requests` without `brotli`, older libraries used by external API users) would need fallbacks.
 
@@ -192,6 +194,10 @@ All three options remain:
 - **The submission schema is generated from Django:** annotate the stall views with drf-spectacular (doc 05 rec 1), export OpenAPI, and have the functions and the form validate against the generated schema. CI fails if the exported schema changes without the generated files being updated.
 - **Deploys are automatic on merge, as today:** a merge to `staging` deploys the staging stack (`staging_cicd.yml`), and a merged PR into `production` deploys production (`prod_cicd.yml`). The serverless stack is added to both workflows, deployed through GitHub OIDC, with test, lint and typecheck steps before deploy.
 
+- **Tests before the switchover:** contract tests (the same payloads accepted or rejected by the functions and by Django ingest) and Playwright smoke tests against staging (map load, cluster click, permalink, submit, edit). Other kinds of tests come after NSW.
+- **Ingest speed:** Django picks up queued submissions **within seconds** when it is up (long-poll, or a push function).
+- **Dead letters:** a submission that can't be ingested goes to a dead-letter queue, raises a **Discord alarm**, and is **replayed by hand** with a command after the fix.
+
 ## 9. Delivery plan
 1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command; staging infrastructure.
 2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results), a load test at about 200 submissions a minute with Postgres stopped, then a check that the backlog drains once, and a dry-run switchover. **Nothing in production changes before this passes.**
@@ -246,6 +252,9 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Email only verified addresses** (doc 06), so the form can't be used to email strangers.
 - **Re-check Cloudflare Email Service** once it leaves beta, especially for open tracking.
 
+**Testing**
+- **More test types after NSW:** function unit tests, a golden test of `publish_election()` output, and others, beyond the contract and smoke tests done for NSW.
+
 **Operations, hosting and security**
 - **Backup admin and a full runbook:** a second person with access, and documented procedures.
 - **Retire the VM:** run Django serverless (Mapa's approach), with the database hosted elsewhere.
@@ -299,3 +308,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 14:** being on Cloudflare already counts in its favour; admin gets its own subdomain on the VM, and everything Django serves moves with it; approved unofficial booths are published like official ones.
 - **Round 15:** post-NSW list (section 13) and dropped ideas (section 14) agreed.
 - **Round 16:** booth id redirects dropped; code in this repo; schema generated from Django; deploys automatic on merge to `staging` and `production`, as today.
+- **Round 17:** contract and Playwright smoke tests before the switchover, more after; ingest within seconds; dead letters alarmed and replayed by hand; versions kept 24 h plus the last 5, with content-hashed files; a second file for cards expected, measurement covers all three layouts.
