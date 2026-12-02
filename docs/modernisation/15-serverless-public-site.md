@@ -192,7 +192,7 @@ All three options remain:
 2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results), a load test at about 200 submissions a minute with Postgres stopped, then a check that the backlog drains once, and a dry-run switchover. **Nothing in production changes before this passes.**
 3. **Production migration by late January 2027:** brief downtime is acceptable. Publish every election to production storage, check it, flip the CDN rules, and remove Django's public stall endpoints. **No rollback to Django**; problems are fixed forward.
 4. **About two months live** before NSW polling day.
-5. **After NSW:** doc 13's Postgres publisher (swapping the trigger), doc 14's Pillow map images, electorate images, offline support.
+5. **After NSW:** the post-NSW list (section 13).
 
 ## 10. Open items and pending inputs
 
@@ -218,7 +218,64 @@ All three options remain:
 - **Doc 13:** publisher before the static site, and "memcached first" (now RQ plus `publish_election()` for NSW, publisher after); scheduled sweep (now alarm only).
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
-## 13. Decision log
+## 13. Post-NSW list
+Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. Not in priority order.
+
+**Publishing and back end**
+- **Postgres publisher (doc 13):** LISTEN/NOTIFY and version columns replace RQ; remove Redis, the RQ worker and rq-dashboard; tests stop needing a live Redis. Swaps only the trigger for `publish_election()`.
+- **Import model (doc 13):** the loader becomes upload, process, review, approve, apply, with a diff an admin approves before it is applied.
+- **Pillow map images (doc 14):** cached Mapbox basemap plus Pillow-drawn icons; remove Selenium, Firefox and geckodriver. Includes applying to Mapbox's non-profit programme.
+- **Faster GeoJSON build:** build in SQL (`json_agg` / `ST_AsGeoJSON`) or patch only changed booths, if the ~6 s federal build is too slow.
+- **Scheduled stale sweep:** republish automatically when an election's data changed but didn't publish (NSW has an alarm only).
+
+**Public site**
+- **Electorate map images and electorate pages,** with their own share cards, for embeds and sharing.
+- **Offline support:** a service worker caching the app shell and the last points file.
+- **Per-booth share cards** through an edge function. Declined for NSW because a rich card can answer the question without a click-through; revisit with that in mind.
+- **Documented open-data feed:** describe the published files, their shapes and a licence for external users.
+- **Brotli fallbacks:** if the measurement favours pre-compressed brotli but it can't be done for NSW, store br, gzip and plain copies and choose at the edge.
+
+**Submissions and email**
+- **Per-IP rate limit in the submit function,** on top of Turnstile and the firewall rule.
+- **Idempotency keys** to stop double posts.
+- **Email only verified addresses** (doc 06), so the form can't be used to email strangers.
+- **Re-check Cloudflare Email Service** once it leaves beta, especially for open tracking.
+
+**Operations, hosting and security**
+- **Backup admin and a full runbook:** a second person with access, and documented procedures.
+- **Retire the VM:** run Django serverless (Mapa's approach), with the database hosted elsewhere.
+- **Raspberry Pi hosting between elections,** if cloud idle costs rise.
+- **Local emulation profile** in the dev stack, if the provider choice leaves it out for NSW.
+- **Privacy review of logs:** whether keeping IP logs forever is acceptable; set a retention period if not.
+- **Moderator roles:** whether approve and decline should need a stronger role than any allowlisted user (doc 06).
+- **Azure AD login claim (doc 06/07):** check the Entra registration and fix the social uid claim (likely critical, depends on the Entra setting).
+
+## 14. Considered and dropped
+Kept here with the reason, so they aren't re-proposed without new information.
+
+| Idea | Why dropped |
+|---|---|
+| Per-booth map images | Share cards are per election; electorate images cover embeds. |
+| Live map updates (an open map polls `elections.json`) | New data on reload is enough. |
+| Automatic form retry and saved draft | Showing an error, as today, is enough. |
+| Immediate Discord ping from the submit function | Admins can't act until Django has ingested the stall. |
+| Fast-track tip-off pings or view | Tip-offs keep today's rules. |
+| Stall status on the edit form | Would need Django to push status to the store, for little benefit. |
+| Public status page | Admin-only status plus Discord alarms are enough. |
+| Old numeric stall permalinks | Allowed to break. |
+| Discord pending counter in the store, and its reconcile (doc 09) | The count comes from Postgres after ingest. |
+| Version check and conflict handling on edits | Admins never edit stall content; edits can't change location. |
+| Rollback to Django's public stall endpoints | Fix forward; the endpoints are removed at the switchover. |
+| Fixing Django's public stall serializers | The endpoints are removed at the switchover; the new schema's allow-list fixes it. |
+| Backfilling pre-switchover stalls into the store, or re-sending their edit links | Pre-switchover edit links may break. |
+| Writing production storage before the switchover | Storage writes stay in staging until the migration. |
+| Shadow mode in production | Shadow mode runs in staging. |
+| Range requests over one NDJSON bundle (doc 08 / `project_cache/PLAN.md`) | Offsets shift on every edit; versioned objects are simpler. |
+| NAT gateway for a fixed egress IP | About US$47/month; IPv6, Tunnel or the VM pull avoid it. |
+| Per-booth fan-out as the default | Tiles or a fuller points file instead, decided by measurement. |
+| A separate data manifest file | `elections.json` is the manifest. |
+
+## 15. Decision log
 - **2026-11-30, round 1:** scope (all public survives, admin down), map may freeze during outage, deadline is the next state election, budget $5 idle and $30 election, database IP allowlist.
 - **Round 1, continued:** provider to be costed; Australia preferred; Terraform or CDK with OIDC; tiles vs fuller points file; 5-15 s freshness and no cache misses; client-side nearby; `/by_ids/` cap 20; approved-only permalinks; today's booth ids; 5 versions kept; share cards and images per booth (later reversed); one schema; edit links expire at election end; monitoring, staging and all-at-once switchover.
 - **2026-12-01, round 2:** traffic guesses too high; verify prices; the database host has IPv6, `cloudflared` acceptable, VM pull still an option; email is SES with logging or Mailgun.
@@ -234,3 +291,4 @@ All three options remain:
 - **Round 12:** public fields as today's API; publishing stays live after an election ends while submissions and edits close; Mapbox search as is; tip-off rules unchanged.
 - **Round 13 (2026-12-02):** old numeric stall permalinks break; admin stays on the VM and the public site moves; CORS for our domains only (as today); anyone may embed, tracked not restricted.
 - **Round 14:** being on Cloudflare already counts in its favour; admin gets its own subdomain on the VM, and everything Django serves moves with it; approved unofficial booths are published like official ones.
+- **Round 15:** post-NSW list (section 13) and dropped ideas (section 14) agreed.
