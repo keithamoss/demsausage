@@ -143,12 +143,16 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 - **ULID public stall id**, used in edit and opt-out links and new permalinks. `stalls.id` stays internal. Old numeric edit links, and edit links for stalls submitted before the switchover, break. Those stalls are not backfilled into the store.
 - **Links** are signed with a **separate HMAC key** (not Django's `SECRET_KEY`), shared by Django and the functions. Use `secrets` for tokens and `hmac.compare_digest` for checks. **Edit links expire when the election ends; opt-out links never expire.**
 - **Edit link format: a new short path**, `/edit/{ulid}?t={token}&s={signature}` (about 125 characters, against about 190 today). The token is `secrets.token_urlsafe(16)` (128 bits from a secure source). The signature is HMAC-SHA256 over the ULID, the token and the stall's election, in base64url. The ULID identifies the stall but grants nothing by itself; the signature does. Expiry needs no URL parameter: the function checks whether the signed election has finished, from the published election data. The edit page loads the election from the stall rather than from the path. Today's `/edit-stall/{election}/?stall_id&token&signature` route is retired.
+- **Opt-out link format:** `/opt-out/{ulid}?t={token}&s={signature}` on the public domain, the same scheme as edit links but never expiring. Today's `/api/0.1/mail/opt_out/` route is retired.
 - **One schema** (OpenAPI or JSON Schema) defines the submission, with an allow-list of fields, used by the form, the functions and Django's ingest, with contract tests in CI. This fixes the mass-assignment findings (doc 06) in the new path. Django's public stall endpoints are **removed at the switchover**, not fixed.
 - **Protections for NSW:** Turnstile on submit and edit; HTML escaping of every user field in emails (doc 06 #2); a CDN firewall rate-limiting rule switched on in election months. No in-function per-IP limit or idempotency keys in the first version. Turnstile fails closed on an invalid token and fails open with a flag if Cloudflare is unreachable (doc 09 §10.3).
 
 ### 6.5 Notifications and email
 - **Submitter confirmation:** sent immediately by the notifier function.
 - **Admin Discord ping:** sent by Django after ingest, with the pending count from Postgres. Nothing is posted during an outage, when nobody could approve anyway. Doc 09's counter in the store is dropped.
+- **Approval and decline emails stay with Django**, which handles the admin action anyway, using the same provider and templates as the functions.
+- **Email templates are refreshed** while porting: rewritten wording, a plain-text version, clearer edit instructions, and every user field escaped.
+- **Email event logs** (delivered, bounced, opened): for NSW, only the maintainer looks them up, in the provider's own tools. Mailgun has a per-message log in its console. SES has no message log console, so with SES the "basic log pipeline" (event publishing to CloudWatch Logs, queried with Logs Insights) is what plays that role. Showing events per stall in the admin site is on the post-NSW list.
 - **Email provider** follows the platform: SES with a basic event log (sent, delivered, failed, opened) on AWS; SES or Mailgun called from a Worker on Cloudflare. It must match Mailgun's logging. Cloudflare Email Service has no open tracking; re-evaluate when it leaves beta. Django and the functions should use the same provider.
 
 ## 7. Platform
@@ -259,6 +263,7 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Idempotency keys** to stop double posts.
 - **Email only verified addresses** (doc 06), so the form can't be used to email strangers.
 - **Re-check Cloudflare Email Service** once it leaves beta, especially for open tracking.
+- **Email events per stall in the admin site** (delivered, bounced, opened), which isn't shown today.
 
 **Testing**
 - **More test types after NSW:** function unit tests, a golden test of `publish_election()` output, and others, beyond the contract and smoke tests done for NSW.
@@ -320,3 +325,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 17:** contract and Playwright smoke tests before the switchover, more after; ingest within seconds; dead letters alarmed and replayed by hand; versions kept 24 h plus the last 5, with content-hashed files; a second file for cards expected, measurement covers all three layouts.
 - **Round 18:** separate optimised points file for the site; email-only pause switch; tip-off polling day in the election's own time zone; Turnstile managed mode.
 - **Round 19:** upcoming elections published as details only; edit links on a new short path `/edit/{ulid}`; full-payload queue messages; submitter IP in Postgres only.
+- **Round 20:** opt-out on `/opt-out/{ulid}`; refreshed email templates; approval and decline emails stay in Django; email event logs in the provider for NSW, per stall in admin after.
