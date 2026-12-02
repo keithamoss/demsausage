@@ -52,6 +52,7 @@ Django after ingest ─► Discord ping with the pending count
 - **Content-hashed files.** Booth or tile files are named by a hash of their contents and shared between versions; each version is an index of the files it uses. A publish writes only the files that changed, which also cuts write costs a lot. A file is deleted only when no kept version refers to it.
 - **A second file for card details is expected.** Today's points file holds only `id`, `noms`, `name`, `premises`, `state` and `ec_id` (`serializers.py:777-783`, about 290 KB gzipped for 6,630 booths), while the card (`pollingPlaceCard.tsx`) also needs `address`, `booth_info`, `entrance_desc`, `divisions`, the wheelchair fields and the stall's name, description, opening hours and noms, several of them free text.
 - **Hidden and test elections are never published.** Admins preview them through Django.
+- **Upcoming elections:** today `elections/upcoming/` returns *hidden* elections due within 12 weeks (`election_views.py:91-102`), shown by the upcoming-elections panel (`upcomingElections.tsx`) and the add-stall "no live election" screen. Publish a small upcoming file with only their public details (name, date, jurisdiction), plus a compat copy at `/api/0.1/elections/upcoming/`. No booth data for hidden elections.
 - **Public fields** are exactly what today's public API returns.
 - **The site's points file is separate from the external one.** The site gets an optimised file (for example shorter keys, rounded coordinates, references to the content-hashed card files); external users get today's exact `/api/0.1/map/` shape from a separate copy.
 
@@ -134,11 +135,14 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 - The key-value store owns a stall until Django ingests it. After that, **Postgres owns status and booth**; the store keeps what the submitter sent.
 - After ingest the store **drops email and IP** and keeps the non-PII fields the edit form needs, until the election ends.
 - **Django pushes nothing back** to the store: admins can't edit stall content, the pending count comes from Postgres, and edits can't change location.
-- Ingest is idempotent on the ULID. How it reaches Postgres is a platform choice (7.2).
+- **Queue messages carry the full payload:** type (submit, edit or opt-out), ULID, schema version, the validated fields, the submitter's IP and a timestamp. Ingest needs nothing else, replays always work, and every edit is kept in Postgres history. Email and IP sit in the queue only until consumed.
+- **The submitter's IP is stored in Postgres only** (history, as today), and dropped from the key-value store at ingest.
+- Ingest is idempotent on the ULID and message. How it reaches Postgres is a platform choice (7.2).
 
 ### 6.4 Ids, links and security
 - **ULID public stall id**, used in edit and opt-out links and new permalinks. `stalls.id` stays internal. Old numeric edit links, and edit links for stalls submitted before the switchover, break. Those stalls are not backfilled into the store.
 - **Links** are signed with a **separate HMAC key** (not Django's `SECRET_KEY`), shared by Django and the functions. Use `secrets` for tokens and `hmac.compare_digest` for checks. **Edit links expire when the election ends; opt-out links never expire.**
+- **Edit link format: a new short path**, `/edit/{ulid}?t={token}&s={signature}` (about 125 characters, against about 190 today). The token is `secrets.token_urlsafe(16)` (128 bits from a secure source). The signature is HMAC-SHA256 over the ULID, the token and the stall's election, in base64url. The ULID identifies the stall but grants nothing by itself; the signature does. Expiry needs no URL parameter: the function checks whether the signed election has finished, from the published election data. The edit page loads the election from the stall rather than from the path. Today's `/edit-stall/{election}/?stall_id&token&signature` route is retired.
 - **One schema** (OpenAPI or JSON Schema) defines the submission, with an allow-list of fields, used by the form, the functions and Django's ingest, with contract tests in CI. This fixes the mass-assignment findings (doc 06) in the new path. Django's public stall endpoints are **removed at the switchover**, not fixed.
 - **Protections for NSW:** Turnstile on submit and edit; HTML escaping of every user field in emails (doc 06 #2); a CDN firewall rate-limiting rule switched on in election months. No in-function per-IP limit or idempotency keys in the first version. Turnstile fails closed on an invalid token and fails open with a flag if Cloudflare is unreachable (doc 09 §10.3).
 
@@ -315,3 +319,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 16:** booth id redirects dropped; code in this repo; schema generated from Django; deploys automatic on merge to `staging` and `production`, as today.
 - **Round 17:** contract and Playwright smoke tests before the switchover, more after; ingest within seconds; dead letters alarmed and replayed by hand; versions kept 24 h plus the last 5, with content-hashed files; a second file for cards expected, measurement covers all three layouts.
 - **Round 18:** separate optimised points file for the site; email-only pause switch; tip-off polling day in the election's own time zone; Turnstile managed mode.
+- **Round 19:** upcoming elections published as details only; edit links on a new short path `/edit/{ulid}`; full-payload queue messages; submitter IP in Postgres only.
