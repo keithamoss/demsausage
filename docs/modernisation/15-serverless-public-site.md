@@ -254,12 +254,15 @@ All three options remain:
 - **Tests before the switchover:** contract tests (the same payloads accepted or rejected by the functions and by Django ingest) and Playwright smoke tests against staging (map load, cluster click, permalink, submit, edit). Other kinds of tests come after NSW.
 - **Ingest speed:** Django picks up queued submissions **within seconds** when it is up (long-poll, or a push function).
 - **Dead letters:** a submission that can't be ingested goes to a dead-letter queue, raises a **Discord alarm**, and is **replayed by hand** with a command after the fix.
+- **Queue retention: 14 days** (the maximum on both SQS and Cloudflare Queues), for the main queue and the dead-letter queue. The design survives a Django or Postgres outage of up to 14 days without losing submissions.
+- **Site deploys:** `index.html` is served no-cache; hashed build assets are immutable and **kept 30 days after they're replaced**, so open tabs never hit a missing chunk.
+- **Switch to published files is a hard cut in code:** the new data layer replaces the API calls (no runtime flag, no dual paths); staging runs it first and production gets it with the CDN flip.
 
 ## 9. Delivery plan
-1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command; staging infrastructure.
+1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command, with an **automated diff** that compares each published compat file with Django's live API response for every election and reports differences; staging infrastructure.
 2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results); a load test covering about 200 submissions a minute with Postgres stopped and a check that the backlog drains once, a read-traffic burst like election morning (caching and cost), rapid approvals under high read load (freshness stays within 5-15 s), edits and opt-outs during an outage then replayed, and a practice dead-letter replay with injected bad messages; then a dry-run switchover. **Nothing in production changes before this passes.**
 3. **Production migration by late January 2027:** brief downtime is acceptable, with no maintenance page. **Go/no-go checklist** before the CDN rules flip:
-   - every election published and spot-checked (map, cards, permalinks, stats, embeds for several elections);
+   - every election published, the automated backfill diff clean (or each difference explained), and spot-checked by hand (map, cards, permalinks, stats, embeds for several elections);
    - Playwright smoke tests green against production storage through a preview hostname;
    - the admin subdomain live, with login callbacks, the Azure registration, cookies and CSRF working;
    - the sending domain verified (DKIM, SPF, DMARC), the provider out of any sandbox, and a test email delivered.
@@ -412,3 +415,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 28:** measurement benchmark is slow 4G on a mid-range phone; a layout must be no slower than today; card groupings compared are per booth and fixed-size spatial chunks (plus the fuller points file and tiles); today's setup reproduced as recorded responses.
 - **Round 29:** staging refreshed from production with the existing `db-pg` scripts, so staging email goes only to an allowlist; staging protected; Turnstile test keys in dev and CI; the measurement harness is a one-off in `experiments/`.
 - **Round 30:** staging email allowlist for NSW (ships early, as today's staging sends real emails), scrubbing on refresh post-NSW; functions report to Django's existing Sentry project, tagged by component; alarms go to the existing admin Discord channel.
+- **Round 31:** old build assets kept 30 days; hard cut to published files in code, no runtime flag; queue retention 14 days; backfill checked by an automated diff against Django plus spot checks.
