@@ -62,8 +62,9 @@ Django after ingest ─► Discord ping with the pending count
 - **Versions kept: by age and count.** A version is deleted only once it is **over 24 hours old and not among the last 5**. The last 5 allow rollback by pointing `elections.json` at an earlier one; the 24 hours protect open tabs. An open map doesn't refresh itself, so a tab opened at 10:00 on v42 still asks for v42's booth or tile files when someone clicks at 10:20, by which time election-night publishing may be at v150.
 - **Content-hashed files.** Booth or tile files are named by a hash of their contents and shared between versions; each version is an index of the files it uses. A publish writes only the files that changed, which also cuts write costs a lot. A file is deleted only when no kept version refers to it.
 - **A second file for card details is expected.** Today's points file holds only `id`, `noms`, `name`, `premises`, `state` and `ec_id` (`serializers.py:777-783`, about 290 KB gzipped for 6,630 booths), while the card (`pollingPlaceCard.tsx`) also needs `address`, `booth_info`, `entrance_desc`, `divisions`, the wheelchair fields and the stall's name, description, opening hours and noms, several of them free text.
-- **Hidden and test elections are never published.** Admins preview them through Django.
-- **Upcoming elections:** today `elections/upcoming/` returns *hidden* elections due within 12 weeks (`election_views.py:91-102`), shown by the upcoming-elections panel (`upcomingElections.tsx`) and the add-stall "no live election" screen. Publish a small upcoming file with only their public details (name, date, jurisdiction), plus a compat copy at `/api/0.1/elections/upcoming/`. No booth data for hidden elections.
+- **Hidden and test elections are never published.** (There is no admin preview of hidden elections today; the public site only loads `elections/public/`.) Note `elections/public/` currently includes non-hidden *test* elections, so the compat copy drops them: a small shape change.
+- **Card fields** must include everything the UI reads, not only the list above: also `chance_of_sausage` (`pollingPlaceCard.tsx:252`) and `has_approved_subs` (add-stall owner form, `stallOwnerForm.tsx:148`, today only from `lookup/`). The publisher computes `has_approved_subs` with one annotated `Exists`, not today's per-booth history query.
+- **Upcoming elections:** today `elections/upcoming/` returns *hidden* elections due within 12 weeks (`election_views.py:91-102`), shown by the upcoming-elections panel (`upcomingElections.tsx`) and the add-stall "no live election" screen. Publish a small upcoming file with only their public details (id, name, date, jurisdiction; the panel uses `id`, `upcomingElections.tsx:74`), plus a compat copy at `/api/0.1/elections/upcoming/`. No booth data for hidden elections. Today's view has **no lower date bound** (`election_views.py:96-98`), so it also returns every past hidden election, and its full shape includes `geom`, `is_hidden` and `is_test`; the published version adds a lower bound and keeps details only, so the compat copy is not byte-identical (see section 10).
 - **Public fields** are exactly what today's public API returns.
 - **The site's points file is separate from the external one.** The site gets an optimised file (for example shorter keys, rounded coordinates, references to the content-hashed card files); external users get today's exact `/api/0.1/map/` shape from a separate copy.
 
@@ -108,19 +109,24 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 
 | Change | Decision and reason |
 |---|---|
-| `publish_election(election_id)` | **Build.** Provider-agnostic: build every published file for one election, write a new version, rewrite `elections.json` last, prune to 5 versions. Called by the RQ job. |
-| Queue jobs only after commit | **Fix.** Wrap every `.delay()` in `transaction.on_commit`. `approve` (`stall_views.py:180-239`) saves noms (the signal queues the job), then saves the stall and sends the email before committing, so the worker can publish pre-approval data. With durable storage that would persist until the next edit. Add a regression test. |
-| Screenshot in its own job | **Split, keep Selenium.** At most once a minute per election. Under a burst, one worker otherwise spends 8-28 s per cycle on screenshots. |
+| `publish_election(election_id)` | **Build.** Provider-agnostic: build every published file for one election, write a new version, rewrite `elections.json` last, prune to 5 versions. Lives in `app/sausage/publishing.py` behind a settings-selected sink (local folder, memcached, object storage). It becomes the body of the existing `task_regenerate_cached_election_data` (same job name and meta, so call sites and dedup are unchanged); no parallel job. Reuses the existing serializers and `get_active_polling_place_queryset()`; output is deterministic (sorted keys, ordered by id); `elections.json` is built from Postgres, never from the old file. |
+| Publish state in Postgres | **Add columns on `Elections`** (following doc 13 §4.2): `data_version`, `data_changed_at`, `published_version`, `published_at`, `last_publish_error`, `map_image_key`. The lag alarm and the status page read these, and doc 13's trigger swap later stays trigger-only. |
+| Second RQ queue and worker | **Add.** Screenshots and the loader run on their own queue and worker, so a publish never waits behind Selenium or a 15-minute load. RQ stays in production through NSW. |
+| Small fixes while touching this code | `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:64-67`). `get_default_election()` uses `.get()` and raises instead of returning `None` (`elections.py:43-44`). Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` makes unnecessary. |
+| Queue jobs only after commit | **Fix.** One helper (for example `queue_election_publish(election_id)`) wraps `.delay()` in `transaction.on_commit` at every publish call site (`signals.py`, `loader.py`, `election_views.py:186`, `pollingplace_views.py:515`). The loader-start call (`election_views.py:139`) stays as is: it returns the job id and isn't in a transaction. `approve` (`stall_views.py:181-241`) saves noms (the signal queues the job), then saves the stall and sends the email before committing, so the worker can publish pre-approval data. With durable storage that would persist until the next edit. Add a regression test. |
+| Screenshot in its own job | **Split, keep Selenium.** The job already exists (`task_generate_election_map_screenshot`); remove the duplicated screenshot code from the regeneration job and enqueue the existing job after the flip, on the second queue. At most once a minute per election with a trailing run; RQ dedup only checks queued jobs, not scheduled ones (`rq_utils.py:139`). It writes through the sink and sets `map_image_key`. |
 | `elections.json` | **Republish on every election save**, and whenever any election's data is published. |
 | Stats | **Republished with each data publish.** Measure the query; if it pushes freshness past the target, run it after the `elections.json` flip in the same job. |
 | Stale data | **Alarm only.** Alarm on publish lag; republish by hand (runbook). No scheduled sweep. |
-| Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10`. |
+| Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10`. The password config (bitnami env vars) and data path (`/bitnami/redis/data`) change with it. |
+| Hiding a published election | **Dropped from `elections.json`**; its files expire through normal pruning, so open tabs keep working. |
 | Storage writes before switchover | **Staging only.** Production keeps memcached until the switchover. |
 | Backfill | **Every past election published once** at migration, so old permalinks, Sausagelytics and embeds keep working. |
 
 ### 5.3 Election lifecycle
-- **Active:** publishing on every change; submissions and edits accepted (tip-offs on polling day only).
-- **Finished:** the functions reject submissions and edits (today's 400 and 418 rules), and stall copies in the key-value store expire. **Publishing stays live**, because admins apply a few corrections from email in the days afterwards.
+- **Active:** publishing on every change; submissions and edits accepted (run-out and red-cross tip-offs on polling day only).
+- **One "open" rule** replaces today's four (`get_active_elections()`, `Elections.is_active()` on the UTC date, `is_it_election_day` and `is_election_active` on the Perth date): an election is **open until the end of polling day in its state's time zone**; federal uses each booth's state. Django, the functions and the `elections.json` submissions-open flag all use it, pinned by shared test vectors.
+- **Finished:** the functions reject submissions and edits, and stall copies in the key-value store expire. **Publishing stays live**, because admins apply a few corrections from email in the days afterwards.
 - **Unofficial booths:** approved unofficial booths (created by `ApproveUnofficialStallView` before an election's official polling places are loaded, as for NSW) are published like official ones, as today. Pending unofficial stalls aren't public.
 - **Past elections** are published once at migration and not touched again unless an admin changes them.
 
@@ -130,14 +136,14 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 
 | Function | Does |
 |---|---|
-| Submit | Checks Turnstile, validates against the shared schema, assigns a ULID, writes the stall to the key-value store and the queue. Rejects finished elections and out-of-day tip-offs. |
+| Submit | Checks Turnstile, validates against the shared schema, assigns a ULID, writes the stall to the key-value store and the queue. Rejects finished elections, and run-out or red-cross tip-offs outside polling day. |
 | Token read | Checks the edit link's HMAC signature (secret only, no database) and returns the stall from the key-value store, to fill the edit form. |
-| Edit | Checks Turnstile and the signature, updates the key-value store and queues the edit. Rejects edits to tip-offs and finished elections. |
-| Opt-out | Checks the signature, records the opt-out in the key-value store (so the notifier won't email that address again) and queues it for Postgres. |
+| Edit | Checks Turnstile and the signature, updates the key-value store and queues the edit. Rejects edits to run-out and red-cross tip-offs, and to finished elections. The edit form no longer shows or edits the email address. |
+| Opt-out | Checks the signature and queues the opt-out for Postgres, which sets `mail_confirmed = False` as today. The flag is for the Mailchimp mailing list, not transactional email, so behaviour is unchanged: it doesn't stop confirmation, edit or approval emails. |
 | Notifier | Sends the submitter's confirmation email, with the edit link, immediately. |
 
 ### 6.2 Rules ported from Django
-- `submitter_type` selects the schema (owner or tip-off). `TIPOFF_RUN_OUT` forces `noms.run_out`. Tip-offs only on polling day, and can't be edited.
+- `submitter_type` selects the schema (owner or tip-off). `TIPOFF_RUN_OUT` forces `noms.run_out`. **Run-out and red-cross tip-offs** are polling-day only and can't be edited (`stall_views.py:95-103, 155-161`); **plain tip-offs** can be sent any day and edited, as today. Noms rules: non-empty, `nothing` exclusive, `run_out` needs another item (`serializers.py:460-477`).
 - **"Polling day" uses the election's own state time zone** (Sydney for NSW, Perth for WA). Federal elections use each booth's state.
 - **Turnstile runs in managed mode:** usually invisible, with a checkbox only when Cloudflare is unsure.
 - Any public edit puts the stall back to **Pending** for re-review, even if an admin approved or declined it while the edit was queued (today's rule).
@@ -146,12 +152,23 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 
 ### 6.3 Ingest and data ownership
 - The key-value store owns a stall until Django ingests it. After that, **Postgres owns status and booth**; the store keeps what the submitter sent.
-- After ingest the store **drops email and IP** and keeps the non-PII fields the edit form needs, until the election ends.
+- After ingest the store **drops email and IP** and keeps the non-PII fields the edit form needs, until the election ends. Email isn't editable, so the form doesn't need it. The "edit received" email for a stall already ingested is sent by Django when it ingests the edit (it has the address); before ingest the notifier still has it.
 - **Django pushes nothing back** to the store: admins can't edit stall content, the pending count comes from Postgres, and edits can't change location.
 - **Queue message versions must match exactly.** Ingest accepts only the current schema version; anything else goes to the dead-letter queue for a manual replay. So a schema change means draining the queue, then deploying the functions and Django ingest together.
 - **Queue messages carry the full payload:** type (submit, edit or opt-out), ULID, schema version, the validated fields, the submitter's IP and a timestamp. Ingest needs nothing else, replays always work, and every edit is kept in Postgres history. Email and IP sit in the queue only until consumed.
 - **The submitter's IP is stored in Postgres only** (history, as today), and dropped from the key-value store at ingest.
 - Ingest is idempotent on the ULID and message. How it reaches Postgres is a platform choice (7.2).
+
+### 6.3a Ingest rules (from the code review)
+Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry point. Contract fixtures shared with the functions' tests.
+- **Re-validate every message** against the generated schema; queue credentials alone must not be able to write arbitrary rows.
+- **Ordering isn't guaranteed** by SQS standard queues or Cloudflare Queues: retry an edit whose stall isn't there yet; ignore an edit older than the stored `owner_edit_timestamp`.
+- **Timestamps from the message:** `reported_timestamp` (today `auto_now_add`, `models.py:379`) and `owner_edit_timestamp` (admin history and the pending diff depend on it).
+- **IP passed explicitly** into history: today it comes from the request (`signals.py:82-97`), which ingest doesn't have.
+- **Booth checks:** the polling place must be ACTIVE and in the same election (not checked today, `serializers.py:906-938`). Archived ids from a reload go to the dead-letter queue with a reason; the runbook says **drain the queue before a reload**. Don't re-apply "polling places loaded" validation using ingest-time state.
+- **Edits never write** status, triage fields, `polling_place` or `location_info`, and reset an approved or declined stall to Pending.
+- **Discord: one ping per batch**, with a timeout; the per-row signal ping (`signals.py:110-127`) is suppressed during ingest. Discord and Mailgun calls get HTTP timeouts.
+- Submission no longer rolls back if email fails (today `send()` raises inside the atomic create): intended.
 
 ### 6.4 Ids, links and security
 - **ULID public stall id**, used in edit and opt-out links and new permalinks. `stalls.id` stays internal. Old numeric edit links, and edit links for stalls submitted before the switchover, break. Those stalls are not backfilled into the store.
@@ -200,9 +217,10 @@ All three options remain:
 - **Cloudflare:** Hyperdrive through Cloudflare Tunnel, with `cloudflared` on the VM (acceptable to the maintainer). Tunnel is free.
 
 ### 7.3 Domain layout
-- Today admin and the public site share one host, behind Cloudflare (`nginx-prod/nginx/cloudflare_real_ip.conf`).
+- **Admin is already on its own host** in production (as in dev and the env templates), behind Cloudflare. So the move is mostly the public domain; the admin host already exists.
 - **The public domain moves entirely to the CDN.** It serves the site, the published data, rewrites of the fixed `/api/0.1` public reads, the read function if needed, and the write functions.
-- **Admin gets its own subdomain** (for example `admin.democracysausage.org`) pointing straight at the VM. **Everything Django serves moves with it**: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin therefore doesn't depend on the CDN. Login callback URLs, CORS and CSRF trusted origins, cookies, and the Azure app registration need updating.
+- **Everything Django serves stays on the admin host**, pointing straight at the VM: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin doesn't depend on the CDN. Check that nothing admin needs is still served only from the public domain.
+- **The lookups kept for admin require login** after the switchover (`search/`, `lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today). External users get the published files or the read function.
 - **Being on Cloudflare already counts in its favour** in the provider choice (7.1). If AWS is chosen, decide whether Cloudflare stays as DNS only or as a proxy in front of CloudFront.
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
@@ -216,7 +234,8 @@ All three options remain:
   - **Turnstile failing open** (Cloudflare `siteverify` unreachable, so submissions are accepted with a flag), if it stays cheap to build: about one line, a Sentry event raised on the fail-open path, with a Sentry alert rule posting to Discord.
   - **Email bounce or complaint rates** rising towards the provider's suspension threshold.
 - **Billing alarms:** US$5, US$20 and US$30 a month, to Discord and email.
-- **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys.
+- **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys for people or CI. **Django on the VM still needs credentials** to write storage (including deletes) and read the queue: open item (section 10).
+- **Edit and opt-out tokens in logs:** they travel in the query string and logs are kept forever. Strip `t` and `s` from logged URLs, or have the page send them in a POST body.
 - **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
 - **Staging:** a second stack in the same account.
 - **Election day:** the maintainer alone, with a one-page runbook covering: republish an election, point `elections.json` at an earlier version, replay dead letters, pause email, and **Django or the database down** (what still works, what to tell admins, how to confirm the queue is holding, what to check when it's back).
@@ -247,11 +266,21 @@ All three options remain:
    Then flip the CDN rules. **No rollback to Django**; problems are fixed forward. **Removed the same day:**
    - the memcached-backed public routes, and the public-redesign build, in the production nginx image;
    - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out);
-   - Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`). **Kept, on the admin host:** `polling_places/search/`, `lookup/`, `nearby/` and `stall_lookup/`, which `admin-redesign` uses;
+   - Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`). **Kept, on the admin host:** `polling_places/search/`, `lookup/`, `nearby/` and `stall_lookup/`, which `admin-redesign` uses, plus `nearby_bbox/` and `elections/{id}/stats/`, all now requiring login. The admin "clear cache" action lives on the `map/` viewset, so it moves to `elections/{id}/republish/` with `admin-redesign/src/app/services/elections.ts` and `ElectionControls.tsx` updated in the same change;
+   - **the `/api/0.1/map/` rewrite** must ignore the `s=` cache-buster the site appends (`OpenLayersMap.tsx:375`) in its CDN cache key, or every request misses;
+   - **polling-place permalinks** resolve client-side by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match);
    - **memcached.** Its 17 live `cache.*` calls mostly exist to feed nginx: the RQ job writes (`rq/jobs.py`) become `publish_election()` and the screenshot job writing to storage; the map, export and elections-list cache fills and deletes (`pollingplace_views.py`, `election_views.py`, `sausage/elections.py`) are deleted or become republishing; the admin "clear cache" action (`map/clear_cache/`) becomes "republish this election". The one real Django-side cache, election stats (`serializers.py:348, 374`), moves to Django's **local-memory** cache. `CACHES` changes accordingly and the container is removed.
    - Local dev keeps working: `publish_election()` writes to a local folder or storage emulator that the Vite dev server serves, and the serializers stay because the publisher uses them.
 4. **About two months live** before NSW polling day.
 5. **After NSW:** the post-NSW list (section 13).
+
+**How the work runs.** The build is four parts, each shipped in small PRs (one per piece), tracked as GitHub issues under an **NSW 2027 milestone** with a label per part:
+- **A. Django prep** (safe to ship to production early): on-commit helper, screenshot split, second queue, publish-state columns, `publish_election()` behind a sink setting, backfill command, tests.
+- **B. Read path** against a local folder: `elections.json`, points and card files, client-side nearby, lookup and by-ids.
+- **C. Write path:** schema, functions, store, queue, ingest, ULID, link signing, templates.
+- **D. Infrastructure and switchover.**
+
+Order: **the measurement (4.4) first**, then the on-commit fix and screenshot split. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue. Issues are created later, once the design questions settle.
 
 ## 10. Open items and pending inputs
 
@@ -259,7 +288,12 @@ All three options remain:
 |---|---|
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
-| Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4) |
+| Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece |
+| How Django on the VM authenticates to storage and the queue | Provider choice: IAM Roles Anywhere-style role, or a Cloudflare token scoped to one bucket, prefix and queue |
+| `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
+| Does `stall.source` (published today) ever hold personal names? | Maintainer check before writing it to files kept forever |
+| Is `filter_class` honoured under `django-filter==21.1`? | If not, `map/`, `export/`, `search/` and `nearby/` ignore `election_id` today, which affects "today's exact shape" |
+| Where the production nginx server blocks live | Not in this repo; needed for the switchover removals |
 | Ingest path (pull vs push) | Provider choice |
 | Log retention vs the Privacy Act | Whether the small-business exemption applies |
 
@@ -369,3 +403,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 23:** `elections.json` entries carry version and paths, map image URL, a submissions-open flag and published-at time; card files addressed by content hash from the points file; queue message versions must match exactly.
 - **Round 24:** coordinates at 6 decimals (measured); embeds use the same files; stats keep today's shape; CDN serves stale `elections.json` on storage errors.
 - **Round 25:** notify known external API users before the switchover; tell admins the new admin address; privacy wording and an analytics review go on the post-NSW list.
+- **Round 26 (delivery-architect review):** tip-off rules as in the code (only run-out and red-cross are polling-day only and uneditable); email no longer editable, dropped from the store after ingest; opt-out unchanged (the flag is for Mailchimp); one "open" rule in the state's time zone; kept admin lookups require login; admin is already on its own host; a second RQ queue for screenshots and the loader (RQ stays through NSW); hiding an election drops it from `elections.json`; ingest rules (6.3a); work in four parts, small PRs, GitHub issues under an NSW 2027 milestone (created later), architect review per piece; measurement first, on the Federal 2025 fixture.
