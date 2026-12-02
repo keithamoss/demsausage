@@ -89,7 +89,10 @@ Django after ingest ─► Discord ping with the pending count
 ### 4.4 Tiles vs a fuller points file
 - Per-booth fan-out (up to 20 requests per cluster click or nearby search) is not the default.
 - Measure all three: a light points file with **spatial tiles**, a light points file with **per-booth files**, and a **fuller points file** carrying every card field. A second file is expected to win (4.1), but the measurement confirms it.
-- **Decided by measured load time:** first map plus first click, on a throttled mobile profile, on Federal 2025 data.
+- **Decided by measured load time:** first map plus first click, on Federal 2025 booths with synthetic stalls matching real distributions (`experiments/booth_stats.sql`).
+- **Layouts compared:** today's setup (reproduced as recorded responses: the `/map/` GeoJSON plus per-click lookup responses, generated from the same data and served statically); a fuller points file; a light points file with spatial tiles; with **per-booth** card files; and with **fixed-size spatial chunks** of about 100 booths.
+- **Benchmark profile:** slow 4G on a mid-range phone (Lighthouse mobile defaults: about 1.6 Mbps, 150 ms round trip, 4x CPU slowdown), Playwright against a local static server.
+- **Pass mark:** no slower than today's setup on first map and first click. No fixed time budget.
 - **Compression** is measured in the same run: on-the-fly CDN compression vs pre-compressed brotli. Pre-compressed objects are served as stored, so non-brotli clients (IE11, old WebViews, curl without `--compressed`, Python `requests` without `brotli`, older libraries used by external API users) would need fallbacks.
 
 ### 4.5 Map images and share cards
@@ -404,3 +407,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 25:** notify known external API users before the switchover; tell admins the new admin address; privacy wording and an analytics review go on the post-NSW list.
 - **Round 26 (delivery-architect review):** tip-off rules as in the code (only run-out and red-cross are polling-day only and uneditable); email no longer editable, dropped from the store after ingest; opt-out unchanged (the flag is for Mailchimp); one "open" rule in the state's time zone; kept admin lookups require login; admin is already on its own host; a second RQ queue for screenshots and the loader (RQ stays through NSW); hiding an election drops it from `elections.json`; ingest rules (6.3a); work in four parts, small PRs, GitHub issues under an NSW 2027 milestone (created later), architect review per piece; measurement first, on the Federal 2025 fixture.
 - **Round 27:** measurement uses the Federal 2025 booth fixture with synthetic stalls matching real distributions (stats query run by the maintainer); `stall.source` checked by the maintainer; production nginx server blocks live only on the VM (runbook step); load time compared for today's setup and the future layouts, against a local static server.
+- **Round 28:** measurement benchmark is slow 4G on a mid-range phone; a layout must be no slower than today; card groupings compared are per booth and fixed-size spatial chunks (plus the fuller points file and tiles); today's setup reproduced as recorded responses.
