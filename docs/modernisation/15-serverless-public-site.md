@@ -56,7 +56,7 @@ Django after ingest ─► Discord ping with the pending count
 - Nearby search is computed in the browser from the points file.
 - `/by_ids/` is capped at **20** ids, matching the map click (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`).
 - Stall permalinks resolve **approved stalls only**, by ULID. **Old numeric stall permalinks break**, including for past elections; no numeric lookup is published.
-- Booth ids stay as today's numeric ids. Redirects come with the Booth/Venue model (doc 02).
+- Booth ids stay as today's numeric ids. **No redirects** when the Booth/Venue model (doc 02) changes them: old booth permalinks and shared `/by_ids/` links may break then.
 - No live updates: an open map gets new data on reload, as today.
 - Mapbox address search stays a direct browser call.
 - When a submit or edit fails, the form shows an error, as today.
@@ -187,6 +187,11 @@ All three options remain:
 - **Staging:** a second stack in the same account.
 - **Election day:** the maintainer alone, with a one-page runbook: republish an election, point `elections.json` at an earlier version, drain or replay the queue, pause submissions.
 
+## 8a. Code, schema and deploys
+- **Code lives in this repo**, in new top-level folders (for example `serverless/` for the functions and `infra/` for CDK, Wrangler or Terraform), so one PR can change the schema, Django ingest and the functions together.
+- **The submission schema is generated from Django:** annotate the stall views with drf-spectacular (doc 05 rec 1), export OpenAPI, and have the functions and the form validate against the generated schema. CI fails if the exported schema changes without the generated files being updated.
+- **Deploys are automatic on merge, as today:** a merge to `staging` deploys the staging stack (`staging_cicd.yml`), and a merged PR into `production` deploys production (`prod_cicd.yml`). The serverless stack is added to both workflows, deployed through GitHub OIDC, with test, lint and typecheck steps before deploy.
+
 ## 9. Delivery plan
 1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command; staging infrastructure.
 2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results), a load test at about 200 submissions a minute with Postgres stopped, then a check that the backlog drains once, and a dry-run switchover. **Nothing in production changes before this passes.**
@@ -263,6 +268,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 | Stall status on the edit form | Would need Django to push status to the store, for little benefit. |
 | Public status page | Admin-only status plus Discord alarms are enough. |
 | Old numeric stall permalinks | Allowed to break. |
+| Booth id redirects when the Booth/Venue model lands | Old booth links may break at that migration (reverses C14's "redirect later"). |
 | Discord pending counter in the store, and its reconcile (doc 09) | The count comes from Postgres after ingest. |
 | Version check and conflict handling on edits | Admins never edit stall content; edits can't change location. |
 | Rollback to Django's public stall endpoints | Fix forward; the endpoints are removed at the switchover. |
@@ -292,3 +298,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 13 (2026-12-02):** old numeric stall permalinks break; admin stays on the VM and the public site moves; CORS for our domains only (as today); anyone may embed, tracked not restricted.
 - **Round 14:** being on Cloudflare already counts in its favour; admin gets its own subdomain on the VM, and everything Django serves moves with it; approved unofficial booths are published like official ones.
 - **Round 15:** post-NSW list (section 13) and dropped ideas (section 14) agreed.
+- **Round 16:** booth id redirects dropped; code in this repo; schema generated from Django; deploys automatic on merge to `staging` and `production`, as today.
