@@ -193,7 +193,14 @@ All three options remain:
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
-- **Monitoring:** Sentry for the functions. Alarms to Discord for dead-letter queue depth, publish lag and function errors. An admins-only status page in the admin site (last publish, publish lag, queue depth).
+- **Monitoring:** Sentry for the functions, and an admins-only status page in the admin site (last publish, publish lag, queue depth).
+- **Alarms to Discord, always on** (not only in election periods):
+  - **Publish lag over 2 minutes** for any election.
+  - **Any message in the dead-letter queue.**
+  - **Queue backlog:** submissions waiting more than about 2 minutes while Django should be up (ingest stuck).
+  - **Any function error at all**, not a rate threshold.
+  - **Turnstile failing open** (Cloudflare `siteverify` unreachable, so submissions are accepted with a flag), if it stays cheap to build: about one line, a Sentry event raised on the fail-open path, with a Sentry alert rule posting to Discord.
+  - **Email bounce or complaint rates** rising towards the provider's suspension threshold.
 - **Billing alarms:** US$5, US$20 and US$30 a month, to Discord and email.
 - **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys.
 - **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
@@ -212,7 +219,7 @@ All three options remain:
 
 ## 9. Delivery plan
 1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command; staging infrastructure.
-2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results), a load test at about 200 submissions a minute with Postgres stopped, then a check that the backlog drains once, and a dry-run switchover. **Nothing in production changes before this passes.**
+2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results); a load test covering about 200 submissions a minute with Postgres stopped and a check that the backlog drains once, a read-traffic burst like election morning (caching and cost), rapid approvals under high read load (freshness stays within 5-15 s), edits and opt-outs during an outage then replayed, and a practice dead-letter replay with injected bad messages; then a dry-run switchover. **Nothing in production changes before this passes.**
 3. **Production migration by late January 2027:** brief downtime is acceptable. Publish every election to production storage, check it, flip the CDN rules, and remove Django's public stall endpoints. **No rollback to Django**; problems are fixed forward.
 4. **About two months live** before NSW polling day.
 5. **After NSW:** the post-NSW list (section 13).
@@ -326,3 +333,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 18:** separate optimised points file for the site; email-only pause switch; tip-off polling day in the election's own time zone; Turnstile managed mode.
 - **Round 19:** upcoming elections published as details only; edit links on a new short path `/edit/{ulid}`; full-payload queue messages; submitter IP in Postgres only.
 - **Round 20:** opt-out on `/opt-out/{ulid}`; refreshed email templates; approval and decline emails stay in Django; email event logs in the provider for NSW, per stall in admin after.
+- **Round 21:** alarms always on: publish lag over 2 min, any dead letter, queue backlog, any function error, Turnstile failing open (if cheap), email bounce and complaint rates; load test extended to read bursts, publishing under load, outage edits and dead-letter replay.
