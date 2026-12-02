@@ -229,8 +229,8 @@ All three options remain:
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
-- **Monitoring:** Sentry for the functions, and an admins-only status page in the admin site (last publish, publish lag, queue depth).
-- **Alarms to Discord, always on** (not only in election periods):
+- **Monitoring:** Sentry for the functions, in **Django's existing Sentry project**, tagged by component (the "any function error" alert rule filters on that tag so Django noise doesn't fire it), and an admins-only status page in the admin site (last publish, publish lag, queue depth).
+- **Alarms to Discord, always on** (not only in election periods), posted to the **existing admin channel** that gets pending-stall pings:
   - **Publish lag over 2 minutes** for any election.
   - **Any message in the dead-letter queue.**
   - **Queue backlog:** submissions waiting more than about 2 minutes while Django should be up (ingest stuck).
@@ -241,7 +241,7 @@ All three options remain:
 - **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys for people or CI. **Django on the VM still needs credentials** to write storage (including deletes) and read the queue: open item (section 10).
 - **Edit and opt-out tokens in logs:** they travel in the query string and logs are kept forever. Strip `t` and `s` from logged URLs, or have the page send them in a POST body.
 - **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
-- **Staging:** a second stack in the same account, **protected** (Cloudflare Access or basic auth) so the public and search engines can't reach it. Its Postgres is refreshed from production with `db-pg/scripts/replace-staging-with-prod.sh`, so it holds **real submitter emails**: staging's Django and notifier must send email **only to an allowlist** (the maintainer's addresses) and log everything else. The load test and shadow mode must never email a real submitter.
+- **Staging:** a second stack in the same account, **protected** (Cloudflare Access or basic auth) so the public and search engines can't reach it. Its Postgres is refreshed from production with `db-pg/scripts/replace-staging-with-prod.sh`, so it holds **real submitter emails**: staging's Django and notifier must send email **only to an allowlist** (the maintainer's addresses) and log everything else. The load test and shadow mode must never email a real submitter. Today's staging already sends real Mailgun emails, so the allowlist ships early, with the Django prep (part A). After NSW, the refresh script also scrubs emails on restore (section 13).
 - **Turnstile in local dev and CI** uses Cloudflare's published test keys (always pass, always fail), so the real verification path runs and the failure path is tested.
 - **Election day:** the maintainer alone, with a one-page runbook covering: republish an election, point `elections.json` at an earlier version, replay dead letters, pause email, and **Django or the database down** (what still works, what to tell admins, how to confirm the queue is holding, what to check when it's back).
 - **Email-only pause switch:** a flag in a small config file in storage, read by the notifier (cached about 30 s) and flipped with a command; works with Django down. Submissions and edits keep being accepted; only emails stop. It protects the sending account from suspension during a spam run (bounce and complaint rates). There's no switch for submissions themselves.
@@ -347,6 +347,7 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Raspberry Pi hosting between elections,** if cloud idle costs rise.
 - **Local emulation profile** in the dev stack, if the provider choice leaves it out for NSW.
 - **Privacy review of logs:** whether keeping IP logs forever is acceptable; set a retention period if not.
+- **Scrub emails on staging refresh:** `replace-staging-with-prod.sh` rewrites submitter emails after restore, in addition to the staging email allowlist.
 - **Privacy wording on the site:** what's collected (email, IP), where it's processed, how long it's kept, how to opt out.
 - **Analytics review:** consider a privacy-friendlier option than Google Analytics (GA stays as is for NSW).
 - **Moderator roles:** whether approve and decline should need a stronger role than any allowlisted user (doc 06).
@@ -410,3 +411,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 27:** measurement uses the Federal 2025 booth fixture with synthetic stalls matching real distributions (stats query run by the maintainer); `stall.source` checked by the maintainer; production nginx server blocks live only on the VM (runbook step); load time compared for today's setup and the future layouts, against a local static server.
 - **Round 28:** measurement benchmark is slow 4G on a mid-range phone; a layout must be no slower than today; card groupings compared are per booth and fixed-size spatial chunks (plus the fuller points file and tiles); today's setup reproduced as recorded responses.
 - **Round 29:** staging refreshed from production with the existing `db-pg` scripts, so staging email goes only to an allowlist; staging protected; Turnstile test keys in dev and CI; the measurement harness is a one-off in `experiments/`.
+- **Round 30:** staging email allowlist for NSW (ships early, as today's staging sends real emails), scrubbing on refresh post-NSW; functions report to Django's existing Sentry project, tagged by component; alarms go to the existing admin Discord channel.
