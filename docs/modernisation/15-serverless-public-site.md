@@ -169,6 +169,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Edits never write** status, triage fields, `polling_place` or `location_info`, and reset an approved or declined stall to Pending.
 - **Discord: one ping per batch**, with a timeout; the per-row signal ping (`signals.py:110-127`) is suppressed during ingest. Discord and Mailgun calls get HTTP timeouts.
 - Submission no longer rolls back if email fails (today `send()` raises inside the atomic create): intended.
+- Checked: `django-filter==21.1` still honours the old `filter_class` attribute (with a deprecation warning), so today's `election_id` filtering works; rename to `filterset_class` when touching those views.
 
 ### 6.4 Ids, links and security
 - **ULID public stall id**, used in edit and opt-out links and new permalinks. `stalls.id` stays internal. Old numeric edit links, and edit links for stalls submitted before the switchover, break. Those stalls are not backfilled into the store.
@@ -292,7 +293,6 @@ Order: **the measurement (4.4) first**, then the on-commit fix and screenshot sp
 | How Django on the VM authenticates to storage and the queue | Provider choice: IAM Roles Anywhere-style role, or a Cloudflare token scoped to one bucket, prefix and queue |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 | Does `stall.source` (published today) ever hold personal names? | Maintainer check before writing it to files kept forever |
-| Is `filter_class` honoured under `django-filter==21.1`? | If not, `map/`, `export/`, `search/` and `nearby/` ignore `election_id` today, which affects "today's exact shape" |
 | Where the production nginx server blocks live | Not in this repo; needed for the switchover removals |
 | Ingest path (pull vs push) | Provider choice |
 | Log retention vs the Privacy Act | Whether the small-business exemption applies |
