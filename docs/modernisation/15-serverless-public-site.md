@@ -53,6 +53,7 @@ Django after ingest ─► Discord ping with the pending count
 - **A second file for card details is expected.** Today's points file holds only `id`, `noms`, `name`, `premises`, `state` and `ec_id` (`serializers.py:777-783`, about 290 KB gzipped for 6,630 booths), while the card (`pollingPlaceCard.tsx`) also needs `address`, `booth_info`, `entrance_desc`, `divisions`, the wheelchair fields and the stall's name, description, opening hours and noms, several of them free text.
 - **Hidden and test elections are never published.** Admins preview them through Django.
 - **Public fields** are exactly what today's public API returns.
+- **The site's points file is separate from the external one.** The site gets an optimised file (for example shorter keys, rounded coordinates, references to the content-hashed card files); external users get today's exact `/api/0.1/map/` shape from a separate copy.
 
 ### 4.2 Client behaviour
 - Nearby search is computed in the browser from the points file.
@@ -123,6 +124,8 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 
 ### 6.2 Rules ported from Django
 - `submitter_type` selects the schema (owner or tip-off). `TIPOFF_RUN_OUT` forces `noms.run_out`. Tip-offs only on polling day, and can't be edited.
+- **"Polling day" uses the election's own state time zone** (Sydney for NSW, Perth for WA). Federal elections use each booth's state.
+- **Turnstile runs in managed mode:** usually invisible, with a checkbox only when Cloudflare is unsure.
 - Any public edit puts the stall back to **Pending** for re-review, even if an admin approved or declined it while the edit was queued (today's rule).
 - Edits change only the stall's text fields, never its location or booth (`StallsUserEditSerializer` already makes `location_info` and `polling_place` read-only). So an admin's **match** of an unofficial stall to an official booth is never undone by an edit.
 - The submitter's IP is recorded from the request context, as history does today.
@@ -187,7 +190,8 @@ All three options remain:
 - **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys.
 - **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
 - **Staging:** a second stack in the same account.
-- **Election day:** the maintainer alone, with a one-page runbook: republish an election, point `elections.json` at an earlier version, drain or replay the queue, pause submissions.
+- **Election day:** the maintainer alone, with a one-page runbook: republish an election, point `elections.json` at an earlier version, drain or replay the queue, pause email.
+- **Email-only pause switch:** a flag in a small config file in storage, read by the notifier (cached about 30 s) and flipped with a command; works with Django down. Submissions and edits keep being accepted; only emails stop. It protects the sending account from suspension during a spam run (bounce and complaint rates). There's no switch for submissions themselves.
 
 ## 8a. Code, schema and deploys
 - **Code lives in this repo**, in new top-level folders (for example `serverless/` for the functions and `infra/` for CDK, Wrangler or Terraform), so one PR can change the schema, Django ingest and the functions together.
@@ -275,6 +279,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 | Immediate Discord ping from the submit function | Admins can't act until Django has ingested the stall. |
 | Fast-track tip-off pings or view | Tip-offs keep today's rules. |
 | Stall status on the edit form | Would need Django to push status to the store, for little benefit. |
+| A pause switch for submissions and edits | Only an email pause is wanted; submissions keep being accepted. |
 | Public status page | Admin-only status plus Discord alarms are enough. |
 | Old numeric stall permalinks | Allowed to break. |
 | Booth id redirects when the Booth/Venue model lands | Old booth links may break at that migration (reverses C14's "redirect later"). |
@@ -309,3 +314,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 15:** post-NSW list (section 13) and dropped ideas (section 14) agreed.
 - **Round 16:** booth id redirects dropped; code in this repo; schema generated from Django; deploys automatic on merge to `staging` and `production`, as today.
 - **Round 17:** contract and Playwright smoke tests before the switchover, more after; ingest within seconds; dead letters alarmed and replayed by hand; versions kept 24 h plus the last 5, with content-hashed files; a second file for cards expected, measurement covers all three layouts.
+- **Round 18:** separate optimised points file for the site; email-only pause switch; tip-off polling day in the election's own time zone; Turnstile managed mode.
