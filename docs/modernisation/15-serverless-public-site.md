@@ -231,6 +231,6 @@ All three options remain:
 - **Round 9:** `elections.json` is the data manifest, about 5 s cache, no purges; no live updates; tiles decided by load time; offline after NSW; opt-out through the queue; separate HMAC key.
 - **Round 10:** hidden and test elections never published; stats with each publish; Turnstile on edits; logs kept forever.
 - **Round 11:** compression measured first; form errors as today; maintainer-only access; billing alarms at $5, $20 and $30.
+- **Round 12:** public fields as today's API; publishing stays live after an election ends while submissions and edits close; Mapbox search as is; tip-off rules unchanged.
 - **Round 13 (2026-12-02):** old numeric stall permalinks break; admin stays on the VM and the public site moves; CORS for our domains only (as today); anyone may embed, tracked not restricted.
 - **Round 14:** being on Cloudflare already counts in its favour; admin gets its own subdomain on the VM, and everything Django serves moves with it; approved unofficial booths are published like official ones.
-- **Round 12:** public fields as today's API; publishing stays live after an election ends while submissions and edits close; Mapbox search as is; tip-off rules unchanged.
