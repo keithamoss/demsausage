@@ -104,6 +104,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 ### 5.3 Election lifecycle
 - **Active:** publishing on every change; submissions and edits accepted (tip-offs on polling day only).
 - **Finished:** the functions reject submissions and edits (today's 400 and 418 rules), and stall copies in the key-value store expire. **Publishing stays live**, because admins apply a few corrections from email in the days afterwards.
+- **Unofficial booths:** approved unofficial booths (created by `ApproveUnofficialStallView` before an election's official polling places are loaded, as for NSW) are published like official ones, as today. Pending unofficial stalls aren't public.
 - **Past elections** are published once at migration and not touched again unless an admin changes them.
 
 ## 6. Write path
@@ -172,9 +173,11 @@ All three options remain:
 - **Cloudflare:** Hyperdrive through Cloudflare Tunnel, with `cloudflared` on the VM (acceptable to the maintainer). Tunnel is free.
 
 ### 7.3 Domain layout
-- Today admin and the public site share one host.
-- **The admin site stays on the VM; the public site moves to the CDN.**
-- Still open: exactly which hostnames route where (for example, the public domain on the CDN with admin on its own hostname pointing at the VM, or the CDN routing admin paths to the VM). That depends on which external `/api` routes must survive (section 10).
+- Today admin and the public site share one host, behind Cloudflare (`nginx-prod/nginx/cloudflare_real_ip.conf`).
+- **The public domain moves entirely to the CDN.** It serves the site, the published data, rewrites of the fixed `/api/0.1` public reads, the read function if needed, and the write functions.
+- **Admin gets its own subdomain** (for example `admin.democracysausage.org`) pointing straight at the VM. **Everything Django serves moves with it**: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin therefore doesn't depend on the CDN. Login callback URLs, CORS and CSRF trusted origins, cookies, and the Azure app registration need updating.
+- **Being on Cloudflare already counts in its favour** in the provider choice (7.1). If AWS is chosen, decide whether Cloudflare stays as DNS only or as a proxy in front of CloudFront.
+- Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
 - **Monitoring:** Sentry for the functions. Alarms to Discord for dead-letter queue depth, publish lag and function errors. An admins-only status page in the admin site (last publish, publish lag, queue depth).
@@ -196,7 +199,7 @@ All three options remain:
 | Item | Waiting on |
 |---|---|
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
-| Which external query routes need a read function; exact hostname routing | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
+| Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4) |
 | Ingest path (pull vs push) | Provider choice |
 | Log retention vs the Privacy Act | Whether the small-business exemption applies |
@@ -229,4 +232,5 @@ All three options remain:
 - **Round 10:** hidden and test elections never published; stats with each publish; Turnstile on edits; logs kept forever.
 - **Round 11:** compression measured first; form errors as today; maintainer-only access; billing alarms at $5, $20 and $30.
 - **Round 13 (2026-12-02):** old numeric stall permalinks break; admin stays on the VM and the public site moves; CORS for our domains only (as today); anyone may embed, tracked not restricted.
+- **Round 14:** being on Cloudflare already counts in its favour; admin gets its own subdomain on the VM, and everything Django serves moves with it; approved unofficial booths are published like official ones.
 - **Round 12:** public fields as today's API; publishing stays live after an election ends while submissions and edits close; Mapbox search as is; tip-off rules unchanged.
