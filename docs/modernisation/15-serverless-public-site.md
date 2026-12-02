@@ -265,7 +265,7 @@ All three options remain:
    - **admins** are told the new admin subdomain.
 
    Then flip the CDN rules. **No rollback to Django**; problems are fixed forward. **Removed the same day:**
-   - the memcached-backed public routes, and the public-redesign build, in the production nginx image;
+   - the memcached-backed public routes, and the public-redesign build, in the production nginx image. The server blocks that include `django_memcached.conf` are maintained by hand on the VM, so their removal is a runbook step;
    - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out);
    - Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`). **Kept, on the admin host:** `polling_places/search/`, `lookup/`, `nearby/` and `stall_lookup/`, which `admin-redesign` uses, plus `nearby_bbox/` and `elections/{id}/stats/`, all now requiring login. The admin "clear cache" action lives on the `map/` viewset, so it moves to `elections/{id}/republish/` with `admin-redesign/src/app/services/elections.ts` and `ElectionControls.tsx` updated in the same change;
    - **the `/api/0.1/map/` rewrite** must ignore the `s=` cache-buster the site appends (`OpenLayersMap.tsx:375`) in its CDN cache key, or every request misses;
@@ -289,11 +289,10 @@ Order: **the measurement (4.4) first**, then the on-commit fix and screenshot sp
 |---|---|
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
-| Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece |
+| Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Real public booth and stall data from [`experiments/export_public_booths.sql`](experiments/export_public_booths.sql) (public fields only; `source` as a length). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts** |
 | How Django on the VM authenticates to storage and the queue | Provider choice: IAM Roles Anywhere-style role, or a Cloudflare token scoped to one bucket, prefix and queue |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
-| Does `stall.source` (published today) ever hold personal names? | Maintainer check before writing it to files kept forever |
-| Where the production nginx server blocks live | Not in this repo; needed for the switchover removals |
+| Does `stall.source` (published today) ever hold personal names? | Maintainer runs [`experiments/source_check.sql`](experiments/source_check.sql) and reports safe or not |
 | Ingest path (pull vs push) | Provider choice |
 | Log retention vs the Privacy Act | Whether the small-business exemption applies |
 
@@ -404,3 +403,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 24:** coordinates at 6 decimals (measured); embeds use the same files; stats keep today's shape; CDN serves stale `elections.json` on storage errors.
 - **Round 25:** notify known external API users before the switchover; tell admins the new admin address; privacy wording and an analytics review go on the post-NSW list.
 - **Round 26 (delivery-architect review):** tip-off rules as in the code (only run-out and red-cross are polling-day only and uneditable); email no longer editable, dropped from the store after ingest; opt-out unchanged (the flag is for Mailchimp); one "open" rule in the state's time zone; kept admin lookups require login; admin is already on its own host; a second RQ queue for screenshots and the loader (RQ stays through NSW); hiding an election drops it from `elections.json`; ingest rules (6.3a); work in four parts, small PRs, GitHub issues under an NSW 2027 milestone (created later), architect review per piece; measurement first, on the Federal 2025 fixture.
+- **Round 27:** measurement uses real Federal 2025 public data exported by the maintainer; `stall.source` checked by the maintainer; production nginx server blocks live only on the VM (runbook step); load time compared for today's setup and the future layouts, against a local static server.
