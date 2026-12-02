@@ -55,7 +55,7 @@ Django after ingest ─► Discord ping with the pending count
 ### 4.2 Client behaviour
 - Nearby search is computed in the browser from the points file.
 - `/by_ids/` is capped at **20** ids, matching the map click (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`).
-- Stall permalinks resolve **approved stalls only**.
+- Stall permalinks resolve **approved stalls only**, by ULID. **Old numeric stall permalinks break**, including for past elections; no numeric lookup is published.
 - Booth ids stay as today's numeric ids. Redirects come with the Booth/Venue model (doc 02).
 - No live updates: an open map gets new data on reload, as today.
 - Mapbox address search stays a direct browser call.
@@ -64,6 +64,8 @@ Django after ingest ─► Discord ping with the pending count
 
 ### 4.3 External API compatibility
 - Fixed-shape reads (`map`, `export`, `elections/public`, `upcoming`, stats, map images) are published as static files at, or rewritten from, the existing URLs. `/api/0.1/elections/public/` is served from a copy in today's exact shape, without the version fields.
+- **CORS: our own domains only**, matching today. Django allows only the origins in `ALLOWED_HOSTS_AND_WHITELIST` (`settings.py:42`), and the memcached-served responses send no CORS headers (`nginx-prod/nginx/django_memcached.conf`). Server-side callers aren't affected by CORS.
+- **Embeds: anyone may embed** the map (`?embed=1`), as today. No `frame-ancestors` restriction; embedding sites are tracked through the referrer analysis, not blocked.
 - Query reads (`nearby`, `lookup`, `search`, `stall_lookup`) need a small read function if external users rely on them. **Pending the log analysis** (section 10).
 
 ### 4.4 Tiles vs a fuller points file
@@ -169,8 +171,10 @@ All three options remain:
 - **AWS, Mapa's approach:** an ingest Lambda in a dual-stack VPC with no NAT gateway connects over IPv6. The database allowlists the subnets' IPv6 `/64`s. The database host has IPv6. Only the ingest function goes in the VPC, because without NAT it can probably reach only IPv6-capable services. A NAT gateway (~$47/month) is ruled out.
 - **Cloudflare:** Hyperdrive through Cloudflare Tunnel, with `cloudflared` on the VM (acceptable to the maintainer). Tunnel is free.
 
-### 7.3 Domain layout (open)
-Depends on which external routes must survive (section 10). The default is one domain behind the CDN, with Django as a second origin for admin and remaining `/api` routes.
+### 7.3 Domain layout
+- Today admin and the public site share one host.
+- **The admin site stays on the VM; the public site moves to the CDN.**
+- Still open: exactly which hostnames route where (for example, the public domain on the CDN with admin on its own hostname pointing at the VM, or the CDN routing admin paths to the VM). That depends on which external `/api` routes must survive (section 10).
 
 ## 8. Operations
 - **Monitoring:** Sentry for the functions. Alarms to Discord for dead-letter queue depth, publish lag and function errors. An admins-only status page in the admin site (last publish, publish lag, queue depth).
@@ -192,11 +196,10 @@ Depends on which external routes must survive (section 10). The default is one d
 | Item | Waiting on |
 |---|---|
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
-| Which external query routes need a read function; domain layout | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
+| Which external query routes need a read function; exact hostname routing | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4) |
 | Ingest path (pull vs push) | Provider choice |
 | Log retention vs the Privacy Act | Whether the small-business exemption applies |
-| Old numeric stall permalinks for past elections | Cheap to keep by publishing their lookups at backfill; confirm whether wanted |
 
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.
@@ -225,4 +228,5 @@ Depends on which external routes must survive (section 10). The default is one d
 - **Round 9:** `elections.json` is the data manifest, about 5 s cache, no purges; no live updates; tiles decided by load time; offline after NSW; opt-out through the queue; separate HMAC key.
 - **Round 10:** hidden and test elections never published; stats with each publish; Turnstile on edits; logs kept forever.
 - **Round 11:** compression measured first; form errors as today; maintainer-only access; billing alarms at $5, $20 and $30.
+- **Round 13 (2026-12-02):** old numeric stall permalinks break; admin stays on the VM and the public site moves; CORS for our domains only (as today); anyone may embed, tracked not restricted.
 - **Round 12:** public fields as today's API; publishing stays live after an election ends while submissions and edits close; Mapbox search as is; tip-off rules unchanged.
