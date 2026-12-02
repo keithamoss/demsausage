@@ -205,7 +205,7 @@ All three options remain:
 - **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys.
 - **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
 - **Staging:** a second stack in the same account.
-- **Election day:** the maintainer alone, with a one-page runbook: republish an election, point `elections.json` at an earlier version, drain or replay the queue, pause email.
+- **Election day:** the maintainer alone, with a one-page runbook covering: republish an election, point `elections.json` at an earlier version, replay dead letters, pause email, and **Django or the database down** (what still works, what to tell admins, how to confirm the queue is holding, what to check when it's back).
 - **Email-only pause switch:** a flag in a small config file in storage, read by the notifier (cached about 30 s) and flipped with a command; works with Django down. Submissions and edits keep being accepted; only emails stop. It protects the sending account from suspension during a spam run (bounce and complaint rates). There's no switch for submissions themselves.
 
 ## 8a. Code, schema and deploys
@@ -220,7 +220,18 @@ All three options remain:
 ## 9. Delivery plan
 1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command; staging infrastructure.
 2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results); a load test covering about 200 submissions a minute with Postgres stopped and a check that the backlog drains once, a read-traffic burst like election morning (caching and cost), rapid approvals under high read load (freshness stays within 5-15 s), edits and opt-outs during an outage then replayed, and a practice dead-letter replay with injected bad messages; then a dry-run switchover. **Nothing in production changes before this passes.**
-3. **Production migration by late January 2027:** brief downtime is acceptable. Publish every election to production storage, check it, flip the CDN rules, and remove Django's public stall endpoints. **No rollback to Django**; problems are fixed forward.
+3. **Production migration by late January 2027:** brief downtime is acceptable, with no maintenance page. **Go/no-go checklist** before the CDN rules flip:
+   - every election published and spot-checked (map, cards, permalinks, stats, embeds for several elections);
+   - Playwright smoke tests green against production storage through a preview hostname;
+   - the admin subdomain live, with login callbacks, the Azure registration, cookies and CSRF working;
+   - the sending domain verified (DKIM, SPF, DMARC), the provider out of any sandbox, and a test email delivered.
+
+   Then flip the CDN rules. **No rollback to Django**; problems are fixed forward. **Removed the same day:**
+   - the memcached-backed public routes, and the public-redesign build, in the production nginx image;
+   - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out);
+   - Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`). **Kept, on the admin host:** `polling_places/search/`, `lookup/`, `nearby/` and `stall_lookup/`, which `admin-redesign` uses;
+   - **memcached.** Its 17 live `cache.*` calls mostly exist to feed nginx: the RQ job writes (`rq/jobs.py`) become `publish_election()` and the screenshot job writing to storage; the map, export and elections-list cache fills and deletes (`pollingplace_views.py`, `election_views.py`, `sausage/elections.py`) are deleted or become republishing; the admin "clear cache" action (`map/clear_cache/`) becomes "republish this election". The one real Django-side cache, election stats (`serializers.py:348, 374`), moves to Django's **local-memory** cache. `CACHES` changes accordingly and the container is removed.
+   - Local dev keeps working: `publish_election()` writes to a local folder or storage emulator that the Vite dev server serves, and the serializers stay because the publisher uses them.
 4. **About two months live** before NSW polling day.
 5. **After NSW:** the post-NSW list (section 13).
 
@@ -239,7 +250,7 @@ All three options remain:
 - Everything dynamic is precomputed; anything that isn't needs a function.
 - Publishing stops silently if Django is down; it is alarmed, not prevented.
 - Admin is unavailable during an outage.
-- Redis, the RQ worker and rq-dashboard stay through NSW, and the tests still need a live Redis.
+- Redis, the RQ worker and rq-dashboard stay through NSW, and the tests still need a live Redis. Memcached goes at the switchover.
 - Edit links from before the switchover break, and there is no rollback to Django.
 
 ## 12. Superseded in earlier docs
@@ -334,3 +345,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 19:** upcoming elections published as details only; edit links on a new short path `/edit/{ulid}`; full-payload queue messages; submitter IP in Postgres only.
 - **Round 20:** opt-out on `/opt-out/{ulid}`; refreshed email templates; approval and decline emails stay in Django; email event logs in the provider for NSW, per stall in admin after.
 - **Round 21:** alarms always on: publish lag over 2 min, any dead letter, queue backlog, any function error, Turnstile failing open (if cheap), email bounce and complaint rates; load test extended to read bursts, publishing under load, outage edits and dead-letter replay.
+- **Round 22:** runbook adds Django/database down; go/no-go checklist; no maintenance page; same-day removal of nginx public routes, Django stall write endpoints, public-only read views (admin's four lookups kept) and memcached (stats cache to local memory).
