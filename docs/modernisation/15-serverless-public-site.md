@@ -48,8 +48,17 @@ Django after ingest ─► Discord ping with the pending count
 - **`data/elections.json` is the manifest.** Each election's entry carries its current data version and file paths. It is fetched first, as the elections list already is today. It is not called `manifest.json` because `public-redesign/public/manifest.json` is the PWA web app manifest.
 - **Publishing order:** write the full new version, then rewrite `elections.json` last (to a temporary key, then into place). Readers always get a complete set.
 - **Each election entry in `elections.json` also carries:** its current data version and the URLs of its points file, card files and stats; the current national map image URL (content-hashed); a **submissions-open flag** derived from the election day; and the **published-at time** (so the site can show "updated 2 min ago"). The flag is advisory, for the form's wording: the functions enforce the rules themselves. Because it changes at a date boundary rather than on a data change, `elections.json` is also rewritten at local midnight on the relevant days.
+- **Coordinates in the site's points file are rounded to 6 decimal places** (about 10 cm). Measured on the Federal 2025 fixture (6,966 booths, today's six properties, synthetic noms on 35% of booths; `experiments/points_coordinate_precision.py`):
+
+  | Coordinates | Raw | gzip-6 | brotli-5 | brotli-11 |
+  |---|---|---|---|---|
+  | As stored (2 to 15 decimals in the source) | 1,901 KB | 267 KB | 232 KB | 194 KB |
+  | 6 decimals | 1,851 KB | 235 KB | 205 KB | 165 KB |
+  | 5 decimals | 1,841 KB | 228 KB | 199 KB | 158 KB |
+
+  Six decimals gives most of the saving (about 12-15% compressed); five saves only about 3% more.
 - **Card files are addressed from the points file:** each point carries its card file's content hash, and the browser fetches `/cards/{hash}.json` (or the equivalent tile) directly, with no separate index.
-- **Caching:** versioned files are immutable and cached indefinitely. `elections.json` is cached about 5 s at the CDN and in browsers. No purge calls. Freshness is the build time (about 6 s for a federal election) plus up to 5 s.
+- **Caching:** versioned files are immutable and cached indefinitely. `elections.json` is cached about 5 s at the CDN and in browsers, and the CDN **serves a stale copy if storage is briefly unreachable** (`stale-if-error`, plus `stale-while-revalidate`), so a storage blip never breaks the site. No purge calls. Freshness is the build time (about 6 s for a federal election) plus up to 5 s.
 - **Versions kept: by age and count.** A version is deleted only once it is **over 24 hours old and not among the last 5**. The last 5 allow rollback by pointing `elections.json` at an earlier one; the 24 hours protect open tabs. An open map doesn't refresh itself, so a tab opened at 10:00 on v42 still asks for v42's booth or tile files when someone clicks at 10:20, by which time election-night publishing may be at v150.
 - **Content-hashed files.** Booth or tile files are named by a hash of their contents and shared between versions; each version is an index of the files it uses. A publish writes only the files that changed, which also cuts write costs a lot. A file is deleted only when no kept version refers to it.
 - **A second file for card details is expected.** Today's points file holds only `id`, `noms`, `name`, `premises`, `state` and `ec_id` (`serializers.py:777-783`, about 290 KB gzipped for 6,630 booths), while the card (`pollingPlaceCard.tsx`) also needs `address`, `booth_info`, `entrance_desc`, `divisions`, the wheelchair fields and the stall's name, description, opening hours and noms, several of them free text.
@@ -69,8 +78,10 @@ Django after ingest ─► Discord ping with the pending count
 - Offline support (a service worker caching the app shell and the last points file) is wanted **after NSW**.
 
 ### 4.3 External API compatibility
+- **Published stats keep today's exact `/elections/{id}/stats/` shape**, for the current charts and any external users.
 - Fixed-shape reads (`map`, `export`, `elections/public`, `upcoming`, stats, map images) are published as static files at, or rewritten from, the existing URLs. `/api/0.1/elections/public/` is served from a copy in today's exact shape, without the version fields.
 - **CORS: our own domains only**, matching today. Django allows only the origins in `ALLOWED_HOSTS_AND_WHITELIST` (`settings.py:42`), and the memcached-served responses send no CORS headers (`nginx-prod/nginx/django_memcached.conf`). Server-side callers aren't affected by CORS.
+- **Embeds use the same files and bundle as the main site**, sharing its cache.
 - **Embeds: anyone may embed** the map (`?embed=1`), as today. No `frame-ancestors` restriction; embedding sites are tracked through the referrer analysis, not blocked.
 - Query reads (`nearby`, `lookup`, `search`, `stall_lookup`) need a small read function if external users rely on them. **Pending the log analysis** (section 10).
 
@@ -350,3 +361,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 21:** alarms always on: publish lag over 2 min, any dead letter, queue backlog, any function error, Turnstile failing open (if cheap), email bounce and complaint rates; load test extended to read bursts, publishing under load, outage edits and dead-letter replay.
 - **Round 22:** runbook adds Django/database down; go/no-go checklist; no maintenance page; same-day removal of nginx public routes, Django stall write endpoints, public-only read views (admin's four lookups kept) and memcached (stats cache to local memory).
 - **Round 23:** `elections.json` entries carry version and paths, map image URL, a submissions-open flag and published-at time; card files addressed by content hash from the points file; queue message versions must match exactly.
+- **Round 24:** coordinates at 6 decimals (measured); embeds use the same files; stats keep today's shape; CDN serves stale `elections.json` on storage errors.
