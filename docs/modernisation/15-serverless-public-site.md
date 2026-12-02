@@ -240,6 +240,10 @@ All three options remain:
    - the admin subdomain live, with login callbacks, the Azure registration, cookies and CSRF working;
    - the sending domain verified (DKIM, SPF, DMARC), the provider out of any sandbox, and a test email delivered.
 
+   Communications before the switchover:
+   - **known external API users** (identified by the log analysis) get a short notice a few weeks before;
+   - **admins** are told the new admin subdomain.
+
    Then flip the CDN rules. **No rollback to Django**; problems are fixed forward. **Removed the same day:**
    - the memcached-backed public routes, and the public-redesign build, in the production nginx image;
    - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out);
@@ -306,6 +310,8 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Raspberry Pi hosting between elections,** if cloud idle costs rise.
 - **Local emulation profile** in the dev stack, if the provider choice leaves it out for NSW.
 - **Privacy review of logs:** whether keeping IP logs forever is acceptable; set a retention period if not.
+- **Privacy wording on the site:** what's collected (email, IP), where it's processed, how long it's kept, how to opt out.
+- **Analytics review:** consider a privacy-friendlier option than Google Analytics (GA stays as is for NSW).
 - **Moderator roles:** whether approve and decline should need a stronger role than any allowlisted user (doc 06).
 - **Azure AD login claim (doc 06/07):** check the Entra registration and fix the social uid claim (likely critical, depends on the Entra setting).
 
@@ -362,3 +368,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 22:** runbook adds Django/database down; go/no-go checklist; no maintenance page; same-day removal of nginx public routes, Django stall write endpoints, public-only read views (admin's four lookups kept) and memcached (stats cache to local memory).
 - **Round 23:** `elections.json` entries carry version and paths, map image URL, a submissions-open flag and published-at time; card files addressed by content hash from the points file; queue message versions must match exactly.
 - **Round 24:** coordinates at 6 decimals (measured); embeds use the same files; stats keep today's shape; CDN serves stale `elections.json` on storage errors.
+- **Round 25:** notify known external API users before the switchover; tell admins the new admin address; privacy wording and an analytics review go on the post-NSW list.
