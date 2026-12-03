@@ -437,7 +437,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 
 | Item | Waiting on |
 |---|---|
-| Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (**received 2026-12-03**: [`booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv); summary in 4.4) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
+| ~~Tiles vs fuller points file; compression~~ | **Decided (round 83):** light points + chunks with background loading of the chunks in view, br-11. Results in 4.4.1. |
 
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.
@@ -456,7 +456,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 ## 13. Post-NSW list
 - **How open tabs and embeds pick up new data** (re-check on interaction, or polling while visible); reload-only for NSW.
 - **Security headers at the CDN** (Content-Security-Policy, starting report-only, plus HSTS, X-Content-Type-Options, Referrer-Policy).
-- **Fully serverless admin, using Mapa's pattern** (a later piece of work, not this one): Django in a Lambda container image (`DockerImageFunction`) in a dual-stack VPC with no NAT, reaching Postgres over IPv6, as in `mapa/cdk/lib/mapa-app-stack.ts`. It needs the background jobs off RQ first: doc 13's Postgres publisher, doc 14's Pillow map render in place of Selenium, and the loader as a long-running task, since Mapa's Lambda has a 15 s timeout. The database's IPv6 address persists across stop and start (7.1), which this relies on.
+- **Fully serverless admin, using Mapa's pattern** (a later piece of work, not this one): Django in a Lambda container image (`DockerImageFunction`) in a dual-stack VPC with no NAT, reaching Postgres over IPv6, as in `mapa/cdk/lib/mapa-app-stack.ts`. It needs the background jobs off RQ first: SQS plus a scheduled sweep for publishing (round 83; doc 13's long-lived publisher is skipped), doc 14's Pillow map render in place of Selenium, and the loader as a long-running task, since Mapa's Lambda has a 15 s timeout. The database's IPv6 address persists across stop and start (7.1), which this relies on.
 - **Serverless write path (part C)**, if it didn't land for NSW: functions, store, queue, ingest, ULID links, removal of Django's public stall endpoints.
 - **Per-election share card** (static `index.html` per election route), if it slipped.
 - **Log tiering:** CloudWatch for about 90 days, older logs exported to S3 (Glacier) for permanent keeping.
@@ -473,7 +473,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. Not in priority order.
 
 **Publishing and back end**
-- **Postgres publisher (doc 13):** LISTEN/NOTIFY and version columns replace RQ; remove Redis, the RQ worker and rq-dashboard; tests stop needing a live Redis. Swaps only the trigger for `publish_election()`.
+- **Publish trigger off RQ (round 83, replacing doc 13's LISTEN/NOTIFY publisher):** SQS enqueued on commit plus a 1-minute scheduled sweep, using the version columns; remove Redis, the RQ worker and rq-dashboard; tests stop needing a live Redis. Swaps only the trigger for `publish_election()`.
 - **Import model (doc 13):** the loader becomes upload, process, review, approve, apply, with a diff an admin approves before it is applied.
 - **Pillow map images (doc 14):** cached Mapbox basemap plus Pillow-drawn icons; remove Selenium, Firefox and geckodriver. Includes applying to Mapbox's non-profit programme.
 - **Faster GeoJSON build:** build in SQL (`json_agg` / `ST_AsGeoJSON`) or patch only changed booths, if the ~6 s federal build is too slow.
@@ -620,3 +620,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 80:** provisioned concurrency is a Terraform variable, flipped by PR the week before polling day and off the day after. Django 5.2 stays after NSW. No extra RQ worker monitoring beyond the publish-lag alarm. The database EC2's current backup setup is trusted for NSW (no restore test or extra dump).
 - **Round 81:** function logs in CloudWatch are kept forever until the post-NSW log tiering, with alarms on errors. Candidate Discord alerts: publish lag or a stale election, function errors, a non-empty dead-letter queue, and the budget alarm; **provisional**, as the maintainer will review the code and architecture complexity they add before confirming the scope. The load test keeps about 200 submissions a minute (generous). Spam: Turnstile plus the Cloudflare rate-limit rule on write routes is enough for NSW.
 - **Round 82:** the privacy and about wording is updated at the switchover (no cookies, Cloudflare analytics and Zaraz events, Sentry for errors, what submitters' emails are used for). No S3 versioning on published files: republishing from Postgres is the recovery. Data attribution stays as today. An accessibility check goes on the post-NSW list.
+- **Round 83:** **layout decided from the measurement** (4.4.1): light points, card files in chunks of about 100 booths, the chunks in view loaded in the background once the map is drawn. Rural nearby's under-10 ms miss is accepted. **Part A fixes client-IP extraction** (`signals.py:86-97`, which 500s on three `X-Forwarded-For` hops once CloudFront is in front) with one shared `get_client_ip()` helper: trust `CF-Connecting-IP` only with the secret origin header, with tests for 1-3 hops and a missing header (doc 16 row 1). **Publishing is made idempotent in the NSW work:** `queue_election_publish()` bumps `Elections.data_version` in the caller's transaction, and `publish_election()` skips when already published at that version (doc 16 row 2). **After NSW, doc 13's LISTEN/NOTIFY publisher is skipped:** RQ moves to SQS on commit plus a 1-minute scheduled sweep, with no always-on process.
