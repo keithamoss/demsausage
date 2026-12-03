@@ -631,3 +631,12 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 91:** for each election, Democracy Sausage's database moves from the Pi to the election-period host before the loader runs, and back a few weeks after polling day once stats are final. A Pi outage off-season is acceptable: the public site reads static files, so only admin work stops. Pi database backups are already handled. How the admin reaches the Pi (IPv6 allowlist vs a tunnel) is being compared.
 - **Round 92:** the maintainer's home IPv6 prefix is static, so the Pi needs no DDNS. The ops dashboard's status endpoint sits behind Cloudflare Access, like staging. The NSW facts in the docs are right. How the admin reaches the Pi (IPv6 allowlist vs tunnel) is still open, with the comparison shown to the maintainer.
 - **Round 93:** the admin reaches the Pi's Postgres over **IPv6 with an allowlist and TLS**: one router firewall rule plus `pg_hba.conf` limited to the VM's and (after NSW) the VPC's IPv6 ranges, with `sslmode=require`. No tunnel; the static prefix means no DDNS. It's the only option that also works for no-NAT Lambdas. Tailscale for the maintainer's own laptop is optional and separate.
+- **Round 94:** the election-period database is a **managed Postgres service** rather than the EC2. Candidates: AWS RDS or DigitalOcean Managed PostgreSQL, both with PostGIS, billed hourly so it runs only around each election. Cloudflare has no managed Postgres (D1 is SQLite, and Hyperdrive only pools connections to a Postgres hosted elsewhere). Which one is to be decided. The first Pi move is after NSW, as a runbook rehearsal. Ops dashboard hosting is undecided. **Next deadline after NSW, researched:**
+  - **Federal:** a House and half-Senate election can be held from **7 August 2027**, and no later than **20 May 2028**; a House-only election is possible until 23 September 2028 (Parliamentary Library, August 2025).
+  - **NT:** 26 August 2028.
+  - **ACT:** 21 October 2028.
+  - **Queensland:** 28 October 2028.
+  - **WA:** 10 March 2029.
+  - **Tasmania:** due by mid-2029 (not fixed).
+
+  So the next deadline is most likely the **federal election, possibly only about 5 months after NSW**, and it's the biggest load.
