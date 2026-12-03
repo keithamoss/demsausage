@@ -82,6 +82,7 @@ Django after ingest ─► Discord ping with the pending count
 - Nearby search is computed in the browser from the points file.
 - `/by_ids/` is capped at **20** ids today, matching the map click (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`, silently dropping the rest). **The cap is raised** (round 62): with card data in static files a bigger list costs little; the new number is picked from the measurement (4.4), and `/by_ids/` links use the same cap.
 - Stall permalinks resolve **approved stalls only**, by ULID. **Old numeric stall permalinks break**, including for past elections; no numeric lookup is published.
+- **ULIDs arrive in part A, not part C** (round 66): a ULID column on stalls, backfilled for existing stalls, Django's emails switched to ULID permalinks (`mailgun.py:185-301`), and an approved-stall ULID lookup published. Otherwise every NSW email in the reads-first baseline would carry a numeric permalink that the site can no longer resolve (`stall_lookup/` returns 410). Part C reuses the same ids.
 - Booth ids stay as today's numeric ids. **No redirects** when the Booth/Venue model (doc 02) changes them: old booth permalinks and shared `/by_ids/` links may break then.
 - No live updates: an open map gets new data on reload, as today.
 - Mapbox address search stays a direct browser call.
@@ -359,9 +360,9 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 5. **After NSW:** the post-NSW list (section 13).
 
 **How the work runs.** The build is four parts, each shipped in small PRs (one per piece), tracked as GitHub issues under an **NSW 2027 milestone** with a label per part:
-- **A. Django prep** (safe to ship to production early): Python 3.12 upgrade; fix Django's public stall endpoints in place now (doc 06 #1, #3; doc 07 #2-#4: mass assignment, email HTML escaping, `compare_digest`), and stop publishing `stall.source` publicly (admin keeps it; round 54) by making the base stall serializer leave it out and adding an admin subclass that adds it back, used by the admin viewset, the CSV download, the management serializers and the admin save path (`_update_or_create_stall`), with the public `by_ids` and search routes given public serializers (round 55), which protects production until the switchover and readies the interim fallback; staging email allowlist; on-commit helper, screenshot split, second queue, publish-state columns, `publish_election()` behind a sink setting, backfill command, tests.
+- **A. Django prep** (safe to ship to production early): Python 3.12 upgrade; fix Django's public stall endpoints in place now (doc 06 #1, #3; doc 07 #2-#4: mass assignment, email HTML escaping, `compare_digest`), and add the stall ULID column and ULID permalinks in emails (round 66); stop publishing `stall.source` publicly (admin keeps it; round 54) by making the base stall serializer leave it out and adding an admin subclass that adds it back, used by the admin viewset, the CSV download, the management serializers and the admin save path (`_update_or_create_stall`), with the public `by_ids` and search routes given public serializers (round 55), which protects production until the switchover and readies the interim fallback; staging email allowlist; on-commit helper, screenshot split, second queue, publish-state columns, `publish_election()` behind a sink setting, backfill command, tests.
 - **B. Read path** against a local folder: `elections.json`, points and card files, client-side nearby, lookup and by-ids.
-- **C. Write path:** schema, functions, store, queue, ingest, ULID, link signing, templates.
+- **C. Write path:** schema, functions, store, queue, ingest, ULID edit and opt-out links (the ULID column itself comes in part A), link signing, templates.
 - **D. Infrastructure and switchover.**
 
 **NSW baseline (round 42):** parts A, B and the read-side of D are the plan; C (write path) is a stretch goal, otherwise after NSW.
@@ -540,3 +541,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 63:** the Mailgun webhook keeps all seven event types and its existing rows; it moves from the public hostname to the admin host before the switchover; part A fixes its missing-signature crash.
 - **Round 64:** checked that admin needs nothing from the public hostname: admin-redesign's API and the Google OAuth callbacks are on the admin hosts; only the Mailgun webhook needed moving.
 - **Round 65:** the bounce and complaint alarm comes after NSW; edit-link tokens in logs accepted for NSW, with part C moving them into the URL fragment; a failed map render keeps the last good image, a new election gets a branded fallback card with its name, and three failures in a row alert Discord.
+- **Round 66:** stall ULIDs move to part A (column, backfill, ULID permalinks in Django's emails, a published approved-stall ULID lookup), so NSW permalink emails work in the reads-first baseline.
