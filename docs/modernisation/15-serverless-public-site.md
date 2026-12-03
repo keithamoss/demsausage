@@ -2,8 +2,6 @@
 
 Status: design agreed with the maintainer over many rounds of questions (2026-11-30 to 2026-12-03; decision log in section 15). Nothing is built. The provider choice, and a few items that depend on it, wait on traffic data (section 10).
 
-Every question asked and answered while designing this is recorded verbatim in [15a](15a-qa-log.md).
-
 This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded.
 
 ## 1. Summary
@@ -164,7 +162,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 - **Queue message versions must match exactly.** Ingest accepts only the current schema version; anything else goes to the dead-letter queue for a manual replay. So a schema change means draining the queue, then deploying the functions and Django ingest together.
 - **Queue messages carry the full payload:** type (submit, edit or opt-out), ULID, schema version, the validated fields, the submitter's IP and a timestamp. Ingest needs nothing else, replays always work, and every edit is kept in Postgres history. Email and IP sit in the queue only until consumed.
 - **The submitter's IP is stored in Postgres only** (history, as today), and dropped from the key-value store at ingest.
-- Ingest is idempotent on the ULID and message. How it reaches Postgres is a platform choice (7.2).
+- Ingest is idempotent on the ULID and message. It reaches Postgres by **Django on the VM pulling from the queue** (7.2).
 - **No backups of the store** (no point-in-time recovery): it's temporary, and every submission and edit is also in the queue and then Postgres. If it's lost, edit links open an empty form until it's rebuilt; a rebuild-from-Postgres runbook command is **proposed, not yet agreed**. Queued items reappear as they're ingested.
 
 ### 6.3a Ingest rules (from the architect's code review)
@@ -209,7 +207,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **The decision still waits for the traffic figures** (maintainer's call), now mainly as a check. The figures are due this week; the read-side infrastructure is needed for staging by early-to-mid January.
 - **The admin side is meant to go serverless later on Mapa's AWS pattern** (section 13), which counts toward the AWS-side options.
 - **Judge the platform on the full design, write path included.** The reads-first baseline (round 42) is a schedule decision, and the maintainer may bring the write path back into NSW scope, so the platform must suit it either way.
-- **Already decided, whichever platform:** Python functions; Mailgun for NSW; if AWS, a **new AWS account** in **Sydney** (`ap-southeast-2`) and the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only). **Recommended, not yet agreed:** the VM pulls from the queue (the architect's view; push stays open, 7.2), and the GitHub OIDC trust scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
+- **Already decided, whichever platform:** Python functions; Mailgun for NSW; if AWS, a **new AWS account** in **Sydney** (`ap-southeast-2`) and the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only). The VM pulls from the queue (7.2). **Recommended, not yet agreed:** the GitHub OIDC trust scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
 - **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs, rechecked 2026-12-03: "An IPv6 address persists when you stop and start, or hibernate and start, your instance, and is released when you terminate your instance"), so resizing for elections doesn't break an IPv6 allowlist. It does change if the address is unassigned or the instance is terminated or rebuilt as a new instance (for example a restore into a new instance), so the runbook for any such rebuild includes updating the allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
 
 Earlier comparison, kept for reference:
@@ -235,7 +233,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 | Local dev | Shortcut plus staging (emulation is weaker) | `wrangler dev` (close to production) |
 
 ### 7.2 Reaching Postgres
-All three options remain:
+**Decided: the VM pulls from the queue** (round 48). The other two are kept as documented fallbacks:
 - **The VM pulls from the queue** (outbound only; no change to the allowlist).
 - **AWS, Mapa's approach:** an ingest Lambda in a dual-stack VPC with no NAT gateway connects over IPv6. The database allowlists the subnets' IPv6 `/64`s. The database host has IPv6. Only the ingest function goes in the VPC, because without NAT it can probably reach only IPv6-capable services. A NAT gateway (~$47/month) is ruled out.
 - **Cloudflare:** Hyperdrive through Cloudflare Tunnel, with `cloudflared` on the VM (acceptable to the maintainer). Tunnel is free.
@@ -285,7 +283,7 @@ All three options remain:
 
 ## 9. Delivery plan
 1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command, with an **automated diff** that compares each published compat file with Django's live API response for every election and reports differences; staging infrastructure.
-2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results); a load test covering about 200 submissions a minute with Postgres stopped and a check that the backlog drains once, a read-traffic burst like election morning (caching and cost), rapid approvals under high read load (freshness stays within 5-15 s), edits and opt-outs during an outage then replayed, and a practice dead-letter replay with injected bad messages; then a dry-run switchover. **Nothing in production changes before this passes.**
+2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results); a load test covering about 200 submissions a minute with Postgres stopped and a check that the backlog drains once, a read-traffic burst like election morning (caching and cost), rapid approvals under high read load (freshness stays within 5-15 s), edits and opt-outs during an outage then replayed, and a practice dead-letter replay with injected bad messages; then a dry-run switchover. **The switchover doesn't happen before this passes.** Part A (ordinary Django improvements) ships to production as each piece is ready (round 48).
 3. **Production migration by late January 2027, on a weekend:** brief downtime is acceptable, with no maintenance page. **Go/no-go checklist** before the CDN rules flip:
    - every election published, the automated backfill diff clean (or each difference explained), and spot-checked by hand (map, cards, permalinks, stats, embeds for several elections);
    - Playwright smoke tests green against production storage through a preview hostname;
@@ -332,7 +330,6 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 | Does `stall.source` (published today) ever hold personal names? | Maintainer runs [`experiments/source_check.sql`](experiments/source_check.sql) and reports safe or not |
-| Ingest path (pull vs push) | Provider choice |
 | Log retention vs the Privacy Act | Whether the small-business exemption applies |
 
 ## 11. Trade-offs accepted
@@ -473,3 +470,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 45:** write-path go/no-go once A and B are merged; traffic figures due this week; issues still later; staging is a Raspberry Pi with an SSD behind Cloudflare Tunnel (ENVIRONMENTS.md corrected).
 - **Round 46:** the admin side goes fully serverless later, on Mapa's pattern (post-NSW, separate work); this counts toward the AWS-side options.
 - **Round 47:** AWS region Sydney; external API users emailed from log-identified contacts plus a site note; production migration on a weekend; the measurement includes the site's own bundle size. Audit against the full Q&A record: corrected the share card (static per election route, no edge code), Django endpoints (fixed in part A, removed with part C), NSW protections (no Turnstile), the status line and the Raspberry Pi row; marked as not yet agreed the VM pull, the OIDC branch scoping, the store rebuild command and the 6.3a ingest rules; recorded that Workers Paid would be new spend and the reason for no email fallback.
+- **Round 48:** Cronitor checks `elections.json` is reachable and valid (no freshness check); part A ships to production as it's ready, and only the switchover waits for the staging load test; ingest is the VM pulling from the queue.
