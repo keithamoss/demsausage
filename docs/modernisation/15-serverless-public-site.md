@@ -309,6 +309,7 @@ All three options remain:
 - **D. Infrastructure and switchover.**
 
 **NSW baseline (round 42):** parts A, B and the read-side of D are the plan; C (write path) is a stretch goal, otherwise after NSW.
+- **Writes in the baseline:** the CDN forwards `/api/0.1/stalls*` and the mail opt-out route to Django on the VM, on the same public hostname, so the frontend keeps today's URLs and no CORS changes are needed; the route swaps to the functions when part C lands. Edit and opt-out emails keep **today's link scheme** (with the constant-time check from part A); ULID links arrive with part C. **No Turnstile for NSW**: the CDN rate-limit rule protects the forwarded routes, and Turnstile comes with the write path.
 - **If January gets tight, these move to after NSW first:** shadow mode and the extended load-test scenarios (keep a basic load test: a read burst, and submissions through Django); content-hashed card files (write each version's files in full instead).
 - **Must stay for NSW:** the `/api/0.1` compatibility rewrites for external users; stats (Sausagelytics) published with each publish; the national map image. The per-election share card may slip.
 - **The layout measurement runs as soon as possible**, since it decides the read-path file layout.
@@ -460,3 +461,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 40:** secrets in SSM Parameter Store; Locust for the load test; Playwright smoke tests after each staging deploy; logs in CloudWatch with no expiry for NSW, tiering to S3 after.
 - **Round 41:** about a day a week of maintainer time to end of January; built by Claude sessions and GitHub Copilot with maintainer review; Claude drafts email copy, maintainer edits; public-redesign keeps RTK Query.
 - **Round 42 (scope):** NSW baseline is reads first, with Django keeping writes and the serverless write path a stretch goal; if tight, defer shadow mode and extended load tests, and content-hashed card files; measurement as soon as possible; must keep `/api/0.1` compat, stats publishing and the map image; share card may slip; Cronitor checks `elections.json` only for NSW.
+- **Round 43:** in the baseline the CDN forwards the stall write routes to Django on the same hostname; today's edit and opt-out links (fixed); no Turnstile until the write path.
