@@ -4,7 +4,10 @@
 //   x-lm-layout: today|full|tiles|booth|chunks   x-lm-enc: identity|gz|br5|br11|live (gzip level 1, as the live site sends today)   x-lm-cap: 20|50
 // App assets are always served br-11 (the same in every run). Data responses use x-lm-enc.
 // The 'today' layout answers search/lookup/nearby from BOOTHS_JSON in today's serializer shapes,
-// compressed on the fly, with no database time (this favours 'today').
+// compressed on the fly, after a delay for today's server time. The delays were measured on the
+// live site on 2026-12-03: each endpoint's TTFB minus the uncached map request's TTFB (which takes
+// the same Cloudflare-to-origin trip with almost no Django work), medians of 10 requests.
+const SERVER_MS = { lookup: 115, search: 135, nearby: 160, nearbyFallback: 265 };
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { createSecureServer } from 'node:http2';
 import { join, extname, normalize } from 'node:path';
@@ -55,14 +58,18 @@ const km = (lon1, lat1, lon2, lat2) => {
 	const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
 	return 12742 * Math.asin(Math.sqrt(a));
 };
+let delay = 0;
 const todayApi = (path, q) => {
+	delay = 0;
 	if (path === '/api/0.1/polling_places/search/') {
 		const ids = q.getAll('ids').flatMap((v) => v.split(',')).map(Number);
+		delay = SERVER_MS.search;
 		return ids.map((i) => byId.get(i)).filter(Boolean).map((b) => todayShape(b));
 	}
 	if (path === '/api/0.1/polling_places/lookup/') {
 		// find_by_lookup_terms: '_' becomes ' ', case-insensitive, premises optional
 		const n = (s) => s.replace(/_/g, ' ').toLowerCase();
+		delay = SERVER_MS.lookup;
 		const m = booths.filter((b) => n(b.name) === n(q.get('name')) && n(b.state) === n(q.get('state')) && (!q.has('premises') || n(b.premises) === n(q.get('premises'))));
 		return m.length === 1 ? todayShape(m[0], { has_approved_subs: m[0].has_approved_subs }) : undefined;
 	}
@@ -70,7 +77,11 @@ const todayApi = (path, q) => {
 		const [lon, lat] = q.get('lonlat').split(',').map(Number);
 		const d = booths.map((b) => [b, km(lon, lat, b.lon, b.lat)]).sort((a, b) => a[1] - b[1]);
 		let hits = d.filter((x) => x[1] <= 50).slice(0, 15);
-		if (hits.length === 0) hits = d.filter((x) => x[1] <= 1000).slice(0, 15);
+		delay = SERVER_MS.nearby;
+		if (hits.length === 0) {
+			hits = d.filter((x) => x[1] <= 1000).slice(0, 15);
+			delay = SERVER_MS.nearbyFallback;
+		}
 		return hits.map(([b, k]) => todayShape(b, { distance_km: Math.round(k * 100) / 100 }));
 	}
 	return undefined;
@@ -98,7 +109,7 @@ server.on('stream', (stream, headers) => {
 			const obj = todayApi(path, url.searchParams);
 			if (obj !== undefined) {
 				const [body, e] = encodeDynamic(Buffer.from(JSON.stringify(obj)), enc);
-				return send(200, body, 'application/json', e);
+				return void setTimeout(() => send(200, body, 'application/json', e), delay);
 			}
 		}
 		return send(404, '{}', 'application/json');
