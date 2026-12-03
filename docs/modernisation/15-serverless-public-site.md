@@ -337,12 +337,10 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 3. **Production migration by late January 2027, on a weekend:** brief downtime is acceptable, with no maintenance page. **Go/no-go checklist** before the CDN rules flip:
    - every election published, the automated backfill diff clean (or each difference explained), and spot-checked by hand (map, cards, permalinks, stats, embeds for several elections);
    - Playwright smoke tests green against production storage through a preview hostname;
-   - the admin subdomain live, with login callbacks, the Azure registration, cookies and CSRF working;
-   - the sending domain verified (DKIM, SPF, DMARC), the provider out of any sandbox, and a test email delivered.
+   - admin working on its existing host (already separate; API and OAuth callbacks checked in round 64), with the Mailgun webhook repointed there (round 63);
+   - if part C has landed: the functions' sending path verified (Mailgun domain for NSW; DKIM, SPF and DMARC when SES comes after NSW) and a test email delivered.
 
-   Communications before the switchover:
-   - **known external API users** (identified by the log analysis from Referer domains and user agents) are emailed a few weeks before, plus a short note on the site;
-   - **admins** are told the new admin subdomain.
+   Communications before the switchover: none needed. The log analysis found no contactable outside API users, so the 410 body is the only notice (round 59), and admins keep using the admin host they use today.
 
    **If the write path isn't ready by late January:** switch reads on time and keep Django's stall endpoints (already fixed in part A) until the functions land.
 
@@ -368,7 +366,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 - **Writes in the baseline:** the CDN forwards `/api/0.1/stalls*` and the mail opt-out route to Django on the VM, on the same public hostname, so the frontend keeps today's URLs and no CORS changes are needed; the route swaps to the functions when part C lands. Edit and opt-out emails keep **today's link scheme** (with the constant-time check from part A); ULID links arrive with part C. **No Turnstile for NSW**: the CDN rate-limit rule protects the forwarded routes, and Turnstile comes with the write path.
 - **If January gets tight, these move to after NSW first:** shadow mode and the extended load-test scenarios (keep a basic load test: a read burst, and submissions through Django); content-hashed card files (write each version's files in full instead).
 - **Must stay for NSW:** the `/api/0.1` compatibility rewrites for external users; stats (Sausagelytics) published with each publish; the national map image. The per-election share card may slip.
-- **The layout measurement runs as soon as possible**, since it decides the read-path file layout. It waits for the real distributions from `booth_stats.sql` rather than running on assumed ones.
+- **The layout measurement runs as soon as possible**, since it decides the read-path file layout. Its real distributions from `booth_stats.sql` arrived 2026-12-03, and the plan was revised after the architect review (round 60).
 - **Publish speed:** if a federal-size publish can't meet the 5-15 s freshness target, the maintainer is consulted before choosing a fallback (accept 30-60 s, or incremental publishing).
 
 Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the stall endpoint fixes, then the on-commit fix and screenshot split. Tests run locally until the serverless stack adds them to CI. **Django stays on 4.2 for NSW** (its LTS support ended April 2026; upgrading to 5.2 LTS is on the post-NSW list), and Dependabot alerts are handled after NSW. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue, so they reach whichever agent builds it. **Builders:** Claude Code sessions and GitHub Copilot, one issue per PR; the maintainer reviews and merges, with **about a day a week** until the end of January 2027 (roughly 8 days in total, holidays included). That's tight for parts A-D plus staging validation, so the interim fallback (section 9 step 3) is a realistic outcome; it needs parts A and B (Django prep and the read path) done, with C (write path) able to follow. Issues are created later, once the design questions settle.
