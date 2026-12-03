@@ -292,7 +292,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 ### 7.3 Domain layout
 - **Admin is already on its own host** in production (as in dev and the env templates), behind Cloudflare. So the move is mostly the public domain; the admin host already exists.
 - **The public domain moves entirely to the CDN.** It serves the site, the published data, rewrites of the fixed `/api/0.1` public reads, the 410s for retired routes, and the write routes (forwarded to Django for NSW, the write functions with part C).
-- **Everything Django serves stays on the admin host**, pointing straight at the VM: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin doesn't depend on the CDN. Check that nothing admin needs is still served only from the public domain.
+- **Everything Django serves stays on the admin host**, pointing straight at the VM: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin doesn't depend on the CDN. **Checked (round 64):** admin-redesign's API base URL is `https://admin.democracysausage.org/api`, and Google OAuth's registered callbacks are on the admin hosts only (production, `staging-admin.` and `admin.test.`). The one Django route found on the public hostname is the Mailgun webhook, repointed before the switchover (round 63).
 - **The lookups kept for admin require login** after the switchover (`search/`, `lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today). External users get the published files; there is no public read function (round 58).
 - **Cloudflare stays as the proxy in front of CloudFront** (Hybrid 1, round 56).
 
@@ -537,3 +537,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 61:** staging protected by Cloudflare Access (service token for automated tests); nginx log rotation on the VM after NSW; Mailgun webhook host being checked (the 24K webhook calls in Federal 2025 queried by the maintainer).
 - **Round 62:** the 20-booth click cap is raised, the number picked from the measurement (a 50-booth click added); browser tabs open across the switchover fail on click until reloaded (accepted, matching round 52).
 - **Round 63:** the Mailgun webhook keeps all seven event types and its existing rows; it moves from the public hostname to the admin host before the switchover; part A fixes its missing-signature crash.
+- **Round 64:** checked that admin needs nothing from the public hostname: admin-redesign's API and the Google OAuth callbacks are on the admin hosts; only the Mailgun webhook needed moving.
