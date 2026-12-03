@@ -161,6 +161,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 - **Queue messages carry the full payload:** type (submit, edit or opt-out), ULID, schema version, the validated fields, the submitter's IP and a timestamp. Ingest needs nothing else, replays always work, and every edit is kept in Postgres history. Email and IP sit in the queue only until consumed.
 - **The submitter's IP is stored in Postgres only** (history, as today), and dropped from the key-value store at ingest.
 - Ingest is idempotent on the ULID and message. How it reaches Postgres is a platform choice (7.2).
+- **No backups of the store** (no point-in-time recovery): it's temporary, and every submission and edit is also in the queue and then Postgres. If it's lost, edit links open an empty form until a runbook command rebuilds it from Postgres (the non-PII fields of current-election stalls); queued items reappear as they're ingested.
 
 ### 6.3a Ingest rules (from the code review)
 Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry point. Contract fixtures shared with the functions' tests.
@@ -196,6 +197,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 ### 7.1 AWS or Cloudflare (open; Hybrid 1 leading)
 **Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost, weighted equally: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14.
 - **Hybrid 1:** Cloudflare stays in front as today (DNS, proxy, Turnstile, rate-limit rule, caching of immutable files); behind it CloudFront, S3 (separate site and data buckets), Python Lambdas behind API Gateway, DynamoDB with strong reads, SQS, and the VM long-polling SQS. Its estimated cost is about $0.46 quiet, $1.60 state, $2.62 federal, because Cloudflare absorbs most traffic.
+- **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
 - **Its risks:** two cache layers (Cloudflare must bypass `elections.json`, `index.html` and `/api/0.1/map/` so CloudFront owns the 5 s cache and stale-if-error); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
 - **The decision still waits for the traffic figures** (maintainer's call), now mainly as a check.
 - **Already decided, whichever platform:** Python functions; Mailgun for NSW; the VM pulls from the queue (no Hyperdrive or Worker SQL ingest, which would bypass Django's history); if AWS, a **new AWS account**, the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only), and the GitHub OIDC trust is scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
@@ -330,6 +332,8 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **Bulk decline** of pending stalls in admin, for spam runs that get past Turnstile.
+- **IP retention:** decide how long submitter IPs stay in Postgres history (kept forever today), with the privacy wording.
 - **Admins-only status page** in the admin site (last publish, publish lag, queue depth).
 - **Django 5.2 LTS upgrade** (4.2 support ended April 2026).
 - **Dependabot triage** (182 alerts on the default branch at 2026-12-03, 6 critical); many are likely in the legacy folders.
@@ -436,3 +440,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 33:** Django to Python 3.12 before NSW; shared package inside `django/`; no Elastic IP for the database; Django's public stall endpoints fixed now in part A.
 - **Round 34:** Django stays on 4.2 for NSW (5.2 LTS after); tests join CI with the serverless stack; Dependabot alerts after NSW; first pieces in order: measurement, Python 3.12, stall endpoint fixes, on-commit and screenshot split.
 - **Round 35:** functions compute the open rule themselves (the flag is a UI hint); status page after NSW, a runbook command for NSW; Turnstile token fetched on Submit with a retry message, no email fallback, failures counted in Sentry; runbook in the repo.
+- **Round 36:** bulk decline post-NSW; no store backups, with a rebuild-from-Postgres runbook command; IP retention a post-NSW privacy item; Full (strict) TLS between Cloudflare and CloudFront if Hybrid 1.
