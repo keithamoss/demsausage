@@ -197,6 +197,40 @@ First map is unchanged by either: about 7.45 s, against today's 8.2 s.
 - **Three failed renders in a row for one election raise a Discord alarm** (round 65); single failures only go to Sentry.
 - Selenium stays for NSW, in its own job (5.2). Doc 14's Pillow render comes after NSW.
 
+### 4.6 OpenFreeMap evaluation (2026-12-03)
+Rounds 74, 75 and 90. Scripts, raw timings and the summary are in [`experiments/openfreemap/`](experiments/openfreemap/) (`results/summary.txt`). **Not decided here:** the maintainer judges the look.
+
+**Method:**
+- **Today's look:** 10 read-only page views of the live site (5 views × phone 412×823 and desktop 1280×800). GA, GTM and Sentry were blocked. The only non-GET requests were Cloudflare's challenge beacons. Views: Sydney CBD z15, Greater Sydney z10, Dubbo z13, NSW z6, Australia z4.
+- **OFM build:** a copy of the harness app with OFM's Positron style, recoloured toward today's grey (`recolour.py`). The base map is drawn by `ol-mapbox-style` (`MapboxVectorLayer`, `apply.mjs`). `ol-mapbox-style@12.0.0` is the newest that types against ol 8.1. The OpenFreeMap / OpenMapTiles / OpenStreetMap attribution comes from the tile source.
+- **Timing:** the §4.4.1 harness (same throttling, phone viewport, Sydney z11, `bgview` layout). `run.mjs` now takes `PORT`, `ALLOW` (hosts let through, here `tiles.openfreemap.org`) and `BASEMAP=1`. `BASEMAP=1` records the first OpenLayers `rendercomplete` after the base layer has loaded tiles. 10 interleaved rounds against the build with no base map, then 10 against the OFM build. 40 runs, no errors.
+
+**Bundle:** the vendor chunk grows by **+43.9 KB gzip-6 / +36 KB br-11** (541 → 585 KB gzip). The index chunk is unchanged.
+
+**Timings (median, vs today's points-ready of 8,180 ms with no base map; the pass mark is +409 ms):**
+
+| Measure | Median | vs today | Pass? |
+|---|---|---|---|
+| bgview, no base map: points ready | 7,463 ms | −717 (−781 to −659) | pass |
+| **bgview + OFM: points ready** | 7,695 ms | **−485 (−528 to −398)** | **pass** |
+| today's layout + OFM: points ready | 8,662 ms | +482 (+413 to +560) | fail |
+| **bgview + OFM: base map rendercomplete** | 12,034 ms | +3,854 (+3,779 to +3,931) | see below |
+
+- **OFM costs bgview about 0.23 s of its points-ready win** (bundle size, and tiles sharing the throttled connection). bgview with OFM still beats today's points-ready by about 0.5 s.
+- **The base map finishes about 4.3 s after the points.** A single-run timeline (`timeline.cjs`) shows a serial chain. The JS finishes at 4.4 s. Then come the style (5.6–6.2 s), the TileJSON and sprite (6.2–8.1 s), and the tiles (8.1–11.3 s). The tiles are six z10 tiles, about 440 KB, the largest 166 KB, sharing 1.47 Mbps with the points file and card chunks. A load moves about 1.37 MB with OFM, against 0.74 MB without a base map.
+- **Today's Mapbox base map can't be timed in the harness.** There's no token, and production tiles mustn't be recorded. Instead, live Mapbox raster tiles per view (count and KB, phone / desktop): Sydney CBD 4 / 445 and 6 / 661; Greater Sydney 6 / 482 and 8 / 679; Dubbo 4 / 167 and 8 / 239; NSW 4 / 194 and 8 / 262; Australia 6 / 364 and 12 / 619. That's the same order of bytes as OFM's ~440 KB at the harness view. So today's base map plausibly also arrives seconds after the points under this throttling, but **that's an inference, not a measurement**.
+
+**Verdict against round 74's mark:** **pass on first map (points ready)**, by about 0.5 s with bgview. **Base map included, there's no like-for-like comparison.** OFM's base map completes at about 12.0 s, while today's Mapbox time is unmeasured, with similar tile bytes.
+
+**Screenshots** (side by side, today on the left, OFM on the right) were sent to the maintainer for judging. They aren't committed. Differences seen: Mapbox has hill shading and more town labels at z10. OFM shows state and local government boundaries and labels water bodies more. Colours and roads are close.
+
+**Limits:**
+- OFM tiles came over the real internet, through the session proxy from a US container, on top of the CDP throttling. That adds noise compared with Australian users.
+- The recolour is approximate.
+- **Fonts:** `ol-mapbox-style` fetches Noto Sans CSS from `cdn.jsdelivr.net`. The harness blocked it, so labels used a fallback font and the font download isn't in the timings. Before shipping, labels should use a self-hosted or system font (`webfonts` option), which would also avoid a new third-party origin.
+- **Untested speed-ups:** bundling the style instead of fetching it, and a `preconnect` to `tiles.openfreemap.org`. Each could save about one round trip (~0.6 s throttled) off the base map.
+- **Collapsed attribution:** the OFM build shows attribution behind OpenLayers' "i" button, whereas today shows "© Mapbox © OpenStreetMap contributors" expanded. The licence terms may want it expanded.
+
 ## 5. Publishing
 
 ### 5.1 Approach for NSW: keep RQ

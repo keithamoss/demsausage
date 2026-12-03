@@ -1,0 +1,82 @@
+{
+ "sydney_cbd_mobile": {
+  "tiles": 4,
+  "tileKB": 445,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "greater_sydney_mobile": {
+  "tiles": 6,
+  "tileKB": 482,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "dubbo_mobile": {
+  "tiles": 4,
+  "tileKB": 167,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "nsw_mobile": {
+  "tiles": 4,
+  "tileKB": 194,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "australia_mobile": {
+  "tiles": 6,
+  "tileKB": 364,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "sydney_cbd_desktop": {
+  "tiles": 6,
+  "tileKB": 661,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "greater_sydney_desktop": {
+  "tiles": 8,
+  "tileKB": 679,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "dubbo_desktop": {
+  "tiles": 8,
+  "tileKB": 239,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "nsw_desktop": {
+  "tiles": 8,
+  "tileKB": 262,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ },
+ "australia_desktop": {
+  "tiles": 12,
+  "tileKB": 619,
+  "methods": [
+   "GET",
+   "POST"
+  ]
+ }
+}
