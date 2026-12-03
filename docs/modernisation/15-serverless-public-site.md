@@ -5,6 +5,7 @@ Status: design agreed with the maintainer over twelve rounds of questions (2026-
 This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded.
 
 ## 1. Summary
+- **NSW 2027 scope is reads first (round 42).** Given about a day a week of maintainer time, the NSW plan is the static read path (parts A, B and the read-side infrastructure, section 9). Django keeps handling stall submit and edit, with its endpoints fixed in part A. The serverless write path (part C) is a **stretch goal**: built for NSW only if the work is ahead of schedule, otherwise first after NSW. So during an NSW outage the map and every read keep working, but submissions and edits fail until Django is back. The rest of this document describes the full design.
 - During an election, the **whole public site keeps working with Django, Postgres, Redis and the RQ worker all down**: the site itself, every read, and stall submit, edit, token read and opt-out. Admin is down during an outage. Postgres stays closed to everything except an IP allowlist.
 - **Reads** come from versioned, immutable files in object storage behind a CDN. A short-cached `data/elections.json` names each election's current version.
 - **Writes** go to small serverless functions, which store the stall in a serverless key-value store and put it on a queue. Django ingests from the queue into Postgres when it is up. Admins triage in Postgres as today.
@@ -16,7 +17,7 @@ This file is the single source of truth for the serverless public site. It **sup
 
 | Topic | Decision |
 |---|---|
-| Survives an outage | Everything public. Admin is down. While Django is down the map stays at its last published version; submissions queue durably and the map catches up when Django returns. |
+| Survives an outage | Full design: everything public. **NSW baseline: every read**; submit and edit need Django (round 42). Admin is down. While Django is down the map stays at its last published version; submissions queue durably and the map catches up when Django returns. |
 | Deadline | NSW state election, 27 March 2027. Switchover by late January 2027. |
 | Budget | At most US$5/month idle and US$30/month in an election month. A Raspberry Pi between elections was considered but isn't worth a second deploy path at these costs. |
 | Database | Postgres only accepts allowlisted IPs. Nothing serverless may need an open database. |
@@ -96,7 +97,7 @@ Django after ingest ─► Discord ping with the pending count
 - **Compression** is measured in the same run: on-the-fly CDN compression vs pre-compressed brotli. Pre-compressed objects are served as stored, so non-brotli clients (IE11, old WebViews, curl without `--compressed`, Python `requests` without `brotli`, older libraries used by external API users) would need fallbacks.
 
 ### 4.5 Map images and share cards
-- **Share cards are per election only.** No per-booth or edge-rendered HTML. The maintainer's concern: a rich card answers the question without a click-through.
+- **Share cards are per election only.** No per-booth or edge-rendered HTML. The maintainer's concern: a rich card answers the question without a click-through. **The per-election share card (edge rewrite of the page's preview tags) slips to after NSW** if time is short; the map image itself stays for NSW.
 - **National map image per election** for NSW, written to storage at a stable URL. The old `/api/0.1/map_image/` and `current_map_image/` routes are rewritten to it.
 - **Per-electorate images later** (after NSW), for the embed builder and social sharing. Per-booth images are dropped.
 - Selenium stays for NSW, in its own job (5.2). Doc 14's Pillow render comes after NSW.
@@ -241,7 +242,7 @@ All three options remain:
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
-- **Uptime: the existing Cronitor checks** (which already alert Discord) gain two: `elections.json` reachable and valid JSON, and a health route on the write API. A freshness check on `published_at` would false-alarm when nothing changes, so publish lag stays with the internal alarm.
+- **Uptime: the existing Cronitor checks** (which already alert Discord) gain `elections.json` reachable and valid JSON for NSW; a health route on the write API is added when the write path lands. A freshness check on `published_at` would false-alarm when nothing changes, so publish lag stays with the internal alarm.
 - **Runbook** lives in the repo at `docs/runbooks/election-day.md`, with an offline copy on polling day.
 - **Monitoring:** Sentry for the functions, in **Django's existing Sentry project**, tagged by component (the "any function error" alert rule filters on that tag so Django noise doesn't fire it), For NSW, Discord alarms plus a runbook command that prints last publish, publish lag and queue depth; the admins-only status page comes after NSW (section 13).
 - **Alarms to Discord, always on** (not only in election periods), posted to the **existing admin channel** that gets pending-stall pings:
@@ -292,13 +293,13 @@ All three options remain:
 
    Then flip the CDN rules. **No rollback to Django** for reads; problems are fixed forward. **Removed the same day:**
    - the memcached-backed public routes, and the public-redesign build, in the production nginx image. The server blocks that include `django_memcached.conf` are maintained by hand on the VM, so their removal is a runbook step;
-   - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out);
+   - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out), **only if the write path (part C) has landed**; in the NSW baseline they stay, fixed in part A;
    - Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`). **Kept, on the admin host:** `polling_places/search/`, `lookup/`, `nearby/` and `stall_lookup/`, which `admin-redesign` uses, plus `nearby_bbox/` and `elections/{id}/stats/`, all now requiring login. The admin "clear cache" action lives on the `map/` viewset, so it moves to `elections/{id}/republish/` with `admin-redesign/src/app/services/elections.ts` and `ElectionControls.tsx` updated in the same change;
    - **the `/api/0.1/map/` rewrite** must ignore the `s=` cache-buster the site appends (`OpenLayersMap.tsx:375`) in its CDN cache key, or every request misses;
    - **polling-place permalinks** resolve client-side by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match);
    - **memcached.** Its 17 live `cache.*` calls mostly exist to feed nginx: the RQ job writes (`rq/jobs.py`) become `publish_election()` and the screenshot job writing to storage; the map, export and elections-list cache fills and deletes (`pollingplace_views.py`, `election_views.py`, `sausage/elections.py`) are deleted or become republishing; the admin "clear cache" action (`map/clear_cache/`) becomes "republish this election". The one real Django-side cache, election stats (`serializers.py:348, 374`), moves to Django's **local-memory** cache. `CACHES` changes accordingly and the container is removed.
    - Local dev keeps working: `publish_election()` writes to a local folder or storage emulator that the Vite dev server serves, and the serializers stay because the publisher uses them.
-4. **About two months live** before NSW polling day. **Hard deadline: the switchover is complete before NSW submissions open** (6-7 weeks before polling day, about 6-13 February 2027), so every NSW stall goes through the new path. If it slips, NSW opening waits or the interim (static reads, Django writes) applies. **Change freeze** from the Saturday before polling day (20 March 2027) to the Monday after, except fixes for live breakage.
+4. **About two months live** before NSW polling day. **Hard deadline: the switchover is complete before NSW submissions open** (6-7 weeks before polling day, about 6-13 February 2027), so NSW reads are on the new path from the start, and if the write path lands, every NSW stall goes through it. If it slips, NSW opening waits or the interim (static reads, Django writes) applies. **Change freeze** from the Saturday before polling day (20 March 2027) to the Monday after, except fixes for live breakage.
 5. **After NSW:** the post-NSW list (section 13).
 
 **How the work runs.** The build is four parts, each shipped in small PRs (one per piece), tracked as GitHub issues under an **NSW 2027 milestone** with a label per part:
@@ -306,6 +307,11 @@ All three options remain:
 - **B. Read path** against a local folder: `elections.json`, points and card files, client-side nearby, lookup and by-ids.
 - **C. Write path:** schema, functions, store, queue, ingest, ULID, link signing, templates.
 - **D. Infrastructure and switchover.**
+
+**NSW baseline (round 42):** parts A, B and the read-side of D are the plan; C (write path) is a stretch goal, otherwise after NSW.
+- **If January gets tight, these move to after NSW first:** shadow mode and the extended load-test scenarios (keep a basic load test: a read burst, and submissions through Django); content-hashed card files (write each version's files in full instead).
+- **Must stay for NSW:** the `/api/0.1` compatibility rewrites for external users; stats (Sausagelytics) published with each publish; the national map image. The per-election share card may slip.
+- **The layout measurement runs as soon as possible**, since it decides the read-path file layout.
 
 Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the stall endpoint fixes, then the on-commit fix and screenshot split. Tests run locally until the serverless stack adds them to CI. **Django stays on 4.2 for NSW** (its LTS support ended April 2026; upgrading to 5.2 LTS is on the post-NSW list), and Dependabot alerts are handled after NSW. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue, so they reach whichever agent builds it. **Builders:** Claude Code sessions and GitHub Copilot, one issue per PR; the maintainer reviews and merges, with **about a day a week** until the end of January 2027 (roughly 8 days in total, holidays included). That's tight for parts A-D plus staging validation, so the interim fallback (section 9 step 3) is a realistic outcome; it needs parts A and B (Django prep and the read path) done, with C (write path) able to follow. Issues are created later, once the design questions settle.
 
@@ -336,6 +342,8 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **Serverless write path (part C)**, if it didn't land for NSW: functions, store, queue, ingest, ULID links, removal of Django's public stall endpoints.
+- **Per-election share card** (edge rewrite of preview tags), if it slipped.
 - **Log tiering:** CloudWatch for about 90 days, older logs exported to S3 (Glacier) for permanent keeping.
 - **Bulk decline** of pending stalls in admin, for spam runs that get past Turnstile.
 - **IP retention:** decide how long submitter IPs stay in Postgres history (kept forever today), with the privacy wording.
@@ -451,3 +459,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 39:** Discord gets one ping per ingest batch, kept simple; a post-outage backlog may be throttled by Discord, which is acceptable.
 - **Round 40:** secrets in SSM Parameter Store; Locust for the load test; Playwright smoke tests after each staging deploy; logs in CloudWatch with no expiry for NSW, tiering to S3 after.
 - **Round 41:** about a day a week of maintainer time to end of January; built by Claude sessions and GitHub Copilot with maintainer review; Claude drafts email copy, maintainer edits; public-redesign keeps RTK Query.
+- **Round 42 (scope):** NSW baseline is reads first, with Django keeping writes and the serverless write path a stretch goal; if tight, defer shadow mode and extended load tests, and content-hashed card files; measurement as soon as possible; must keep `/api/0.1` compat, stats publishing and the map image; share card may slip; Cronitor checks `elections.json` only for NSW.
