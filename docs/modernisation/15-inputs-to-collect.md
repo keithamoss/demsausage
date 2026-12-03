@@ -28,7 +28,12 @@ It's one read-only query. Open `docs/modernisation/experiments/booth_stats.sql`,
 
 Paste `docs/modernisation/experiments/source_check.sql` into Postico and run it (also one read-only query).
 
-**Send back:** just "safe" or "not safe", and if not safe, roughly what kinds of values appear (e.g. "some admins' first names").
+If that's too many rows to read (Federal and state elections together give hundreds), run these two instead:
+
+- `experiments/source_summary.sql` sorts every value into a class (contains @, URL, phone-like, name-like, a label used by 5+ stalls, rare other) and **outputs counts only, so you can paste it back**.
+- `experiments/source_flagged.sql` lists only the values that look like emails, phone numbers or names, usually a much shorter list. **Read it yourself; don't paste it.**
+
+**Send back:** the summary table, plus just "safe" or "not safe", and if not safe, roughly what kinds of values appear (e.g. "some admins' first names").
 
 ## 3. Cloudflare traffic figures
 
