@@ -22,6 +22,8 @@ The plan was split from one document, so section numbers (1 to 15) are kept and 
 | [14-map-image-rendering.md](14-map-image-rendering.md) | n/a | Replace the Selenium map screenshot with a cached Mapbox basemap plus Pillow-drawn booth icons; projection maths, icons, zoomed-in views |
 | [15-serverless-public-site.md](15-serverless-public-site.md) | n/a | Consolidated design for the serverless public site (scope, architecture, read and write paths, publishing via RQ for NSW 2027, platform options and costs, operations, delivery plan, open items, decision log). Supersedes overlapping parts of 08, 09, 13 and 14 |
 | [15-inputs-to-collect.md](15-inputs-to-collect.md) | n/a | Checklist of the inputs doc 15 is waiting on (booth stats, `source` check, Cloudflare figures, log report, Privacy Act check), with commands and what to send back |
+| [16-retiring-the-vm-sketch.md](16-retiring-the-vm-sketch.md) | n/a | Advisory sketch of retiring the Django VM after NSW 2027: what to change now, moving parts, IPv6 egress, phase order |
+| [17-openfreemap-fallback-basemap.md](17-openfreemap-fallback-basemap.md) | n/a | Post-NSW: OpenFreeMap as a fallback base map alongside Mapbox, and whether to build in a toggle |
 | [experiments/](experiments/) | n/a | Throwaway scripts behind the matcher and detector evidence |
 
 ## Notes

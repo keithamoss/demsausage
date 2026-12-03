@@ -198,7 +198,7 @@ First map is unchanged by either: about 7.45 s, against today's 8.2 s.
 - Selenium stays for NSW, in its own job (5.2). Doc 14's Pillow render comes after NSW.
 
 ### 4.6 OpenFreeMap evaluation (2026-12-03)
-Rounds 74, 75 and 90. Scripts, raw timings and the summary are in [`experiments/openfreemap/`](experiments/openfreemap/) (`results/summary.txt`). The timing runs used the layout measurement harness, which is now deleted; to rerun them, restore it from commit `0fd881b2`. **Not decided here:** the maintainer judges the look.
+Rounds 74, 75 and 90. Scripts, raw timings and the summary are in [`experiments/openfreemap/`](experiments/openfreemap/) (`results/summary.txt`). The timing runs used the layout measurement harness, which is now deleted; to rerun them, restore it from commit `0fd881b2`. **Not decided here:** the maintainer judges the look. **Follow-up:** OpenFreeMap as a post-NSW fallback base map alongside Mapbox, possibly with a toggle: [doc 17](17-openfreemap-fallback-basemap.md) (round 100).
 
 **Method:**
 - **Today's look:** 10 read-only page views of the live site (5 views × phone 412×823 and desktop 1280×800). GA, GTM and Sentry were blocked. The only non-GET requests were Cloudflare's challenge beacons. Views: Sydney CBD z15, Greater Sydney z10, Dubbo z13, NSW z6, Australia z4.
@@ -527,6 +527,7 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Scheduled stale sweep:** republish automatically when an election's data changed but didn't publish (NSW has an alarm only).
 
 **Public site**
+- **OpenFreeMap as a fallback base map** alongside Mapbox, possibly built in with a toggle to flip it on the fly (round 100, [doc 17](17-openfreemap-fallback-basemap.md)).
 - **Electorate map images and electorate pages,** with their own share cards, for embeds and sharing.
 - **Offline support:** a service worker caching the app shell and the last points file.
 - **Per-booth share cards** through an edge function. Declined for NSW because a rich card can answer the question without a click-through; revisit with that in mind.
@@ -684,6 +685,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 97:** dashboard hosting is **Cloudflare Pages + Access or S3/CloudFront + Access**, chosen once the maintainer has described its architecture. It draws health data from **a real mix of sources**. It is the **alert inbox**, keeping alert history, not just showing current states (Discord still pushes). When its branch is pushed, Claude reviews it against this plan and folds it into doc 15.
 - **Round 98:** the layout measurement harness is deleted (as round 70 planned). The results stay in 4.4.1, and the harness is in git history at `0fd881b2`.
 - **Round 99:** a post-NSW piece of work to make the map and points load as fast as possible (13). About 8 s to points ready isn't acceptable; the target is to be set when the work starts. Not in NSW scope.
+- **Round 100:** OpenFreeMap becomes a candidate **fallback base map** alongside Mapbox, for when we can't or don't want to use Mapbox. It's post-NSW, written up in doc 17, including whether to build it in with a toggle that flips the base map on the fly. NSW keeps Mapbox unchanged.
 
 | Option | Per month | ~3 months |
 |---|---|---|
