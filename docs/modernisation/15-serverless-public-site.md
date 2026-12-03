@@ -687,6 +687,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 99:** a post-NSW piece of work to make the map and points load as fast as possible (13). About 8 s to points ready isn't acceptable; the target is to be set when the work starts. Not in NSW scope.
 - **Round 100:** OpenFreeMap becomes a candidate **fallback base map** alongside Mapbox, for when we can't or don't want to use Mapbox. It's post-NSW, written up in doc 17, including whether to build it in with a toggle that flips the base map on the fly. NSW keeps Mapbox unchanged.
 - **Round 101:** the ops dashboard today is a single Python script that generates a static HTML file. It pulls from every third-party and internal service it can: Sentry, Cloudflare, Postgres directly, the RQ API, Mailgun and others. Its job is election-day monitoring, and it must survive the infrastructure being down, so it can't run as part of admin. Running it locally is acceptable, but sharing it with one or two others is wanted. Because the script holds API keys, it needs either keys baked into the page (not recommended: anyone with the page has the keys) or a small backend that collects the stats and serves them to the page. Design in progress.
+- **Round 102:**
+  - **NSW code freeze 4 weeks before polling day** (end of February 2027): fixes only after that.
+  - **Database sizing:** `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` show the database EC2 at 1 vCPU / 2 GB (t2.small) normally, raised to 2 vCPU / 4 GB (t2.medium) for state elections and 4 vCPU / 16 GB (t2.xlarge) for federal. The maintainer thinks that's already overkill, and more so once public reads come from cached files, leaving Postgres with only admin, publishing and ingest. So the managed election database is costed at the **2 GB tier** (RDS t4g.small about US$115-120 or DigitalOcean 2 GB about US$91 for 3 months), with a resize up only if load tests or the federal loader need it.
+  - **No backup geocoder:** doc 17's fallback covers the base map only.
+  - Build work waits; keep designing.
 
 | Option | Per month | ~3 months |
 |---|---|---|

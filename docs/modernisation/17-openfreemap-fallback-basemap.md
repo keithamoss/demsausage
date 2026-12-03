@@ -56,7 +56,7 @@ Because each provider can fail on its own, two providers are more resilient than
 6. **Other Mapbox uses this doesn't cover:**
    - **address search** (Mapbox Search Box API, `app/services/mapbox.ts`);
    - **map image rendering** (doc 14's cached Mapbox base map).
-   A full Mapbox fallback would also need a geocoder alternative and an image-render base map. Decide whether those are in scope or a separate piece of work.
+   **A backup geocoder isn't needed** (round 102): if search fails, people can pan the map. The image-render base map is still to decide.
 7. **Self-hosting as the fallback's fallback:** if OpenFreeMap's public instance goes away, the options are self-hosting (about 170 GB per planet version, a small VPS, which conflicts with the serverless goal) or an Australia-only extract served as static PMTiles from S3/CloudFront. The second fits the serverless platform and is worth a look.
 8. **Testing:**
    - a CI or Playwright check that both base maps render;
