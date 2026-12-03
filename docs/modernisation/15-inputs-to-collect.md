@@ -6,7 +6,7 @@ The serverless public site design ([doc 15](15-serverless-public-site.md)) is wa
 
 | # | Input | Unblocks | Effort |
 |---|---|---|---|
-| 1 | Booth and stall distribution stats | The file-layout measurement (doc 15 §4.4), the first build piece | One query in Postico |
+| 1 | ✅ Booth and stall distribution stats (received 2026-12-03) | The file-layout measurement (doc 15 §4.4), the first build piece | One query in Postico |
 | 2 | Whether `stall.source` is safe to publish | Whether the published files keep the `source` field (section 10) | One query in Postico, read it yourself |
 | 3 | Cloudflare traffic figures | The platform decision (§7.1) and the budget check | Dashboard |
 | 4 | nginx log analysis report, and log retention | Which external `/api/0.1` routes need keeping (§4.3, section 10) and who to notify | One script on the VM |
@@ -14,7 +14,7 @@ The serverless public site design ([doc 15](15-serverless-public-site.md)) is wa
 
 ---
 
-## 1. Booth and stall distribution stats
+## 1. Booth and stall distribution stats: received 2026-12-03
 
 Gives counts, text-length percentiles and categories for Federal 2025, so the measurement can use synthetic stalls that look like real ones. **No free text, emails or IPs are output, so the result is safe to paste back.**
 

@@ -100,6 +100,13 @@ Django after ingest ─► Discord ping with the pending count
 - Per-booth fan-out (up to 20 requests per cluster click or nearby search) is not the default.
 - Measure all three: a light points file with **spatial tiles**, a light points file with **per-booth files**, and a **fuller points file** carrying every card field. A second file is expected to win (4.1), but the measurement confirms it.
 - **Decided by measured load time:** first map plus first click, on Federal 2025 booths with synthetic stalls matching real distributions (`experiments/booth_stats.sql`).
+- **Real distributions received (2026-12-03),** in [`experiments/booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv). What the synthetic data must reflect:
+  - 6,744 active booths; **3,628 (54%) have a stall record**, more than the 35% the precision test assumed. Every stall record has noms; most are noms-only (only 1,352 have a name and 1,370 a description), so most cards are small. 792 stalls are "nothing" (a red cross).
+  - Noms keys per stall: mostly 1-3 (1,494 / 915 / 580), tailing off to 8. `bbq` 2,698, `cake` 1,542, `free_text` 1,119 (median 24 characters, p99 214).
+  - Long tails are rare but real: stall description median 82 characters, p99 603, max 910.
+  - Booth `extras` (six AEC fields on every booth, about 135 characters of JSON each, published today as `extras_*`) and `entrance_desc` (median 59) are the biggest per-booth text. Together they are roughly 1.3 MB raw across the election, so they belong in card files, not the points file.
+  - Booth `opening_hours` and `wheelchair_access_description` are always empty and can be left out of the files. 96% of booths have one division.
+  - `chance_of_sausage` is set on 4,568 booths (0-4, plus null). It's a candidate for the points file if the map styles by it.
 - **The site's own JavaScript bundle is measured too** (size per route), since the shell drives first-load time and cost as much as the data files.
 - **Layouts compared:** today's setup (reproduced as recorded responses: the `/map/` GeoJSON plus per-click lookup responses, generated from the same data and served statically); a fuller points file; a light points file with spatial tiles; with **per-booth** card files; and with **fixed-size spatial chunks** of about 100 booths.
 - **Benchmark profile:** slow 4G on a mid-range phone (Lighthouse mobile defaults: about 1.6 Mbps, 150 ms round trip, 4x CPU slowdown), Playwright against a local static server.
@@ -337,7 +344,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 |---|---|
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
-| Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
+| Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (**received 2026-12-03**: [`booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv); summary in 4.4) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 | Does `stall.source` (published today) ever hold personal names? | Maintainer runs [`experiments/source_check.sql`](experiments/source_check.sql) and reports safe or not |
 | Log retention vs the Privacy Act | Whether the small-business exemption applies |
@@ -488,3 +495,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 51:** deep links get `index.html` for known app routes and a real 404 otherwise; retired `/api/0.1` routes return 410 with a message; same-origin `/data/` paths in every environment; republish-all queues one job per election, current elections first.
 - **Round 52:** open tabs and embeds update only on reload for NSW (refresh behaviour decided after NSW); a pruned version shows a reload message; an `elections.json` load failure uses today's error handling; data retention stays 24 h and the last 5.
 - **Round 53:** takedowns age out of old versions normally (no purge); no versioning on the data bucket; a separate IAM user for staging; staging keeps today's hostnames.
+- **2026-12-03, input:** Federal 2025 booth stats received (summary in 4.4). The measurement can now be planned (architect review first); it no longer waits on stats.
