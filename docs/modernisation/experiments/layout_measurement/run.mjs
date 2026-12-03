@@ -1,5 +1,5 @@
 // Playwright runner for the layout measurement (doc 15 §4.4).
-// Usage: node run.mjs OUT.jsonl RUNS [matrix] [layouts,comma,separated]   (server.mjs must be listening on 8443)
+// Usage: [START=n] node run.mjs OUT.jsonl RUNS [matrix] [layouts,comma,separated]   (server.mjs must be listening on 8443)
 // matrix: 'main' (every layout x scenario) or 'enc' (first map under several encodings).
 // Each run: fresh browser context, Lighthouse-like throttling, third-party hosts blocked.
 import { appendFileSync } from 'node:fs';
@@ -128,7 +128,7 @@ async function runOne({ layout, scenario, enc }, run) {
 	console.log(JSON.stringify(rec));
 }
 
-for (let run = 0; run < RUNS; run++) {
+for (let run = Number(process.env.START ?? 0); run < RUNS; run++) {
 	for (const c of shuffle([...configs], run + 1)) await runOne(c, run);
 }
 await browser.close();
