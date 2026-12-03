@@ -202,6 +202,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
 - **Its risks:** two cache layers (Cloudflare must bypass `elections.json`, `index.html` and `/api/0.1/map/` so CloudFront owns the 5 s cache and stale-if-error); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
 - **The decision still waits for the traffic figures** (maintainer's call), now mainly as a check. The figures are due this week; the read-side infrastructure is needed for staging by early-to-mid January.
+- **The admin side is meant to go serverless later on Mapa's AWS pattern** (section 13), which counts toward the AWS-side options.
 - **Judge the platform on the full design, write path included.** The reads-first baseline (round 42) is a schedule decision, and the maintainer may bring the write path back into NSW scope, so the platform must suit it either way.
 - **Already decided, whichever platform:** Python functions; Mailgun for NSW; the VM pulls from the queue (no Hyperdrive or Worker SQL ingest, which would bypass Django's history); if AWS, a **new AWS account**, the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only), and the GitHub OIDC trust is scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
 - **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs), so resizing for elections doesn't break an IPv6 allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
@@ -344,6 +345,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **Fully serverless admin, using Mapa's pattern** (a later piece of work, not this one): Django in a Lambda container image (`DockerImageFunction`) in a dual-stack VPC with no NAT, reaching Postgres over IPv6, as in `mapa/cdk/lib/mapa-app-stack.ts`. It needs the background jobs off RQ first: doc 13's Postgres publisher, doc 14's Pillow map render in place of Selenium, and the loader as a long-running task, since Mapa's Lambda has a 15 s timeout. The database's IPv6 address persists across stop and start (7.1), which this relies on.
 - **Serverless write path (part C)**, if it didn't land for NSW: functions, store, queue, ingest, ULID links, removal of Django's public stall endpoints.
 - **Per-election share card** (edge rewrite of preview tags), if it slipped.
 - **Log tiering:** CloudWatch for about 90 days, older logs exported to S3 (Glacier) for permanent keeping.
@@ -465,3 +467,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 43:** in the baseline the CDN forwards the stall write routes to Django on the same hostname; today's edit and opt-out links (fixed); no Turnstile until the write path.
 - **Round 44:** bringing the write path back into NSW scope stays an open option; the platform is judged on the full design, not the reads-first baseline.
 - **Round 45:** write-path go/no-go once A and B are merged; traffic figures due this week; issues still later; staging is a Raspberry Pi with an SSD behind Cloudflare Tunnel (ENVIRONMENTS.md corrected).
+- **Round 46:** the admin side goes fully serverless later, on Mapa's pattern (post-NSW, separate work); this counts toward the AWS-side options.
