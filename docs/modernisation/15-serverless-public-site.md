@@ -450,6 +450,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Django 5.2 LTS upgrade** (4.2 support ended April 2026).
 - **Dependabot triage** (182 alerts on the default branch at 2026-12-03, 6 critical); many are likely in the legacy folders.
 - **Move email to SES** (Django and the functions), with an event log replacing `MailgunEvents`.
+- **Cut the site's load time: split and shrink the JavaScript.** The JavaScript dominates first load: the `public-redesign` build is one vendor chunk (1,710 KB raw, 543 KB gzip) plus the app (770 KB, 176 KB gzip), about 720 KB gzip with no route splitting. That's around 3.5x the light points file (~190 KB br-11), and it's most of the ~7.6 s first map in the measurement (4.4.1). Look at: route-level code splitting (map first; stats, add-stall, about and embed on demand); splitting the vendor chunk instead of one `manualChunks` bucket; brotli-11 precompression of the bundle; trimming heavy dependencies (MUI icons, OpenLayers modules, Sentry); preloading the points file in parallel with the JavaScript; and a bundle-size budget in CI. Measure with the same harness (`experiments/layout_measurement/`). Raised 2026-12-03 (round 69).
 Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. Not in priority order.
 
 **Publishing and back end**
