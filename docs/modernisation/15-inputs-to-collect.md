@@ -2,7 +2,7 @@
 
 The serverless public site design ([doc 15](15-serverless-public-site.md)) is waiting on five things from the maintainer. This file is the checklist: what each one is, how to get it, and what to send back. Paste the results into the Claude Code session (or commit them where noted) and they'll be folded into doc 15.
 
-**For Claude Code on the desktop picking this up:** check out branch `claude/magical-johnson-9w2hp8`. Doc 15 is the source of truth; its section 15 is the decision log (rounds 1-58 so far) and section 10 lists the open items these inputs unblock. Don't paste the output of item 2 anywhere except the maintainer's own screen.
+**For Claude Code on the desktop picking this up:** check out branch `claude/magical-johnson-9w2hp8`. Doc 15 is the source of truth; its section 15 is the decision log (rounds 1-60 so far) and section 10 lists the open items these inputs unblock. Don't paste the output of item 2 anywhere except the maintainer's own screen.
 
 | # | Input | Unblocks | Effort |
 |---|---|---|---|
