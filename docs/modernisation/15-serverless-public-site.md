@@ -187,9 +187,10 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Submitter confirmation:** sent immediately by the notifier function.
 - **Admin Discord ping:** sent by Django after ingest, with the pending count from Postgres. Nothing is posted during an outage, when nobody could approve anyway. Doc 09's counter in the store is dropped.
 - **Approval and decline emails stay with Django**, which handles the admin action anyway, using the same provider and templates as the functions.
-- **Email templates are refreshed** while porting: rewritten wording, a plain-text version, clearer edit instructions, and every user field escaped.
+- **Email templates are refreshed** while porting (a Claude session drafts the wording, the maintainer edits it in the PR): rewritten wording, a plain-text version, clearer edit instructions, and every user field escaped.
 - **Email event logs** (delivered, bounced, opened): for NSW, only the maintainer looks them up, in the provider's own tools. Mailgun has a per-message log in its console. SES has no message log console, so with SES the "basic log pipeline" (event publishing to CloudWatch Logs, queried with Logs Insights) is what plays that role. Showing events per stall in the admin site is on the post-NSW list.
 - **Email provider: Mailgun for NSW**, for Django and the functions alike, so the existing `mailgun_webhook` and `MailgunEvents` log keep working. **SES after NSW** (section 13). Declining a stall sends no email today (`stall_views.py:245-270`), and that stays.
+- **public-redesign keeps RTK Query:** the same hooks and caching, with endpoints pointed at the published files and a transform for the short-key points file.
 - **Shared Python package.** The functions are **Python**, sharing one pure-Python package with Django: the schema, signed links, the open rule, tip-off and noms rules, and email rendering from a plain dict (the "edit received" email is rendered by both the notifier and Django). It lives **inside `django/`** (for example `django/demsausage/core/`), with no Django imports and a test that imports it with Django unconfigured; the Lambda build copies it in. **Django moves to Python 3.12 first** (part A; `django/Dockerfile:1` is 3.10, end of life October 2026), so Django and the functions run the same version. One test-vector file for the open rule, tip-off rules and HMAC is used by both test suites. The frontend gates submissions on the `elections.json` flag, not its own date helpers (`electionHelpers.ts:7-27`).
 
 ## 7. Platform
@@ -306,7 +307,7 @@ All three options remain:
 - **C. Write path:** schema, functions, store, queue, ingest, ULID, link signing, templates.
 - **D. Infrastructure and switchover.**
 
-Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the stall endpoint fixes, then the on-commit fix and screenshot split. Tests run locally until the serverless stack adds them to CI. **Django stays on 4.2 for NSW** (its LTS support ended April 2026; upgrading to 5.2 LTS is on the post-NSW list), and Dependabot alerts are handled after NSW. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue. Issues are created later, once the design questions settle.
+Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the stall endpoint fixes, then the on-commit fix and screenshot split. Tests run locally until the serverless stack adds them to CI. **Django stays on 4.2 for NSW** (its LTS support ended April 2026; upgrading to 5.2 LTS is on the post-NSW list), and Dependabot alerts are handled after NSW. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue, so they reach whichever agent builds it. **Builders:** Claude Code sessions and GitHub Copilot, one issue per PR; the maintainer reviews and merges, with **about a day a week** until the end of January 2027 (roughly 8 days in total, holidays included). That's tight for parts A-D plus staging validation, so the interim fallback (section 9 step 3) is a realistic outcome and the order puts the read path first. Issues are created later, once the design questions settle.
 
 ## 10. Open items and pending inputs
 
@@ -449,3 +450,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 38:** switchover complete before NSW submissions open is a hard deadline; Cronitor gains `elections.json` and write-API checks; Mapbox out of scope; Discord ping rate during ingest still open (round 39: per batch).
 - **Round 39:** Discord gets one ping per ingest batch, kept simple; a post-outage backlog may be throttled by Discord, which is acceptable.
 - **Round 40:** secrets in SSM Parameter Store; Locust for the load test; Playwright smoke tests after each staging deploy; logs in CloudWatch with no expiry for NSW, tiering to S3 after.
+- **Round 41:** about a day a week of maintainer time to end of January; built by Claude sessions and GitHub Copilot with maintainer review; Claude drafts email copy, maintainer edits; public-redesign keeps RTK Query.
