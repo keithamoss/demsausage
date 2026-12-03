@@ -95,12 +95,12 @@ Django after ingest ─► Discord ping with the pending count
 - **CORS: our own domains only**, matching today. Django allows only the origins in `ALLOWED_HOSTS_AND_WHITELIST` (`settings.py:42`), and the memcached-served responses send no CORS headers (`nginx-prod/nginx/django_memcached.conf`). Server-side callers aren't affected by CORS.
 - **Embeds use the same files and bundle as the main site**, sharing its cache.
 - **Embeds: anyone may embed** the map (`?embed=1`), as today. No `frame-ancestors` restriction; embedding sites are tracked through the referrer analysis, not blocked.
-- Query reads (`nearby`, `lookup`, `search`, `stall_lookup`) need a small read function if external users rely on them.
+- **Query reads (`nearby`, `lookup`, `search`, `stall_lookup`) get no read function (round 58).** They return the 410 message to the public and stay on the admin host behind login. The one outside caller (below) is retired along with them.
 - **Log analysis results (2026-12-03),** from nginx logs covering 30 Dec 2022 to 29 Nov 2026 (`log_analysis/serverless_api_usage.py`; reports kept by the maintainer, not committed):
   - **No other website calls the data API.** Requests with another site's referrer only ever fetch map images. Embeds load the `?embed` page (69K page loads in Federal 2025) and then call the API as the site itself.
   - **The map image routes are used widely by link previews** (Facebook, Twitter, Slack, Teams, Yammer, SharePoint, Outlook, Google): `current_map_image/` (up to 43K a period), `map_image/` and `map_image/{id}/`. All three keep working (4.5).
-  - **Monibot**, an uptime monitor, polls `polling_places/lookup/` and `current_map_image/` (about 13K each per election, about 107K each between elections over 2025-26).
-  - **One unidentified script calls `polling_places/search/`** with no referrer: an empty user agent from 2023 to mid-2025 (60K in Federal 2025), then `node` from Tasmania 2025 (155K in Victoria 2026, 6K in SA 2026). It's the only sustained third-party use of a query route.
+  - **"Monibot" is the maintainer's Cronitor check** (confirmed round 58): every 5 minutes since early 2025 it calls `lookup/?election_id=42&format=json&name=Quilpie&premises=Quilpie_State_College&state=QLD` and `current_map_image/`. At the switchover the lookup check is replaced by the `elections.json` check (8) and the map image check stays.
+  - **One unidentified script calls `polling_places/search/`** with no referrer: an empty user agent from 2023 to mid-2025 (60K in Federal 2025), then `node` from Tasmania 2025 (155K in Victoria 2026, 6K in SA 2026), from AWS Sydney addresses. It only ever sends `?polling_place_names=<every booth in one electorate>&election_id=`, so it's probably a per-electorate site such as a how-to-vote guide. It's the only sustained third-party use of a query route. **Retired with the 410 message** (round 58); found with `log_analysis/identify_callers.sh`.
   - **`elections/upcoming/` has no outside callers** (583 calls in Federal 2025, all but 2 from the site), so its compatibility copy only needs the election details.
   - Requests with no referrer but normal browser user agents on `map/` and `elections/public/` (about 5% in Federal 2025) are the site's own visitors with referrers stripped, not outside callers.
   - **The map-click lookup often hits the 20-id cap:** in Federal 2025, 14,486 of 38,245 `?ids=` requests asked for 16-20 ids. Relevant to the card-file layout (4.4).
@@ -289,7 +289,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
-- **Uptime: the existing Cronitor checks** (which already alert Discord) gain `elections.json` reachable and valid JSON for NSW; a health route on the write API is added when the write path lands. A freshness check on `published_at` would false-alarm when nothing changes, so publish lag stays with the internal alarm.
+- **Uptime: the existing Cronitor checks** (which already alert Discord; today a `lookup/` call for one QLD 2024 booth and `current_map_image/`, both every 5 minutes, seen in the logs as "Monibot") gain `elections.json` reachable and valid JSON for NSW, which replaces the `lookup/` check at the switchover (that route returns 410); a health route on the write API is added when the write path lands. A freshness check on `published_at` would false-alarm when nothing changes, so publish lag stays with the internal alarm.
 - **Runbook** lives in the repo at `docs/runbooks/election-day.md`, with an offline copy on polling day.
 - **Monitoring:** Sentry for the functions, in **Django's existing Sentry project**, tagged by component (the "any function error" alert rule filters on that tag so Django noise doesn't fire it), For NSW, Discord alarms plus a runbook command that prints last publish, publish lag and queue depth; the admins-only status page comes after NSW (section 13).
 - **Alarms to Discord, always on** (not only in election periods), posted to the **existing admin channel** that gets pending-stall pings:
@@ -368,7 +368,6 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 
 | Item | Waiting on |
 |---|---|
-| Which external query routes need a read function | Who runs Monibot and the `node` script calling `polling_places/search/` (4.3). Log analysis done: output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs. **Coverage received (2026-12-03):** two uncompressed nginx logs, continuous from **30 Dec 2022 to 29 Nov 2026** (split on 11 May 2025, after Federal 2025), so about four years with no gap, including NSW 2023, Federal 2025 and Victoria 2026 |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (**received 2026-12-03**: [`booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv); summary in 4.4) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 
 ## 11. Trade-offs accepted
@@ -522,3 +521,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 55:** `source` is hidden by serializer, not by login check: the base stall serializer leaves it out and an admin subclass adds it, so new public endpoints are safe by default.
 - **Round 56:** traffic figures received (Victoria 2026; Federal 2025 Web Analytics only) and costs rerun; **platform decided: Hybrid 1** (about $0.30 a month for NSW, $0.65 federal; pure AWS would be about $32 federal).
 - **Round 57:** the Privacy Act most likely doesn't apply (a volunteer-run group with no legal entity or turnover); logs and IPs keep today's retention for NSW, the post-NSW privacy items stay as good practice, and this is revisited if the small-business exemption is removed or the project incorporates.
+- **Round 58:** log analysis done. No query route gets a read function: the only outside query caller (an anonymous `polling_place_names` search script on AWS Sydney, likely a per-electorate site) is retired with the 410 message; "Monibot" is the maintainer's own Cronitor check, repointed from `lookup/` to `elections.json` at the switchover.
