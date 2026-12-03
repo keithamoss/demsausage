@@ -6,8 +6,8 @@ The serverless public site design ([doc 15](15-serverless-public-site.md)) is wa
 
 | # | Input | Unblocks | Effort |
 |---|---|---|---|
-| 1 | Booth and stall distribution stats | The file-layout measurement (doc 15 §4.4), the first build piece | Two psql commands |
-| 2 | Whether `stall.source` is safe to publish | Whether the published files keep the `source` field (section 10) | One psql command, read it yourself |
+| 1 | Booth and stall distribution stats | The file-layout measurement (doc 15 §4.4), the first build piece | One query in Postico |
+| 2 | Whether `stall.source` is safe to publish | Whether the published files keep the `source` field (section 10) | One query in Postico, read it yourself |
 | 3 | Cloudflare traffic figures | The platform decision (§7.1) and the budget check | Dashboard |
 | 4 | nginx log analysis report, and log retention | Which external `/api/0.1` routes need keeping (§4.3, section 10) and who to notify | One script on the VM |
 | 5 | Privacy Act small-business exemption | Privacy wording and log/IP retention (§8, section 13) | A short self-check |
@@ -18,25 +18,15 @@ The serverless public site design ([doc 15](15-serverless-public-site.md)) is wa
 
 Gives counts, text-length percentiles and categories for Federal 2025, so the measurement can use synthetic stalls that look like real ones. **No free text, emails or IPs are output, so the result is safe to paste back.**
 
-From the repo root, with `DATABASE_URL` pointing at production:
+It's one read-only query. Open `docs/modernisation/experiments/booth_stats.sql`, paste the whole file into Postico (or any SQL client connected to production) and run it. The first row names the election it picked: check it's Federal 2025 (if not, change the `'%federal%2025%'` pattern near the top).
 
-```sh
-# Find the Federal 2025 election id
-psql "$DATABASE_URL" -c "select id, name, election_day::date from demsausage.app_elections where name ilike '%federal%2025%'"
-
-# Run the stats (replace NN with that id)
-psql "$DATABASE_URL" -v election_id=NN -f docs/modernisation/experiments/booth_stats.sql > booth_stats.txt
-```
-
-**Send back:** the contents of `booth_stats.txt` (or commit it as `docs/modernisation/experiments/booth_stats_federal_2025.txt`).
+**Send back:** the result table (select all rows and copy, or export as CSV).
 
 ## 2. Is `stall.source` safe to publish?
 
 `source` is published in today's public API and would be written into files kept forever. This lists every distinct value. **It may contain personal names: read it yourself and don't paste or commit the output.**
 
-```sh
-psql "$DATABASE_URL" -f docs/modernisation/experiments/source_check.sql
-```
+Paste `docs/modernisation/experiments/source_check.sql` into Postico and run it (also one read-only query).
 
 **Send back:** just "safe" or "not safe", and if not safe, roughly what kinds of values appear (e.g. "some admins' first names").
 

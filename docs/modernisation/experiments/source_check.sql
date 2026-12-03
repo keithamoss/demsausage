@@ -2,15 +2,13 @@
 -- Run it yourself and read the output. Don't send it back: it may contain personal names.
 -- Report back only "safe" or "not safe", and if not, roughly what kinds of values appear.
 --
---   psql "$DATABASE_URL" -f source_check.sql
-
-set search_path = demsausage, public;
+--   One read-only query: paste it into Postico (or psql) and run it.
 
 -- Every distinct value across all elections, most common first.
 select n.source, count(*) as stalls, min(e.name) as first_election, max(e.name) as last_election
-from app_pollingplacenoms n
-join app_pollingplaces pp on pp.noms_id = n.id
-join app_elections e on e.id = pp.election_id
+from demsausage.app_pollingplacenoms n
+join demsausage.app_pollingplaces pp on pp.noms_id = n.id
+join demsausage.app_elections e on e.id = pp.election_id
 where n.source <> '' and not n.deleted
 group by n.source
 order by count(*) desc;
