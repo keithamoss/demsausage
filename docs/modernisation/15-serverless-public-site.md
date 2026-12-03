@@ -1,6 +1,6 @@
 # 15. Serverless public site: consolidated design
 
-Status: design agreed with the maintainer over many rounds of questions (2026-11-30 to 2026-12-03; decision log in section 15). Nothing is built. The provider choice, and a few items that depend on it, wait on traffic data (section 10).
+Status: design agreed with the maintainer over many rounds of questions (2026-11-30 to 2026-12-03; decision log in section 15). Nothing is built. The platform is decided (Hybrid 1, round 56).
 
 This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded.
 
@@ -11,7 +11,7 @@ This file is the single source of truth for the serverless public site. It **sup
 - **Writes** go to small serverless functions, which store the stall in a serverless key-value store and put it on a queue. Django ingests from the queue into Postgres when it is up. Admins triage in Postgres as today.
 - **Publishing** stays in Django. For NSW 2027 the existing RQ job calls a new, trigger-agnostic `publish_election()`; doc 13's Postgres publisher replaces only the trigger afterwards.
 - **Target:** live by late January 2027, about two months before NSW polling day (27 March 2027).
-- **Provider:** AWS or Cloudflare, decided once traffic figures arrive. Both fit the budget (section 7).
+- **Platform: Hybrid 1** (round 56): Cloudflare stays in front; CloudFront, S3, Python Lambdas, API Gateway, DynamoDB and SQS on AWS behind it (section 7).
 
 ## 2. Goals and constraints
 
@@ -216,7 +216,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 
 ## 7. Platform
 
-### 7.1 AWS or Cloudflare (open; Hybrid 1 leading)
+### 7.1 Platform: Hybrid 1 (decided, round 56)
 **Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost, weighted equally: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14.
 - **Hybrid 1:** Cloudflare stays in front as today (DNS, proxy, Turnstile, rate-limit rule, caching of immutable files); behind it CloudFront, S3 (separate site and data buckets), Python Lambdas behind API Gateway, DynamoDB with strong reads, SQS, and the VM long-polling SQS. Its estimated cost is about $0.46 quiet, $1.60 state, $2.62 federal, because Cloudflare absorbs most traffic.
 - **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
@@ -236,10 +236,10 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
   - **What this means for Hybrid 1:** Cloudflare serves the cacheable traffic at no cost; CloudFront sees about 2 requests per visit (the bypassed `elections.json`, `index.html` and `/api/0.1/map/`), so about 0.4M for a state election and about 3.2M for a federal one, inside CloudFront's 10M free requests and 1 TB free transfer. NSW 2027 is a state election, comparable to Victoria. The figures **confirm the review's estimates** (under $3 a month even federal); pure AWS would be the option at risk, since it pays for all 17M federal requests and 440 GB.
   - **Costs rerun with these figures:** [`experiments/cost-with-real-traffic.md`](experiments/cost-with-real-traffic.md), excluding email (Mailgun, existing) and secrets (SSM, free). Per month, quiet / NSW / federal: **Hybrid 1 about $0.06 / $0.30 / $0.65**; pure AWS about $0.06 / $8.20 / $32 (over budget federal, mostly WAF and requests over 10M); pure Cloudflare about $5 / $5 / $5-8 (new spend); Hybrid 2 about $0.05 / $0.10 / $0.10. At double federal traffic Hybrid 1 is unchanged and pure AWS is about $69.
   - Not collected: today's cached share, a quiet month and the federal zone figures (not kept that long). None of them changes the conclusion: the quiet month only affects the idle cost, which is under a dollar either way.
-- **The decision still waits for the traffic figures** (maintainer's call), now mainly as a check. The figures are due this week; the read-side infrastructure is needed for staging by early-to-mid January.
+- **Decided: Hybrid 1** (round 56, 2026-12-03), after the traffic figures and the cost rerun above. The read-side infrastructure is needed for staging by early-to-mid January.
 - **The admin side is meant to go serverless later on Mapa's AWS pattern** (section 13), which counts toward the AWS-side options.
 - **Judge the platform on the full design, write path included.** The reads-first baseline (round 42) is a schedule decision, and the maintainer may bring the write path back into NSW scope, so the platform must suit it either way.
-- **Already decided, whichever platform:** Python functions; Mailgun for NSW; if AWS, a **new AWS account** in **Sydney** (`ap-southeast-2`) and the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only). The VM pulls from the queue (7.2). **Recommended, not yet agreed:** the GitHub OIDC trust scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
+- **Also decided:** Python functions; Mailgun for NSW; a **new AWS account** in **Sydney** (`ap-southeast-2`) and the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only). The VM pulls from the queue (7.2). **Recommended, not yet agreed:** the GitHub OIDC trust scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
 - **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs, rechecked 2026-12-03: "An IPv6 address persists when you stop and start, or hibernate and start, your instance, and is released when you terminate your instance"), so resizing for elections doesn't break an IPv6 allowlist. It does change if the address is unassigned or the instance is terminated or rebuilt as a new instance (for example a restore into a new instance), so the runbook for any such rebuild includes updating the allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
 
 Earlier comparison, kept for reference:
@@ -253,7 +253,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 
 - Requests per session: about 7-9 on a first visit, about 4 on a repeat, plus 1-3 per map interaction with tiles. Cost depends on sessions, not page views.
 - AWS is cheapest while an election month stays under CloudFront's 10M free requests, then about $1.25 per extra million. Cloudflare is flat whatever the traffic.
-- Originally to be decided by the Cloudflare traffic figures (section 10). The choice then fixes the rest:
+- Originally to be decided by the Cloudflare traffic figures (section 10); superseded by Hybrid 1, which takes the AWS column for functions, store, queue and infrastructure and keeps Cloudflare's free rate-limit rule instead of AWS WAF:
 
 | | If AWS | If Cloudflare |
 |---|---|---|
@@ -275,7 +275,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 - **The public domain moves entirely to the CDN.** It serves the site, the published data, rewrites of the fixed `/api/0.1` public reads, the read function if needed, and the write functions.
 - **Everything Django serves stays on the admin host**, pointing straight at the VM: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin doesn't depend on the CDN. Check that nothing admin needs is still served only from the public domain.
 - **The lookups kept for admin require login** after the switchover (`search/`, `lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today). External users get the published files or the read function.
-- **Being on Cloudflare already counts in its favour** in the provider choice (7.1). If AWS is chosen, decide whether Cloudflare stays as DNS only or as a proxy in front of CloudFront.
+- **Cloudflare stays as the proxy in front of CloudFront** (Hybrid 1, round 56).
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
@@ -358,7 +358,6 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 
 | Item | Waiting on |
 |---|---|
-| AWS or Cloudflare, and everything in the 7.1 table | Traffic figures **received** (7.1); the maintainer's decision |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (**received 2026-12-03**: [`booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv); summary in 4.4) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
@@ -513,3 +512,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **2026-12-03, input:** Federal 2025 booth stats received (summary in 4.4). The measurement can now be planned (architect review first); it no longer waits on stats.
 - **Round 54:** `stall.source` is dropped from all published files (it holds emails and URLs; the site never shows it), and part A stops today's public `/api/0.1` responses publishing it to anyone not logged in; admin keeps it.
 - **Round 55:** `source` is hidden by serializer, not by login check: the base stall serializer leaves it out and an admin subclass adds it, so new public endpoints are safe by default.
+- **Round 56:** traffic figures received (Victoria 2026; Federal 2025 Web Analytics only) and costs rerun; **platform decided: Hybrid 1** (about $0.30 a month for NSW, $0.65 federal; pure AWS would be about $32 federal).
