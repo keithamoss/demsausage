@@ -134,6 +134,45 @@ Django after ingest ─► Discord ping with the pending count
 - **Pass mark:** no slower than today's setup on first map and first click (tolerance in the plan above). No fixed time budget.
 - **Compression** is measured in the same run: on-the-fly CDN compression vs pre-compressed brotli. Pre-compressed objects are served as stored, so non-brotli clients (IE11, old WebViews, curl without `--compressed`, Python `requests` without `brotli`, older libraries used by external API users) would need fallbacks.
 
+#### 4.4.1 Measurement results (2026-12-03)
+Harness and raw timings: [`experiments/layout_measurement/`](experiments/layout_measurement/) (`results/main-summary.txt`, `results/enc-summary.txt`). 510 runs, no errors: 15 interleaved rounds of every layout × scenario, plus 15 rounds of first map under each encoding.
+
+**What changed from the plan while building it:**
+- **The points data is real**, at the maintainer's suggestion: the public Federal 2025 map file (`/api/0.1/map/?election_id=58`, no personal data, one read request). Ids, positions, names, premises, state and noms are real. Card text (addresses, entrance text, stall name, description, hours, website, free_text wording) stays synthetic. Neither file is committed.
+- **Today is served as the live site serves it.** The live map file is **341 KB gzip**: never brotli, not cached by Cloudflare (`cf-cache-status: DYNAMIC`). The harness serves it as gzip level 1 (321 KB).
+- **Today's server time is included.** It was measured on the live site with read-only requests, as each endpoint's TTFB minus the uncached map request's TTFB: lookup ~115 ms, 20-id search ~135 ms, nearby ~160 ms (rural fallback ~265 ms). The 50-id search uses the 20-id figure, which slightly favours today, as does a quiet-day sample.
+- **Harness:** a throwaway copy of `public-redesign` with an overlay (`overlay/apply.mjs`), not a branch. A Node HTTP/2 TLS server (`server.mjs`) replaces nginx. Throttling is Lighthouse-like: 562.5 ms added latency per request, 1,475/675 kbps, 4x CPU. The viewport is 412×823. The city view is Sydney at zoom 10, because zoom 11 never puts 20 booths under one click.
+- **Found on the way:** the booth card reads `wheelchair_access_description` (4.4, above).
+
+**First map (points ready), median, vs today's 8.2–8.3 s:**
+
+| Layout | Data on the wire | Difference | Pass? |
+|---|---|---|---|
+| Today (live gzip) | 314 KB | — | — |
+| Fuller points file, br-11 | 620 KB | **+1.8 to +2.1 s** | fail |
+| Light points + card files (tiles, per-booth, chunks), br-11 | 187–193 KB | **−0.6 to −0.75 s** | pass |
+
+**Click to card shown, median, vs today:**
+
+| Scenario | Today | Fuller | Tiles (z11) | Per-booth | Chunks (100) |
+|---|---|---|---|---|---|
+| Single booth | 818 ms | −584 pass | +59 fail* | **−10 pass** | +50 fail* |
+| 20 booths, city | 928 ms | −625 pass | +233 fail | +242 fail | +161 fail |
+| 20 booths, state-wide | 967 ms | −655 pass | +204 fail | +155 fail | +281 fail |
+| 50 booths, state-wide (vs today at 50) | 1,154 ms | −663 pass | +364 fail | +450 fail | +342 fail |
+| Rural nearby (1,000 km fallback) | 946 ms | −533 pass | +94 fail* | +108 fail | +158 fail |
+
+\* The median is inside 100 ms, but the 95% interval's upper end isn't.
+
+**Encodings (first map only):** relative to today's live 8.29 s, today's own file sent as br-11 would take 7.66 s, and as gzip-6 8.03 s. Light points as br-11 take 7.68 s, br-5 7.79 s, gzip-6 7.94 s. The fuller file takes 10.2 s at br-11 and 11.2 s at gzip-6. Brotli-11 is worth 0.1–0.25 s over br-5 or gzip on the light file.
+
+**Reading it:**
+- **No layout passes both tests.** The fuller file wins every click by about 0.6 s but loses about 2 s up front, for 430 KB of card text. The light layouts win first map by 0.6–0.75 s but lose 0.1–0.45 s on multi-booth clicks: a click costs one extra round trip plus card bytes, where today pays one round trip for a small response.
+- **Among the light layouts**, per-booth is best for single clicks and worst at 50 (50 requests). Chunks and tiles are similar. None passes 20-booth clicks.
+- **A cheap win that's independent of the layout:** the live map file is uncached gzip. Sending the same bytes as cached br-11 would make first map ~0.6 s faster today.
+- **Untested candidate that should pass both:** light points first, then load the cards in the background once the map is drawn (all cards, ~430 KB br-11, or the chunks covering the view). First map keeps the light layouts' win. A click after the background load finishes behaves like the fuller file (~0.3 s). A click before it finishes is no worse than the light layouts. **Not measured yet: the maintainer decides whether to run it** (about an hour).
+- **Raised cap:** at 50 booths, the fuller file (and so the background-load candidate, once loaded) is 0.5 s, against today's 1.15 s. The light layouts without background loading are 1.5–1.6 s.
+
 ### 4.5 Map images and share cards
 - **Share cards are per election only.** No per-booth or edge-rendered HTML. The maintainer's concern: a rich card answers the question without a click-through. **The per-election share card** is a static `index.html` per election route with that election's title and map image (no edge code); it **slips to after NSW** if time is short; the map image itself stays for NSW.
 - **National map image per election** for NSW, written to storage at a stable URL. The old `/api/0.1/map_image/` and `current_map_image/` routes are rewritten to it.

@@ -1,0 +1,75 @@
+375 runs, 0 errors
+
+## firstMap (ms): median [IQR], diff vs today with 95% CI, pass
+
+city20 / br11 (allowance 411 ms)
+  today   n=15    8214 [8154-8319]  data 314 KB
+  full    n=15   10080 [10017-10178]  diff  +1866 (+1736 to +1978)  fail  data 620 KB
+  tiles   n=15    7652 [7514-7749]  diff   -562 (-722 to -445)  PASS  data 193 KB
+  booth   n=15    7626 [7520-7686]  diff   -587 (-764 to -506)  PASS  data 192 KB
+  chunks  n=15    7605 [7494-7683]  diff   -609 (-761 to -506)  PASS  data 187 KB
+
+rural / br11 (allowance 411 ms)
+  today   n=15    8212 [8068-8304]  data 314 KB
+  full    n=15   10323 [10223-10469]  diff  +2111 (+1986 to +2307)  fail  data 620 KB
+  tiles   n=15    7524 [7468-7608]  diff   -688 (-799 to -528)  PASS  data 193 KB
+  booth   n=15    7523 [7471-7636]  diff   -689 (-800 to -529)  PASS  data 192 KB
+  chunks  n=15    7586 [7519-7676]  diff   -626 (-737 to -466)  PASS  data 187 KB
+
+single / br11 (allowance 417 ms)
+  today   n=15    8342 [8203-8390]  data 314 KB
+  full    n=15   10169 [10113-10292]  diff  +1827 (+1750 to +2004)  fail  data 620 KB
+  tiles   n=15    7544 [7490-7705]  diff   -799 (-878 to -612)  PASS  data 193 KB
+  booth   n=15    7556 [7523-7744]  diff   -786 (-838 to -563)  PASS  data 192 KB
+  chunks  n=15    7588 [7486-7676]  diff   -754 (-878 to -613)  PASS  data 187 KB
+
+wide20 / br11 (allowance 413 ms)
+  today   n=15    8266 [8179-8378]  data 314 KB
+  full    n=15   10201 [10084-10434]  diff  +1935 (+1768 to +2186)  fail  data 620 KB
+  tiles   n=15    7567 [7510-7681]  diff   -700 (-848 to -554)  PASS  data 193 KB
+  booth   n=15    7650 [7561-7675]  diff   -617 (-749 to -527)  PASS  data 192 KB
+  chunks  n=15    7544 [7459-7717]  diff   -723 (-871 to -525)  PASS  data 187 KB
+
+wide50 / br11 (allowance 411 ms)
+  today   n=15    8226 [8164-8334]  data 314 KB
+  full    n=15   10228 [10109-10324]  diff  +2003 (+1844 to +2130)  fail  data 620 KB
+  tiles   n=15    7581 [7484-7695]  diff   -645 (-784 to -520)  PASS  data 193 KB
+  booth   n=15    7681 [7563-7724]  diff   -545 (-725 to -446)  PASS  data 192 KB
+  chunks  n=15    7535 [7454-7702]  diff   -691 (-831 to -498)  PASS  data 187 KB
+
+## action (ms): median [IQR], diff vs today with 95% CI, pass
+
+city20 / br11 (allowance 100 ms)
+  today   n=15     928 [874-1044]  data 4 KB, 1 files, 26 booths
+  full    n=15     303 [264-388]  diff   -625 (-748 to -524)  PASS  data 0 KB, 0 files, 26 booths
+  tiles   n=15    1161 [1107-1185]  diff   +233 (+101 to +298)  fail  data 37 KB, 3 files, 26 booths
+  booth   n=15    1171 [1112-1203]  diff   +242 (+105 to +319)  fail  data 7 KB, 20 files, 26 booths
+  chunks  n=15    1089 [1065-1142]  diff   +161 (+66 to +240)  fail  data 30 KB, 3 files, 26 booths
+
+rural / br11 (allowance 100 ms)
+  today   n=15     946 [882-1019]  data 3 KB, 1 files, 0 booths
+  full    n=15     413 [327-479]  diff   -533 (-652 to -440)  PASS  data 0 KB, 0 files, 0 booths
+  tiles   n=15    1040 [1019-1082]  diff    +94 (+12 to +171)  fail  data 5 KB, 15 files, 0 booths
+  booth   n=15    1054 [1002-1094]  diff   +108 (+21 to +185)  fail  data 5 KB, 15 files, 0 booths
+  chunks  n=15    1104 [1070-1163]  diff   +158 (+71 to +236)  fail  data 34 KB, 4 files, 0 booths
+
+single / br11 (allowance 100 ms)
+  today   n=15     818 [780-885]  data 1 KB, 1 files, 1 booths
+  full    n=15     234 [216-263]  diff   -584 (-653 to -538)  PASS  data 0 KB, 0 files, 1 booths
+  tiles   n=15     878 [867-904]  diff    +59 (-8 to +106)  fail  data 10 KB, 1 files, 1 booths
+  booth   n=15     809 [787-863]  diff    -10 (-81 to +56)  PASS  data 0 KB, 1 files, 1 booths
+  chunks  n=15     868 [833-894]  diff    +50 (-38 to +101)  fail  data 10 KB, 1 files, 1 booths
+
+wide20 / br11 (allowance 100 ms)
+  today   n=15     967 [942-1032]  data 5 KB, 1 files, 850 booths
+  full    n=15     311 [264-415]  diff   -655 (-728 to -546)  PASS  data 0 KB, 0 files, 850 booths
+  tiles   n=15    1171 [1138-1230]  diff   +204 (+133 to +277)  fail  data 44 KB, 4 files, 850 booths
+  booth   n=15    1122 [1070-1161]  diff   +155 (+77 to +206)  fail  data 7 KB, 20 files, 850 booths
+  chunks  n=15    1248 [1201-1271]  diff   +281 (+205 to +321)  fail  data 48 KB, 5 files, 850 booths
+
+wide50 / br11 (allowance 100 ms)
+  today   n=15    1154 [1117-1185]  data 10 KB, 1 files, 850 booths
+  full    n=15     491 [430-585]  diff   -663 (-734 to -529)  PASS  data 0 KB, 0 files, 850 booths
+  tiles   n=15    1518 [1458-1669]  diff   +364 (+302 to +515)  fail  data 69 KB, 6 files, 850 booths
+  booth   n=15    1604 [1509-1731]  diff   +450 (+358 to +581)  fail  data 18 KB, 50 files, 850 booths
+  chunks  n=15    1496 [1480-1535]  diff   +342 (+300 to +398)  fail  data 67 KB, 7 files, 850 booths
