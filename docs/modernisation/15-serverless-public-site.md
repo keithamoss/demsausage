@@ -135,7 +135,7 @@ Django after ingest ─► Discord ping with the pending count
 - **Compression** is measured in the same run: on-the-fly CDN compression vs pre-compressed brotli. Pre-compressed objects are served as stored, so non-brotli clients (IE11, old WebViews, curl without `--compressed`, Python `requests` without `brotli`, older libraries used by external API users) would need fallbacks.
 
 #### 4.4.1 Measurement results (2026-12-03)
-Harness and raw timings: [`experiments/layout_measurement/`](experiments/layout_measurement/) (`results/main-summary.txt`, `results/enc-summary.txt`). 510 runs, no errors: 15 interleaved rounds of every layout × scenario, plus 15 rounds of first map under each encoding.
+The harness and raw timings were deleted once the layout was decided (round 70). They're in git history at commit `0fd881b2`, under `docs/modernisation/experiments/layout_measurement/` (`results/main-summary.txt`, `results/enc-summary.txt`). 510 runs, no errors: 15 interleaved rounds of every layout × scenario, plus 15 rounds of first map under each encoding.
 
 **What changed from the plan while building it:**
 - **The points data is real**, at the maintainer's suggestion: the public Federal 2025 map file (`/api/0.1/map/?election_id=58`, no personal data, one read request). Ids, positions, names, premises, state and noms are real. Card text (addresses, entrance text, stall name, description, hours, website, free_text wording) stays synthetic. Neither file is committed.
@@ -198,7 +198,7 @@ First map is unchanged by either: about 7.45 s, against today's 8.2 s.
 - Selenium stays for NSW, in its own job (5.2). Doc 14's Pillow render comes after NSW.
 
 ### 4.6 OpenFreeMap evaluation (2026-12-03)
-Rounds 74, 75 and 90. Scripts, raw timings and the summary are in [`experiments/openfreemap/`](experiments/openfreemap/) (`results/summary.txt`). **Not decided here:** the maintainer judges the look.
+Rounds 74, 75 and 90. Scripts, raw timings and the summary are in [`experiments/openfreemap/`](experiments/openfreemap/) (`results/summary.txt`). The timing runs used the layout measurement harness, which is now deleted; to rerun them, restore it from commit `0fd881b2`. **Not decided here:** the maintainer judges the look.
 
 **Method:**
 - **Today's look:** 10 read-only page views of the live site (5 views × phone 412×823 and desktop 1280×800). GA, GTM and Sentry were blocked. The only non-GET requests were Cloudflare's challenge beacons. Views: Sydney CBD z15, Greater Sydney z10, Dubbo z13, NSW z6, Australia z4.
@@ -669,6 +669,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 95:** between NSW and a federal election (possibly from August 2027), **part C (serverless writes) and the managed election database must land**. Retiring the VM can wait. The Pi move still happens right after NSW, as a rehearsal, and the database moves back for the federal election. Managed database prices for a ~3-month federal period (about 2,190 hours), from third-party price lists, to verify on the vendors' pages:
 - **Round 96:** the ops dashboard is for **election-day monitoring**, used by the maintainer and one or two of the team. It **must keep working when the admin or the database is down**, so it can't rely on the admin status endpoint alone (round 88). Its code is on a branch on the maintainer's laptop, to be pushed on a weekend. Hosting is still under discussion.
 - **Round 97:** dashboard hosting is **Cloudflare Pages + Access or S3/CloudFront + Access**, chosen once the maintainer has described its architecture. It draws health data from **a real mix of sources**. It is the **alert inbox**, keeping alert history, not just showing current states (Discord still pushes). When its branch is pushed, Claude reviews it against this plan and folds it into doc 15.
+- **Round 98:** the layout measurement harness is deleted (as round 70 planned). The results stay in 4.4.1, and the harness is in git history at `0fd881b2`.
 
 | Option | Per month | ~3 months |
 |---|---|---|
