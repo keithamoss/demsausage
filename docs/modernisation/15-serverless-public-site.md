@@ -686,6 +686,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 98:** the layout measurement harness is deleted (as round 70 planned). The results stay in 4.4.1, and the harness is in git history at `0fd881b2`.
 - **Round 99:** a post-NSW piece of work to make the map and points load as fast as possible (13). About 8 s to points ready isn't acceptable; the target is to be set when the work starts. Not in NSW scope.
 - **Round 100:** OpenFreeMap becomes a candidate **fallback base map** alongside Mapbox, for when we can't or don't want to use Mapbox. It's post-NSW, written up in doc 17, including whether to build it in with a toggle that flips the base map on the fly. NSW keeps Mapbox unchanged.
+- **Round 101:** the ops dashboard today is a single Python script that generates a static HTML file. It pulls from every third-party and internal service it can: Sentry, Cloudflare, Postgres directly, the RQ API, Mailgun and others. Its job is election-day monitoring, and it must survive the infrastructure being down, so it can't run as part of admin. Running it locally is acceptable, but sharing it with one or two others is wanted. Because the script holds API keys, it needs either keys in the page (rejected: see below) or a small backend that collects the stats and serves them to the page. Design in progress.
 
 | Option | Per month | ~3 months |
 |---|---|---|
