@@ -15,8 +15,10 @@ Layouts:
   chunks   light points file + card files of CHUNK booths in Hilbert-curve order.
 
 The site's files leave out fields the public UI never reads (doc 15 round 60): extras, facility_type,
-stall.source, favourited, extra_info, first/latest_report, booth opening_hours and
-wheelchair_access_description. The 'today' layout keeps today's exact shape.
+stall.source, favourited, extra_info, first/latest_report and booth opening_hours.
+(wheelchair_access_description stays: pollingPlaceCard.tsx reads it, and crashes without it.)
+Points features carry the booth id at the feature level only, as today's map file does.
+The 'today' layout keeps today's exact shape.
 """
 
 import gzip
@@ -87,7 +89,7 @@ def today_point(b):
         "type": "Feature",
         "id": b["id"],
         "geometry": b["geom"],
-        "properties": {"id": b["id"], "noms": map_noms(b["stall"]), "name": b["name"], "premises": b["premises"], "state": b["state"], "ec_id": b["ec_id"]},
+        "properties": {"noms": map_noms(b["stall"]), "name": b["name"], "premises": b["premises"], "state": b["state"], "ec_id": b["ec_id"]},
     }
 
 
@@ -104,6 +106,7 @@ def site_card(b):
         "entrance_desc": b["entrance_desc"],
         "booth_info": b["booth_info"],
         "wheelchair_access": b["wheelchair_access"],
+        "wheelchair_access_description": b["wheelchair_access_description"],
         "chance_of_sausage": b["chance_of_sausage"],
         "has_approved_subs": b["has_approved_subs"],
         "stall": None

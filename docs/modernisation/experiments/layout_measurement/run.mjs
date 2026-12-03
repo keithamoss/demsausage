@@ -85,7 +85,7 @@ async function runOne({ layout, scenario, enc }, run) {
 					const layer = map.getLayers().getArray().find((l) => l.get('isSausageLayer'));
 					const size = map.getSize();
 					const opts = { hitTolerance: 5, layerFilter: (l) => l.get('isSausageLayer') === true };
-					const feats = layer.getSource().getFeatures().slice().sort((a, b) => a.get('id') - b.get('id'));
+					const feats = layer.getSource().getFeatures().slice().sort((a, b) => a.getId() - b.getId());
 					for (const f of feats) {
 						const px = map.getPixelFromCoordinate(f.getGeometry().getCoordinates()).map(Math.round);
 						if (px[0] < 20 || px[1] < 120 || px[0] > size[0] - 20 || px[1] > size[1] - 120) continue;

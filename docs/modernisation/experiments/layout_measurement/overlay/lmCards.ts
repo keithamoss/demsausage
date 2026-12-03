@@ -66,7 +66,7 @@ const cardsFor = async (electionId: number, features: F[]): Promise<IPollingPlac
 	);
 	return features.map((f) => {
 		const file = loaded.get(f.properties.cf);
-		return lmLayout() === 'booth' ? file : file[String(f.properties.id)];
+		return lmLayout() === 'booth' ? file : file[String(f.id)];
 	});
 };
 
@@ -82,7 +82,7 @@ const wrap = async <T>(fn: () => Promise<T>) => {
 export const lmByIds = (electionId: number, ids: number[], getState: () => any) =>
 	wrap(async () => {
 		const want = new Set(ids);
-		const feats = (await getFeatures(getState)).filter((f) => want.has(f.properties.id));
+		const feats = (await getFeatures(getState)).filter((f) => want.has(f.id));
 		return cardsFor(electionId, feats);
 	});
 
