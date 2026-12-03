@@ -71,6 +71,9 @@ Django after ingest ─► Discord ping with the pending count
 - **The site's points file is separate from the external one.** The site gets an optimised file (for example shorter keys, rounded coordinates, references to the content-hashed card files); external users get today's exact `/api/0.1/map/` shape from a separate copy.
 
 ### 4.2 Client behaviour
+- **Open tabs and embeds update only on reload** for NSW: no polling and no re-check on interaction (how tabs should refresh is decided after NSW).
+- **If a file of the tab's version has been pruned** (a tab open across about a day while that booth changed), the card shows a message asking the user to reload the page. No automatic refetch.
+- **If `elections.json` can't be loaded**, the site uses today's error handling for a failed API call.
 - **Deep links:** known app route shapes get `index.html` (200), and the app shows its own "not found" for bad names; any other unknown path gets a real 404.
 - **Same-origin data paths:** the site always fetches `/data/...` from its own host, and each environment (Vite dev server, staging CDN, production CDN) serves it there, so one build works everywhere with no per-environment data URL.
 - Nearby search is computed in the browser from the points file.
@@ -118,7 +121,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 
 | Change | Decision and reason |
 |---|---|
-| `publish_election(election_id)` | **Build.** Provider-agnostic: build every published file for one election, write a new version, rewrite `elections.json` last, prune to 5 versions. Lives in `app/sausage/publishing.py` behind a settings-selected sink (local folder, memcached, object storage). It becomes the body of the existing `task_regenerate_cached_election_data` (same job name and meta, so call sites and dedup are unchanged); no parallel job. Reuses the existing serializers and `get_active_polling_place_queryset()`; output is deterministic (sorted keys, ordered by id); `elections.json` is built from Postgres, never from the old file. |
+| `publish_election(election_id)` | **Build.** Provider-agnostic: build every published file for one election, write a new version, rewrite `elections.json` last, prune old versions (24 h and last 5, 4.1). Lives in `app/sausage/publishing.py` behind a settings-selected sink (local folder, memcached, object storage). It becomes the body of the existing `task_regenerate_cached_election_data` (same job name and meta, so call sites and dedup are unchanged); no parallel job. Reuses the existing serializers and `get_active_polling_place_queryset()`; output is deterministic (sorted keys, ordered by id); `elections.json` is built from Postgres, never from the old file. |
 | Publish state in Postgres | **Add columns on `Elections`** (following doc 13 §4.2): `data_version`, `data_changed_at`, `published_version`, `published_at`, `last_publish_error`, `map_image_key`. The lag alarm and the status page read these, and doc 13's trigger swap later stays trigger-only. |
 | Second RQ queue and worker | **Add.** Screenshots and the loader run on their own queue and worker, so a publish never waits behind Selenium or a 15-minute load. RQ stays in production through NSW. |
 | Small fixes while touching this code | `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:64-67`). `get_default_election()` uses `.get()` and raises instead of returning `None` (`elections.py:43-44`). Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` makes unnecessary. |
@@ -352,6 +355,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **How open tabs and embeds pick up new data** (re-check on interaction, or polling while visible); reload-only for NSW.
 - **Security headers at the CDN** (Content-Security-Policy, starting report-only, plus HSTS, X-Content-Type-Options, Referrer-Policy).
 - **Fully serverless admin, using Mapa's pattern** (a later piece of work, not this one): Django in a Lambda container image (`DockerImageFunction`) in a dual-stack VPC with no NAT, reaching Postgres over IPv6, as in `mapa/cdk/lib/mapa-app-stack.ts`. It needs the background jobs off RQ first: doc 13's Postgres publisher, doc 14's Pillow map render in place of Selenium, and the loader as a long-running task, since Mapa's Lambda has a 15 s timeout. The database's IPv6 address persists across stop and start (7.1), which this relies on.
 - **Serverless write path (part C)**, if it didn't land for NSW: functions, store, queue, ingest, ULID links, removal of Django's public stall endpoints.
@@ -480,3 +484,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 49:** the measurement waits for real stats; all pending inputs (booth stats, `source` check, Cloudflare figures, log script, Privacy Act check) coming soon; a slow publish is raised with the maintainer before picking a fallback.
 - **Round 50:** security headers after NSW; admin gets per-election and republish-all controls; data attribution stays a note on the site.
 - **Round 51:** deep links get `index.html` for known app routes and a real 404 otherwise; retired `/api/0.1` routes return 410 with a message; same-origin `/data/` paths in every environment; republish-all queues one job per election, current elections first.
+- **Round 52:** open tabs and embeds update only on reload for NSW (refresh behaviour decided after NSW); a pruned version shows a reload message; an `elections.json` load failure uses today's error handling; data retention stays 24 h and the last 5.
