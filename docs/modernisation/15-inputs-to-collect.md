@@ -8,7 +8,7 @@ The serverless public site design ([doc 15](15-serverless-public-site.md)) is wa
 |---|---|---|---|
 | 1 | ✅ Booth and stall distribution stats (received 2026-12-03) | The file-layout measurement (doc 15 §4.4), the first build piece | One query in Postico |
 | 2 | ✅ Whether `stall.source` is safe to publish (not safe: dropped, round 54) | Whether the published files keep the `source` field (section 10) | One query in Postico, read it yourself |
-| 3 | Cloudflare traffic figures | The platform decision (§7.1) and the budget check | Dashboard |
+| 3 | ✅ Cloudflare traffic figures (received 2026-12-03; doc 15 §7.1) | The platform decision (§7.1) and the budget check | Dashboard |
 | 4 | nginx log analysis report, and log retention | Which external `/api/0.1` routes need keeping (§4.3, section 10) and who to notify | One script on the VM |
 | 5 | Privacy Act small-business exemption | Privacy wording and log/IP retention (§8, section 13) | A short self-check |
 

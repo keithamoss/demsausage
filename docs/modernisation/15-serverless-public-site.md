@@ -221,6 +221,20 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Hybrid 1:** Cloudflare stays in front as today (DNS, proxy, Turnstile, rate-limit rule, caching of immutable files); behind it CloudFront, S3 (separate site and data buckets), Python Lambdas behind API Gateway, DynamoDB with strong reads, SQS, and the VM long-polling SQS. Its estimated cost is about $0.46 quiet, $1.60 state, $2.62 federal, because Cloudflare absorbs most traffic.
 - **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
 - **Its risks:** two cache layers (Cloudflare must bypass `elections.json`, `index.html` and `/api/0.1/map/` so CloudFront owns the 5 s cache and stale-if-error); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
+- **Traffic figures received (2026-12-03):**
+
+  | | Victoria 2026 state election (30 Oct to 29 Nov 2026) | Federal 2025 (27 Apr to 4 May 2025) |
+  |---|---|---|
+  | Web Analytics visits (browsers running the beacon; roughly the human audience) | 48.4K (16K on election day) | 367.8K |
+  | Web Analytics page views (inflated: the map rewrites the URL on pan and zoom) | 528.6K (180K on election day) | 3.38M |
+  | Zone analytics requests (everything at the edge) | 2.19M | not available |
+  | Zone analytics visits / page views | 211.3K / 220.4K | not available |
+  | Data transfer | 58.2 GB | not available |
+
+  - **Ratios from Victoria:** zone visits are about 4.4x Web Analytics visits (bots, scripts, ad blockers); about 10 requests and about 275 KB per zone visit; a third of the month's visits came on election day.
+  - **Federal, estimated** by scaling Victoria by Web Analytics visits (7.6x): about 1.6M zone visits, 17M requests and 440 GB served at the edge, in one week.
+  - **What this means for Hybrid 1:** Cloudflare serves the cacheable traffic at no cost; CloudFront sees about 2 requests per visit (the bypassed `elections.json`, `index.html` and `/api/0.1/map/`), so about 0.4M for a state election and about 3.2M for a federal one, inside CloudFront's 10M free requests and 1 TB free transfer. NSW 2027 is a state election, comparable to Victoria. The figures **confirm the review's estimates** (under $3 a month even federal); pure AWS would be the option at risk, since it pays for all 17M federal requests and 440 GB.
+  - Not collected: today's cached share, a quiet month and the federal zone figures (not kept that long). None of them changes the conclusion: the quiet month only affects the idle cost, which is under a dollar either way.
 - **The decision still waits for the traffic figures** (maintainer's call), now mainly as a check. The figures are due this week; the read-side infrastructure is needed for staging by early-to-mid January.
 - **The admin side is meant to go serverless later on Mapa's AWS pattern** (section 13), which counts toward the AWS-side options.
 - **Judge the platform on the full design, write path included.** The reads-first baseline (round 42) is a schedule decision, and the maintainer may bring the write path back into NSW scope, so the platform must suit it either way.
@@ -343,7 +357,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 
 | Item | Waiting on |
 |---|---|
-| AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
+| AWS or Cloudflare, and everything in the 7.1 table | Traffic figures **received** (7.1); the maintainer's decision |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (**received 2026-12-03**: [`booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv); summary in 4.4) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
