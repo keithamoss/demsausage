@@ -52,6 +52,27 @@ A Lambda in Mapa's VPC shape can reach Postgres over IPv6, S3 and DynamoDB throu
 - **(b) A NAT instance:** about US$7-8 a month, but a small server again.
 - **(c) Interface endpoints:** about US$7-10 a month each. Over budget.
 
+### 3.1 IPv6 check (2026-12-03)
+
+AAAA lookups through Google's DNS-over-HTTPS resolver, from a cloud session. They show whether each host has an IPv6 address, not whether every path works.
+
+| Service | Host | IPv6? |
+|---|---|---|
+| Mailgun API | `api.mailgun.net` | **No** |
+| Discord (webhooks) | `discord.com` | **No** |
+| Mapbox API | `api.mapbox.com` | **No** |
+| SQS, classic endpoint | `sqs.ap-southeast-2.amazonaws.com` | **No** (use the dual-stack name below) |
+| Sentry ingest | `o<n>.ingest.us.sentry.io`, `o<n>.ingest.sentry.io` | Yes |
+| Google OAuth, accounts, Geocoding | `oauth2.googleapis.com`, `accounts.google.com`, `maps.googleapis.com` | Yes |
+| Microsoft login | `login.microsoftonline.com` | Yes |
+| Cloudflare API | `api.cloudflare.com` | Yes |
+| AWS dual-stack endpoints | `sqs`, `ssm`, `email` (SES), `sts`, `logs`, `lambda` `.ap-southeast-2.api.aws`; `s3.dualstack.ap-southeast-2.amazonaws.com` | Yes (the AWS SDK needs `use_dualstack_endpoint`) |
+
+**What it means:** from a no-NAT VPC, Django could log in users (Google, Microsoft), report to Sentry and reach AWS. It **couldn't** send Mailgun email, post Discord alerts or call Mapbox.
+- Email is solved by the planned post-NSW move to SES (dual-stack).
+- Mapbox is only needed by the map image renderer, which runs outside the VPC anyway (row 11).
+- That leaves Discord. Either an outbox to a non-VPC notifier, or alarms through CloudWatch → SNS → a non-VPC function. No NAT is needed.
+
 ## 4. Postgres
 
 Stay on the existing EC2 instance, shared with Mapa. RDS (about US$20 a month) and Aurora Serverless v2 (a ~15 s resume and ACU-hours in election weeks) don't fit the budget (figures unverified). To do: an AAAA record for the DB hostname, enforced TLS, a connection cap, and the cross-account allowlist step in the runbook.
@@ -75,4 +96,4 @@ Sessions stay DB-backed, and OAuth callbacks stay on the admin hosts (round 64).
 1. Doc 13's LISTEN/NOTIFY publisher: skip it for RQ → SQS plus a sweep (recommended), or run it as an always-on Fargate task (~US$10 a month)?
 2. Shared package: `shared/demsausage_core/` (recommended) or `django/demsausage/core/`?
 3. IPv4-only egress hosts, if any: an outbox (recommended) or a NAT instance?
-4. Doc 15 §13's "database hosted elsewhere": stay on the shared EC2 (recommended) or move to managed (~US$20+ a month)?
+4. Doc 15 §13's "database hosted elsewhere": **deferred** (round 85). Options include staying on the shared EC2, a managed database, or the maintainer's Raspberry Pi outside election periods.
