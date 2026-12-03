@@ -2,6 +2,8 @@
 
 Status: design agreed with the maintainer over twelve rounds of questions (2026-11-30 to 2026-12-01). Nothing is built. The provider choice, and a few items that depend on it, wait on traffic data (section 10).
 
+Every question asked and answered while designing this is recorded verbatim in [15a](15a-qa-log.md).
+
 This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded.
 
 ## 1. Summary
@@ -205,7 +207,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **The admin side is meant to go serverless later on Mapa's AWS pattern** (section 13), which counts toward the AWS-side options.
 - **Judge the platform on the full design, write path included.** The reads-first baseline (round 42) is a schedule decision, and the maintainer may bring the write path back into NSW scope, so the platform must suit it either way.
 - **Already decided, whichever platform:** Python functions; Mailgun for NSW; the VM pulls from the queue (no Hyperdrive or Worker SQL ingest, which would bypass Django's history); if AWS, a **new AWS account**, the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only), and the GitHub OIDC trust is scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
-- **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs), so resizing for elections doesn't break an IPv6 allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
+- **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs, rechecked 2026-12-03: "An IPv6 address persists when you stop and start, or hibernate and start, your instance, and is released when you terminate your instance"), so resizing for elections doesn't break an IPv6 allowlist. It does change if the address is unassigned or the instance is terminated or rebuilt as a new instance (for example a restore into a new instance), so the runbook for any such rebuild includes updating the allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
 
 Earlier comparison, kept for reference:
 Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md)):
