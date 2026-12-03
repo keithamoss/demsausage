@@ -165,7 +165,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 | Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10`. The password config (bitnami env vars) and data path (`/bitnami/redis/data`) change with it. |
 | Hiding a published election | **Dropped from `elections.json`**; its files expire through normal pruning, so open tabs keep working. |
 | Storage writes before switchover | **Staging only.** Production keeps memcached until the switchover. |
-| Backfill | **Every past election published once** at migration, so old permalinks, Sausagelytics and embeds keep working. |
+| Backfill | **Every past election published once** at migration, so old permalinks, Sausagelytics and embeds keep working. **Past elections get the branded fallback card** as their map image (round 67), not a Selenium render. |
 
 ### 5.3 Election lifecycle
 - **Active:** publishing on every change; submissions and edits accepted (run-out and red-cross tip-offs on polling day only).
@@ -298,6 +298,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 - **Everything Django serves stays on the admin host**, pointing straight at the VM: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin doesn't depend on the CDN. **Checked (round 64):** admin-redesign's API base URL is `https://admin.democracysausage.org/api`, and Google OAuth's registered callbacks are on the admin hosts only (production, `staging-admin.` and `admin.test.`). The one Django route found on the public hostname is the Mailgun webhook, repointed before the switchover (round 63).
 - **The lookups kept for admin require login** after the switchover (`search/`, `lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today). External users get the published files; there is no public read function (round 58).
 - **Cloudflare stays as the proxy in front of CloudFront** (Hybrid 1, round 56).
+- **`www.democracysausage.org` redirects to the apex** with a Cloudflare redirect rule (free), set up at the switchover (round 67). No other hostname serves the public site: `public.democracysausage.org` and the legacy public site aren't in use.
 
 ## 8. Operations
 - **Uptime: the existing Cronitor checks** (which already alert Discord; today a `lookup/` call for one QLD 2024 booth and `current_map_image/`, both every 5 minutes, seen in the logs as "Monibot") gain `elections.json` reachable and valid JSON for NSW, which replaces the `lookup/` check at the switchover (that route returns 410); a health route on the write API is added when the write path lands. A freshness check on `published_at` would false-alarm when nothing changes, so publish lag stays with the internal alarm.
@@ -542,3 +543,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 64:** checked that admin needs nothing from the public hostname: admin-redesign's API and the Google OAuth callbacks are on the admin hosts; only the Mailgun webhook needed moving.
 - **Round 65:** the bounce and complaint alarm comes after NSW; edit-link tokens in logs accepted for NSW, with part C moving them into the URL fragment; a failed map render keeps the last good image, a new election gets a branded fallback card with its name, and three failures in a row alert Discord.
 - **Round 66:** stall ULIDs move to part A (column, backfill, ULID permalinks in Django's emails, a published approved-stall ULID lookup), so NSW permalink emails work in the reads-first baseline.
+- **Round 67:** past elections get the branded fallback card as their map image at backfill; `www` redirects to the apex with a Cloudflare rule; no other public hostnames.
