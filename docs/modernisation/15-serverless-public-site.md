@@ -143,10 +143,10 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 | Token read | Checks the edit link's HMAC signature (secret only, no database) and returns the stall from the key-value store, to fill the edit form. |
 | Edit | Checks Turnstile and the signature, updates the key-value store and queues the edit. Rejects edits to run-out and red-cross tip-offs, and to finished elections. The edit form no longer shows or edits the email address. |
 | Opt-out | Checks the signature and queues the opt-out for Postgres, which sets `mail_confirmed = False` as today. The flag is for the Mailchimp mailing list, not transactional email, so behaviour is unchanged: it doesn't stop confirmation, edit or approval emails. |
-| Notifier | Sends the submitter's confirmation email, with the edit link, immediately. |
+| Notifier | Sends the submitter's confirmation email, with the edit link, immediately. Booth name, address and state come from the **published data by booth id**, never from the request body, so an attacker can't control both recipient and content. |
 
 ### 6.2 Rules ported from Django
-- `submitter_type` selects the schema (owner or tip-off). `TIPOFF_RUN_OUT` forces `noms.run_out`. **Run-out and red-cross tip-offs** are polling-day only and can't be edited (`stall_views.py:95-103, 155-161`); **plain tip-offs** can be sent any day and edited, as today. Noms rules: non-empty, `nothing` exclusive, `run_out` needs another item (`serializers.py:460-477`).
+- `submitter_type` selects the schema (owner or tip-off). `TIPOFF_RUN_OUT` forces `noms.run_out`. **Run-out and red-cross tip-offs** are polling-day only and can't be edited (`stall_views.py:95-103, 155-161`); **plain tip-offs** can be sent any day and edited, as today. Noms rules: today submit checks only non-empty (`serializers.py:943-948`); the stricter rules (`nothing` exclusive, `run_out` needs another item, `serializers.py:460-477`) run at approve. **Submit is tightened to the stricter rules**, expressed in the JSON Schema.
 - **"Polling day" uses the election's own state time zone** (Sydney for NSW, Perth for WA). Federal elections use each booth's state.
 - **Turnstile runs in managed mode:** usually invisible, with a checkbox only when Cloudflare is unsure.
 - Any public edit puts the stall back to **Pending** for re-review, even if an admin approved or declined it while the edit was queued (today's rule).
@@ -179,7 +179,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Links** are signed with a **separate HMAC key** (not Django's `SECRET_KEY`), shared by Django and the functions. Use `secrets` for tokens and `hmac.compare_digest` for checks. **Edit links expire when the election ends; opt-out links never expire.**
 - **Edit link format: a new short path**, `/edit/{ulid}?t={token}&s={signature}` (about 125 characters, against about 190 today). The token is `secrets.token_urlsafe(16)` (128 bits from a secure source). The signature is HMAC-SHA256 over the ULID, the token and the stall's election, in base64url. The ULID identifies the stall but grants nothing by itself; the signature does. Expiry needs no URL parameter: the function checks whether the signed election has finished, from the published election data. The edit page loads the election from the stall rather than from the path. Today's `/edit-stall/{election}/?stall_id&token&signature` route is retired.
 - **Opt-out link format:** `/opt-out/{ulid}?t={token}&s={signature}` on the public domain, the same scheme as edit links but never expiring. Today's `/api/0.1/mail/opt_out/` route is retired.
-- **One schema** (OpenAPI or JSON Schema) defines the submission, with an allow-list of fields, used by the form, the functions and Django's ingest, with contract tests in CI. This fixes the mass-assignment findings (doc 06) in the new path. Django's public stall endpoints are **removed at the switchover**, not fixed.
+- **One hand-written JSON Schema** defines the submission, with an allow-list of fields, used by the form, the functions and Django's ingest, with contract tests in CI. This fixes the mass-assignment findings (doc 06) in the new path. Django's public stall endpoints are **removed at the switchover**, not fixed.
 - **Protections for NSW:** Turnstile on submit and edit; HTML escaping of every user field in emails (doc 06 #2); a CDN firewall rate-limiting rule switched on in election months. No in-function per-IP limit or idempotency keys in the first version. Turnstile fails closed on an invalid token and fails open with a flag if Cloudflare is unreachable (doc 09 §10.3).
 
 ### 6.5 Notifications and email
@@ -188,11 +188,20 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Approval and decline emails stay with Django**, which handles the admin action anyway, using the same provider and templates as the functions.
 - **Email templates are refreshed** while porting: rewritten wording, a plain-text version, clearer edit instructions, and every user field escaped.
 - **Email event logs** (delivered, bounced, opened): for NSW, only the maintainer looks them up, in the provider's own tools. Mailgun has a per-message log in its console. SES has no message log console, so with SES the "basic log pipeline" (event publishing to CloudWatch Logs, queried with Logs Insights) is what plays that role. Showing events per stall in the admin site is on the post-NSW list.
-- **Email provider** follows the platform: SES with a basic event log (sent, delivered, failed, opened) on AWS; SES or Mailgun called from a Worker on Cloudflare. It must match Mailgun's logging. Cloudflare Email Service has no open tracking; re-evaluate when it leaves beta. Django and the functions should use the same provider.
+- **Email provider: Mailgun for NSW**, for Django and the functions alike, so the existing `mailgun_webhook` and `MailgunEvents` log keep working. **SES after NSW** (section 13). Declining a stall sends no email today (`stall_views.py:245-270`), and that stays.
+- **Shared Python package.** The functions are **Python**, sharing one pure-Python package with Django: the schema, signed links, the open rule, tip-off and noms rules, and email rendering from a plain dict (the "edit received" email is rendered by both the notifier and Django). No Django imports, and it must run on **Python 3.10** (Django's image, `django/Dockerfile:1`, end of life October 2026) until that's upgraded. One test-vector file for the open rule, tip-off rules and HMAC is used by both test suites. The frontend gates submissions on the `elections.json` flag, not its own date helpers (`electionHelpers.ts:7-27`).
 
 ## 7. Platform
 
-### 7.1 AWS or Cloudflare (open)
+### 7.1 AWS or Cloudflare (open; Hybrid 1 leading)
+**Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost, weighted equally: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14.
+- **Hybrid 1:** Cloudflare stays in front as today (DNS, proxy, Turnstile, rate-limit rule, caching of immutable files); behind it CloudFront, S3 (separate site and data buckets), Python Lambdas behind API Gateway, DynamoDB with strong reads, SQS, and the VM long-polling SQS. Its estimated cost is about $0.46 quiet, $1.60 state, $2.62 federal, because Cloudflare absorbs most traffic.
+- **Its risks:** two cache layers (Cloudflare must bypass `elections.json`, `index.html` and `/api/0.1/map/` so CloudFront owns the 5 s cache and stale-if-error); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
+- **The decision still waits for the traffic figures** (maintainer's call), now mainly as a check.
+- **Already decided, whichever platform:** Python functions; Mailgun for NSW; the VM pulls from the queue (no Hyperdrive or Worker SQL ingest, which would bypass Django's history); if AWS, a **new AWS account**, the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only), and the GitHub OIDC trust is scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
+- **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs), so resizing for elections doesn't break an IPv6 allowlist; the auto-assigned public IPv4 does change (an Elastic IP would end the README's repointing step).
+
+Earlier comparison, kept for reference:
 Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md)):
 
 | Scenario | AWS pay-as-you-go | AWS CloudFront Pro flat rate | Cloudflare |
@@ -203,7 +212,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 
 - Requests per session: about 7-9 on a first visit, about 4 on a repeat, plus 1-3 per map interaction with tiles. Cost depends on sessions, not page views.
 - AWS is cheapest while an election month stays under CloudFront's 10M free requests, then about $1.25 per extra million. Cloudflare is flat whatever the traffic.
-- **Decided by the Cloudflare traffic figures** (section 10). The choice then fixes the rest:
+- Originally to be decided by the Cloudflare traffic figures (section 10). The choice then fixes the rest:
 
 | | If AWS | If Cloudflare |
 |---|---|---|
@@ -238,7 +247,8 @@ All three options remain:
   - **Turnstile failing open** (Cloudflare `siteverify` unreachable, so submissions are accepted with a flag), if it stays cheap to build: about one line, a Sentry event raised on the fail-open path, with a Sentry alert rule posting to Discord.
   - **Email bounce or complaint rates** rising towards the provider's suspension threshold.
 - **Billing alarms:** US$5, US$20 and US$30 a month, to Discord and email.
-- **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys for people or CI. **Django on the VM still needs credentials** to write storage (including deletes) and read the queue: open item (section 10).
+- **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys for people or CI. **Django on the VM** gets a scoped key (one queue, the data bucket; the site bucket stays CI-only), rotated per the runbook.
+- **Sentry in the functions** doesn't copy Django's `send_default_pii=True` (`settings.py:301-306`), and strips `t` and `s` tokens from URLs before reporting.
 - **Edit and opt-out tokens in logs:** they travel in the query string and logs are kept forever. Strip `t` and `s` from logged URLs, or have the page send them in a POST body.
 - **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
 - **Staging:** a second stack in the same account, **protected** (Cloudflare Access or basic auth) so the public and search engines can't reach it. Its Postgres is refreshed from production with `db-pg/scripts/replace-staging-with-prod.sh`, so it holds **real submitter emails**: staging's Django and notifier must send email **only to an allowlist** (the maintainer's addresses) and log everything else. The load test and shadow mode must never email a real submitter. Today's staging already sends real Mailgun emails, so the allowlist ships early, with the Django prep (part A). After NSW, the refresh script also scrubs emails on restore (section 13).
@@ -248,8 +258,8 @@ All three options remain:
 
 ## 8a. Code, schema and deploys
 - **Code lives in this repo**, in new top-level folders (for example `serverless/` for the functions and `infra/` for CDK, Wrangler or Terraform), so one PR can change the schema, Django ingest and the functions together.
-- **The submission schema is generated from Django:** annotate the stall views with drf-spectacular (doc 05 rec 1), export OpenAPI, and have the functions and the form validate against the generated schema. CI fails if the exported schema changes without the generated files being updated.
-- **Deploys are automatic on merge, as today:** a merge to `staging` deploys the staging stack (`staging_cicd.yml`), and a merged PR into `production` deploys production (`prod_cicd.yml`). The serverless stack is added to both workflows, deployed through GitHub OIDC, with test, lint and typecheck steps before deploy.
+- **The submission schema is a hand-written JSON Schema**, kept next to `app/schemas.py`, loaded by Django, the functions and the form (replacing the hand-written yup copy in `stallForm.ts`). drf-spectacular can't express the cross-field rules (`serializers.py:950-976`), and the stall views opt out of schema generation (`stall_views.py:55`).
+- **Deploys are automatic on merge, as today:** a merge to `staging` deploys the staging stack (`staging_cicd.yml`), and a merged PR into `production` deploys production (`prod_cicd.yml`). The serverless stack is added to both workflows, deployed through GitHub OIDC, with test, lint and typecheck steps before deploy. Today those workflows only build and push images, so tests in CI are **new work**.
 
 - **Tests before the switchover:** contract tests (the same payloads accepted or rejected by the functions and by Django ingest) and Playwright smoke tests against staging (map load, cluster click, permalink, submit, edit). Other kinds of tests come after NSW.
 - **Ingest speed:** Django picks up queued submissions **within seconds** when it is up (long-poll, or a push function).
@@ -271,7 +281,9 @@ All three options remain:
    - **known external API users** (identified by the log analysis) get a short notice a few weeks before;
    - **admins** are told the new admin subdomain.
 
-   Then flip the CDN rules. **No rollback to Django**; problems are fixed forward. **Removed the same day:**
+   **If the write path isn't ready by late January:** switch reads on time and keep Django's stall endpoints, fixed in place (doc 06 #1, #3; doc 07 #2-#4), until the functions land.
+
+   Then flip the CDN rules. **No rollback to Django** for reads; problems are fixed forward. **Removed the same day:**
    - the memcached-backed public routes, and the public-redesign build, in the production nginx image. The server blocks that include `django_memcached.conf` are maintained by hand on the VM, so their removal is a runbook step;
    - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out);
    - Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`). **Kept, on the admin host:** `polling_places/search/`, `lookup/`, `nearby/` and `stall_lookup/`, which `admin-redesign` uses, plus `nearby_bbox/` and `elections/{id}/stats/`, all now requiring login. The admin "clear cache" action lives on the `map/` viewset, so it moves to `elections/{id}/republish/` with `admin-redesign/src/app/services/elections.ts` and `ElectionControls.tsx` updated in the same change;
@@ -318,6 +330,7 @@ Order: **the measurement (4.4) first**, then the on-commit fix and screenshot sp
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **Move email to SES** (Django and the functions), with an event log replacing `MailgunEvents`.
 Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. Not in priority order.
 
 **Publishing and back end**
@@ -416,3 +429,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 29:** staging refreshed from production with the existing `db-pg` scripts, so staging email goes only to an allowlist; staging protected; Turnstile test keys in dev and CI; the measurement harness is a one-off in `experiments/`.
 - **Round 30:** staging email allowlist for NSW (ships early, as today's staging sends real emails), scrubbing on refresh post-NSW; functions report to Django's existing Sentry project, tagged by component; alarms go to the existing admin Discord channel.
 - **Round 31:** old build assets kept 30 days; hard cut to published files in code, no runtime flag; queue retention 14 days; backfill checked by an automated diff against Django plus spot checks.
+- **Round 32 (platform review):** Hybrid 1 leads (22/25) but the decision waits for traffic data; Python functions with a shared package; Mailgun for NSW, SES after; scoped IAM key on the VM; new AWS account; interim fallback keeping fixed Django stall endpoints if the write path is late; budget is incremental; database IPv6 persists across stop/start; hand-written JSON Schema replaces generation from Django (reverses round 16); submit tightened to the stricter noms rules.
