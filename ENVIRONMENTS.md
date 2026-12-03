@@ -1,6 +1,6 @@
 # Staging
 
-$4/month 512mb Ubuntu droplet
+Runs on a Raspberry Pi (latest model) with an SSD, reached from the internet through Cloudflare Tunnel. Images are built for `linux/arm64` by `staging_cicd.yml`. (It previously ran on a $4/month 512 MB droplet; the setup steps below are from that era.)
 
 # Setting up the server
 
