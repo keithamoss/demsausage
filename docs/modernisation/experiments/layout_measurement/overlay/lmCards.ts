@@ -95,10 +95,16 @@ export const lmLookup = (
 	getState: () => any,
 ) =>
 	wrap(async () => {
-		const f = (await getFeatures(getState)).find(
-			(f) => f.properties.name === name && f.properties.premises === (premises ?? '') && f.properties.state === state,
+		// Same matching as Django's find_by_lookup_terms: '_' becomes ' ', case-insensitive, premises optional
+		const n = (s: string) => s.replace(/_/g, ' ').toLowerCase();
+		const matches = (await getFeatures(getState)).filter(
+			(f) =>
+				n(f.properties.name) === n(name) &&
+				n(f.properties.state) === n(state) &&
+				(premises === undefined || n(f.properties.premises) === n(premises)),
 		);
-		if (f === undefined) throw new Error('not found');
+		if (matches.length !== 1) throw new Error('not found');
+		const f = matches[0];
 		return (await cardsFor(electionId, [f]))[0];
 	});
 

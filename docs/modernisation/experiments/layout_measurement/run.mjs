@@ -1,6 +1,6 @@
 // Playwright runner for the layout measurement (doc 15 §4.4).
 // Usage: node run.mjs OUT.jsonl RUNS [matrix]   (server.mjs must be listening on 8443)
-// matrix: 'main' (every layout x scenario, br11) or 'enc' (first map, three layouts x identity/gz/br5/br11).
+// matrix: 'main' (every layout x scenario) or 'enc' (first map under several encodings).
 // Each run: fresh browser context, Lighthouse-like throttling, third-party hosts blocked.
 import { appendFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -15,7 +15,7 @@ const CPU = 4;
 
 const SCENARIOS = {
 	single: { view: '@-33.8700,151.2000,z15', pick: { exactly: 1 }, cap: 20 },
-	city20: { view: '@-33.8700,151.0500,z11', pick: { atLeast: 20 }, cap: 20 },
+	city20: { view: '@-33.8700,151.0500,z10', pick: { atLeast: 20 }, cap: 20 },
 	wide20: { view: '@-33.0000,147.0000,z6', pick: { atLeast: 20 }, cap: 20 },
 	wide50: { view: '@-33.0000,147.0000,z6', pick: { atLeast: 50 }, cap: 50 },
 	rural: { view: '@-26.0000,141.0000,z7', nearby: [141.0, -26.0], cap: 20 },
@@ -23,10 +23,12 @@ const SCENARIOS = {
 const LAYOUTS = ['today', 'full', 'tiles', 'booth', 'chunks'];
 
 const configs = [];
+// 'today' is served as the live site serves it (gzip level 1); the static layouts as precompressed br-11.
 if (matrix === 'main') {
-	for (const layout of LAYOUTS) for (const scenario of Object.keys(SCENARIOS)) configs.push({ layout, scenario, enc: 'br11' });
+	for (const layout of LAYOUTS) for (const scenario of Object.keys(SCENARIOS)) configs.push({ layout, scenario, enc: layout === 'today' ? 'live' : 'br11' });
 } else {
-	for (const layout of ['today', 'full', 'chunks']) for (const enc of ['identity', 'gz', 'br5', 'br11']) configs.push({ layout, scenario: 'firstmap', enc });
+	for (const enc of ['live', 'gz', 'br11']) configs.push({ layout: 'today', scenario: 'firstmap', enc });
+	for (const layout of ['full', 'chunks']) for (const enc of ['gz', 'br5', 'br11']) configs.push({ layout, scenario: 'firstmap', enc });
 }
 
 const shuffle = (a, seed) => {

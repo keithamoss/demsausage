@@ -1,7 +1,7 @@
 // HTTP/2 TLS server for the layout measurement (doc 15 §4.4).
 // Usage: node server.mjs APP_BUILD_DIR LAYOUTS_DIR BOOTHS_JSON CERT_DIR [port]
 // Each request picks its configuration from headers the runner sets on the browser context:
-//   x-lm-layout: today|full|tiles|booth|chunks   x-lm-enc: identity|gz|br5|br11   x-lm-cap: 20|50
+//   x-lm-layout: today|full|tiles|booth|chunks   x-lm-enc: identity|gz|br5|br11|live (gzip level 1, as the live site sends today)   x-lm-cap: 20|50
 // App assets are always served br-11 (the same in every run). Data responses use x-lm-enc.
 // The 'today' layout answers search/lookup/nearby from BOOTHS_JSON in today's serializer shapes,
 // compressed on the fly, with no database time (this favours 'today').
@@ -29,7 +29,7 @@ const appFile = (rel) => {
 };
 
 const encodeDynamic = (raw, enc) => {
-	if (enc === 'gz') return [gzipSync(raw, { level: 6 }), 'gzip'];
+	if (enc === 'gz' || enc === 'live') return [gzipSync(raw, { level: enc === 'gz' ? 6 : 1 }), 'gzip'];
 	if (enc === 'br5' || enc === 'br11') return [brotliCompressSync(raw, { params: { [Z.BROTLI_PARAM_QUALITY]: enc === 'br5' ? 5 : 11 } }), 'br'];
 	return [raw, null];
 };
@@ -39,7 +39,7 @@ const staticData = (layout, rel, enc) => {
 	if (!p.startsWith(join(layoutsDir, layout)) || !existsSync(p)) return null;
 	if (enc === 'identity') return [readFileSync(p), null];
 	const suffix = enc === 'gz' ? '.gz' : `.${enc}`;
-	return [readFileSync(p + suffix), enc === 'gz' ? 'gzip' : 'br'];
+	return [readFileSync(p + suffix), enc === 'gz' || enc === 'live' ? 'gzip' : 'br'];
 };
 
 // today's PollingPlacesSerializer shape
@@ -61,8 +61,10 @@ const todayApi = (path, q) => {
 		return ids.map((i) => byId.get(i)).filter(Boolean).map((b) => todayShape(b));
 	}
 	if (path === '/api/0.1/polling_places/lookup/') {
-		const b = booths.find((b) => b.name === q.get('name') && b.premises === (q.get('premises') ?? '') && b.state === q.get('state'));
-		return b ? todayShape(b, { has_approved_subs: b.has_approved_subs }) : undefined;
+		// find_by_lookup_terms: '_' becomes ' ', case-insensitive, premises optional
+		const n = (s) => s.replace(/_/g, ' ').toLowerCase();
+		const m = booths.filter((b) => n(b.name) === n(q.get('name')) && n(b.state) === n(q.get('state')) && (!q.has('premises') || n(b.premises) === n(q.get('premises'))));
+		return m.length === 1 ? todayShape(m[0], { has_approved_subs: m[0].has_approved_subs }) : undefined;
 	}
 	if (path === '/api/0.1/polling_places/nearby/') {
 		const [lon, lat] = q.get('lonlat').split(',').map(Number);

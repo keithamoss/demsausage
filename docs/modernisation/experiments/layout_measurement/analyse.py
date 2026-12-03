@@ -32,6 +32,8 @@ def q(xs, p):
 
 
 rows = [json.loads(line) for f in sys.argv[1:] for line in open(f)]
+# In the main matrix 'today' runs at 'live' and the others at br11: compare each br11 group with today/live.
+MAIN = {s: "live" for s in {r["scenario"] for r in rows if r["layout"] == "today" and r["enc"] == "live"} if s != "firstmap"}
 errors = [r for r in rows if "error" in r]
 rows = [r for r in rows if "error" not in r]
 groups = defaultdict(list)
@@ -44,15 +46,17 @@ for e in errors:
 
 for metric in ("firstMap", "action"):
     print(f"\n## {metric} (ms): median [IQR], diff vs today with 95% CI, pass")
-    for scenario, enc in sorted({(s, e) for s, e, _ in groups}):
-        base = [r[metric] for r in groups.get((scenario, enc, "today"), []) if metric in r]
+    for scenario, enc in sorted({(s, e) for s, e, l in groups if l != "today" or MAIN.get(s) is None}):
+        benc = MAIN.get(scenario, enc) if enc != "live" else enc
+        base = [r[metric] for r in groups.get((scenario, benc, "today"), []) if metric in r]
         if not base:
             continue
         bm = statistics.median(base)
         allow = max(0.05 * bm, 100)
         print(f"\n{scenario} / {enc} (allowance {allow:.0f} ms)")
         for layout in ("today", "full", "tiles", "booth", "chunks"):
-            xs = [r[metric] for r in groups.get((scenario, enc, layout), []) if metric in r]
+            genc = benc if layout == "today" else enc
+            xs = [r[metric] for r in groups.get((scenario, genc, layout), []) if metric in r]
             if not xs:
                 continue
             m = statistics.median(xs)
@@ -60,8 +64,9 @@ for metric in ("firstMap", "action"):
             if layout != "today" and len(xs) > 2 and len(base) > 2:
                 lo, hi = boot_diff(xs, base)
                 line += f"  diff {m - bm:+6.0f} ({lo:+.0f} to {hi:+.0f})  {'PASS' if hi <= allow else 'fail'}"
-            kb = statistics.median(r["postData"] if metric == "action" else r["preData"] for r in groups[(scenario, enc, layout)]) / 1024
-            files = statistics.median(r["postFiles"] for r in groups[(scenario, enc, layout)]) if metric == "action" else ""
-            hits = statistics.median(r.get("hits", 0) for r in groups[(scenario, enc, layout)]) if metric == "action" else ""
+            g = groups[(scenario, genc, layout)]
+            kb = statistics.median(r["postData"] if metric == "action" else r["preData"] for r in g) / 1024
+            files = statistics.median(r["postFiles"] for r in g) if metric == "action" else ""
+            hits = statistics.median(r.get("hits", 0) for r in g) if metric == "action" else ""
             line += f"  data {kb:.0f} KB" + (f", {files} files, {hits} booths" if metric == "action" else "")
             print(line)

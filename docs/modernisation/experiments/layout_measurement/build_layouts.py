@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Write the static data trees for each layout in the measurement (doc 15 §4.4).
 
-Usage: python3 build_layouts.py DATA_DIR OUT_DIR
-  DATA_DIR/booths.json comes from gen_data.py.
+Usage: python3 build_layouts.py BOOTHS_JSON OUT_DIR [REAL_MAP_JSON]
+  BOOTHS_JSON comes from gen_data.py (then use_real_points.py).
+  REAL_MAP_JSON, if given, is served byte-for-byte as today's /api/0.1/map/ response.
   OUT_DIR/<layout>/ gets the files that layout serves, each with .gz, .br5 and .br11 copies.
 
 Layouts:
@@ -63,6 +64,8 @@ def precompress(path, raw):
         f.write(brotli.compress(raw, quality=5))
     with open(path + ".br11", "wb") as f:
         f.write(brotli.compress(raw, quality=11))
+    with open(path + ".live", "wb") as f:  # the live site: gzip ~level 1 via Cloudflare, uncached
+        f.write(gzip.compress(raw, compresslevel=1, mtime=0))
 
 
 def map_noms(stall):
@@ -148,14 +151,25 @@ def common(root):
     dump(f"{root}/api/0.1/elections/upcoming/index.json", [])
 
 
-def main(data_dir, out_dir):
-    booths = json.load(open(os.path.join(data_dir, "booths.json")))
+def dump_raw(path, raw):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(raw)
+    precompress(path, raw)
+    return len(raw)
+
+
+def main(booths_path, out_dir, real_map=None):
+    booths = json.load(open(booths_path))
     sizes = {}
 
     # today
     root = f"{out_dir}/today"
     common(root)
-    sizes["today points"] = dump(f"{root}/api/0.1/map/index.json", fc([today_point(b) for b in booths]))
+    if real_map:
+        sizes["today points"] = dump_raw(f"{root}/api/0.1/map/index.json", open(real_map, "rb").read())
+    else:
+        sizes["today points"] = dump(f"{root}/api/0.1/map/index.json", fc([today_point(b) for b in booths]))
 
     # full
     root = f"{out_dir}/full"
@@ -200,4 +214,4 @@ def main(data_dir, out_dir):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
