@@ -300,7 +300,7 @@ All three options remain:
 - **C. Write path:** schema, functions, store, queue, ingest, ULID, link signing, templates.
 - **D. Infrastructure and switchover.**
 
-Order: **the measurement (4.4) first**, then the on-commit fix and screenshot split. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue. Issues are created later, once the design questions settle.
+Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the stall endpoint fixes, then the on-commit fix and screenshot split. Tests run locally until the serverless stack adds them to CI. **Django stays on 4.2 for NSW** (its LTS support ended April 2026; upgrading to 5.2 LTS is on the post-NSW list), and Dependabot alerts are handled after NSW. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue. Issues are created later, once the design questions settle.
 
 ## 10. Open items and pending inputs
 
@@ -329,6 +329,8 @@ Order: **the measurement (4.4) first**, then the on-commit fix and screenshot sp
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **Django 5.2 LTS upgrade** (4.2 support ended April 2026).
+- **Dependabot triage** (182 alerts on the default branch at 2026-12-03, 6 critical); many are likely in the legacy folders.
 - **Move email to SES** (Django and the functions), with an event log replacing `MailgunEvents`.
 Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. Not in priority order.
 
@@ -430,3 +432,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 31:** old build assets kept 30 days; hard cut to published files in code, no runtime flag; queue retention 14 days; backfill checked by an automated diff against Django plus spot checks.
 - **Round 32 (platform review):** Hybrid 1 leads (22/25) but the decision waits for traffic data; Python functions with a shared package; Mailgun for NSW, SES after; scoped IAM key on the VM; new AWS account; interim fallback keeping fixed Django stall endpoints if the write path is late; budget is incremental; database IPv6 persists across stop/start; hand-written JSON Schema replaces generation from Django (reverses round 16); submit tightened to the stricter noms rules.
 - **Round 33:** Django to Python 3.12 before NSW; shared package inside `django/`; no Elastic IP for the database; Django's public stall endpoints fixed now in part A.
+- **Round 34:** Django stays on 4.2 for NSW (5.2 LTS after); tests join CI with the serverless stack; Dependabot alerts after NSW; first pieces in order: measurement, Python 3.12, stall endpoint fixes, on-commit and screenshot split.
