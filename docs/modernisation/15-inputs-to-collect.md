@@ -37,7 +37,12 @@ If that's too many rows to read (Federal and state elections together give hundr
 
 ## 3. Cloudflare traffic figures
 
-From the Cloudflare dashboard for the democracysausage.org zone (Analytics & Logs, Traffic). For each of three months:
+Cloudflare has two analytics pages that count different things, so the figures won't match. Both are useful:
+
+- **Analytics & Logs → Traffic** (zone analytics) counts **every HTTP request at the edge**: pages, JS, API calls, images, bots and scripts. Its "unique visitors" is unique IP addresses. **This drives cost**, so requests, cached share and bandwidth come from here.
+- **Web Analytics** counts **page loads in browsers that ran Cloudflare's beacon script**. Bots, API calls and people with ad blockers don't show up, and it may be sampled. **This is roughly the human audience**, so visits and page views come from here.
+
+For each of three months:
 
 - a **federal election month** (e.g. May 2025),
 - a **state election month** (e.g. the most recent state election),
@@ -45,13 +50,16 @@ From the Cloudflare dashboard for the democracysausage.org zone (Analytics & Log
 
 Collect:
 
-| Figure | Federal month | State month | Quiet month |
-|---|---|---|---|
-| Unique visitors | | | |
-| Total requests | | | |
-| Cached requests (or % cached) | | | |
-| Bandwidth served | | | |
-| Peak day: date, requests and unique visitors | | | |
+| Figure | Page | Federal month | State month | Quiet month |
+|---|---|---|---|---|
+| Total requests | Traffic | | | |
+| Cached requests (or % cached) | Traffic | | | |
+| Bandwidth served | Traffic | | | |
+| Unique visitors (unique IPs) | Traffic | | | |
+| Peak day: date and requests | Traffic | | | |
+| Visits | Web Analytics | | | |
+| Page views | Web Analytics | | | |
+| Peak day: date and visits | Web Analytics | | | |
 
 If the dashboard doesn't go back far enough for a month, note the range it does show and use the closest month available (and say which). Screenshots are fine too.
 
