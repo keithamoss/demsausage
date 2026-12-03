@@ -240,6 +240,7 @@ All three options remain:
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
+- **Uptime: the existing Cronitor checks** (which already alert Discord) gain two: `elections.json` reachable and valid JSON, and a health route on the write API. A freshness check on `published_at` would false-alarm when nothing changes, so publish lag stays with the internal alarm.
 - **Runbook** lives in the repo at `docs/runbooks/election-day.md`, with an offline copy on polling day.
 - **Monitoring:** Sentry for the functions, in **Django's existing Sentry project**, tagged by component (the "any function error" alert rule filters on that tag so Django noise doesn't fire it), For NSW, Discord alarms plus a runbook command that prints last publish, publish lag and queue depth; the admins-only status page comes after NSW (section 13).
 - **Alarms to Discord, always on** (not only in election periods), posted to the **existing admin channel** that gets pending-stall pings:
@@ -295,7 +296,7 @@ All three options remain:
    - **polling-place permalinks** resolve client-side by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match);
    - **memcached.** Its 17 live `cache.*` calls mostly exist to feed nginx: the RQ job writes (`rq/jobs.py`) become `publish_election()` and the screenshot job writing to storage; the map, export and elections-list cache fills and deletes (`pollingplace_views.py`, `election_views.py`, `sausage/elections.py`) are deleted or become republishing; the admin "clear cache" action (`map/clear_cache/`) becomes "republish this election". The one real Django-side cache, election stats (`serializers.py:348, 374`), moves to Django's **local-memory** cache. `CACHES` changes accordingly and the container is removed.
    - Local dev keeps working: `publish_election()` writes to a local folder or storage emulator that the Vite dev server serves, and the serializers stay because the publisher uses them.
-4. **About two months live** before NSW polling day. **NSW opens as usual**, so stalls submitted before the switchover go through Django; their edit links break at the switchover (as decided for all pre-switchover stalls), so the switchover notice to admins should expect a few "my edit link doesn't work" emails. **Change freeze** from the Saturday before polling day (20 March 2027) to the Monday after, except fixes for live breakage.
+4. **About two months live** before NSW polling day. **Hard deadline: the switchover is complete before NSW submissions open** (6-7 weeks before polling day, about 6-13 February 2027), so every NSW stall goes through the new path. If it slips, NSW opening waits or the interim (static reads, Django writes) applies. **Change freeze** from the Saturday before polling day (20 March 2027) to the Monday after, except fixes for live breakage.
 5. **After NSW:** the post-NSW list (section 13).
 
 **How the work runs.** The build is four parts, each shipped in small PRs (one per piece), tracked as GitHub issues under an **NSW 2027 milestone** with a label per part:
@@ -312,6 +313,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 |---|---|
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
+| Discord ping rate during ingest (per stall as today, at most one a minute, or a summary after an outage) | Maintainer's call; per-batch (up to 10 stalls per SQS read) would hit Discord rate limits in a backlog |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 | Does `stall.source` (published today) ever hold personal names? | Maintainer runs [`experiments/source_check.sql`](experiments/source_check.sql) and reports safe or not |
@@ -443,3 +445,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 35:** functions compute the open rule themselves (the flag is a UI hint); status page after NSW, a runbook command for NSW; Turnstile token fetched on Submit with a retry message, no email fallback, failures counted in Sentry; runbook in the repo.
 - **Round 36:** bulk decline post-NSW; no store backups, with a rebuild-from-Postgres runbook command; IP retention a post-NSW privacy item; Full (strict) TLS between Cloudflare and CloudFront if Hybrid 1.
 - **Round 37:** change freeze from the Saturday before polling day to the Monday after; maintainer always available, no break-glass; billing alarms alert only; NSW opens as usual (pre-switchover stalls' edit links break at the switchover).
+- **Round 38:** switchover complete before NSW submissions open is a hard deadline; Cronitor gains `elections.json` and write-API checks; Mapbox out of scope; Discord ping rate during ingest still open.
