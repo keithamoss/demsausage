@@ -252,10 +252,11 @@ All three options remain:
   - **Email bounce or complaint rates** rising towards the provider's suspension threshold.
 - **Billing alarms:** US$5, US$20 and US$30 a month, to Discord and email. **Alert only**; nothing shuts down or throttles automatically.
 - **On call:** the maintainer, who will always be available on polling day; no break-glass access for anyone else.
+- **Secrets** (HMAC key, Mailgun key, Turnstile secret) in **SSM Parameter Store** SecureString parameters, read at cold start and cached.
 - **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys for people or CI. **Django on the VM** gets a scoped key (one queue, the data bucket; the site bucket stays CI-only), rotated per the runbook.
 - **Sentry in the functions** doesn't copy Django's `send_default_pii=True` (`settings.py:301-306`), and strips `t` and `s` tokens from URLs before reporting.
 - **Edit and opt-out tokens in logs:** they travel in the query string and logs are kept forever. Strip `t` and `s` from logged URLs, or have the page send them in a POST body.
-- **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
+- **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice), in CloudWatch with no expiry for NSW (export of older logs to S3 is on the post-NSW list). IP addresses are personal information under the Australian Privacy Principles; check whether the small-business exemption applies.
 - **Staging:** a second stack in the same account, **protected** (Cloudflare Access or basic auth) so the public and search engines can't reach it. Its Postgres is refreshed from production with `db-pg/scripts/replace-staging-with-prod.sh`, so it holds **real submitter emails**: staging's Django and notifier must send email **only to an allowlist** (the maintainer's addresses) and log everything else. The load test and shadow mode must never email a real submitter. Today's staging already sends real Mailgun emails, so the allowlist ships early, with the Django prep (part A). After NSW, the refresh script also scrubs emails on restore (section 13).
 - **Turnstile in local dev and CI** uses Cloudflare's published test keys (always pass, always fail), so the real verification path runs and the failure path is tested.
 - **Election day:** the maintainer alone, with a one-page runbook covering: republish an election, point `elections.json` at an earlier version, replay dead letters, pause email, and **Django or the database down** (what still works, what to tell admins, how to confirm the queue is holding, what to check when it's back).
@@ -266,7 +267,7 @@ All three options remain:
 - **The submission schema is a hand-written JSON Schema**, kept next to `app/schemas.py`, loaded by Django, the functions and the form (replacing the hand-written yup copy in `stallForm.ts`). drf-spectacular can't express the cross-field rules (`serializers.py:950-976`), and the stall views opt out of schema generation (`stall_views.py:55`).
 - **Deploys are automatic on merge, as today:** a merge to `staging` deploys the staging stack (`staging_cicd.yml`), and a merged PR into `production` deploys production (`prod_cicd.yml`). The serverless stack is added to both workflows, deployed through GitHub OIDC, with test, lint and typecheck steps before deploy. Today those workflows only build and push images, so tests in CI are **new work**.
 
-- **Tests before the switchover:** contract tests (the same payloads accepted or rejected by the functions and by Django ingest) and Playwright smoke tests against staging (map load, cluster click, permalink, submit, edit). Other kinds of tests come after NSW.
+- **Tests before the switchover:** contract tests (the same payloads accepted or rejected by the functions and by Django ingest) and Playwright smoke tests against staging (map load, cluster click, permalink, submit, edit), **run by the staging workflow after each staging deploy**. The staging load test uses **Locust** (Python, reusing the shared package and schema for payloads). Other kinds of tests come after NSW.
 - **Ingest speed:** Django picks up queued submissions **within seconds** when it is up (long-poll, or a push function).
 - **Dead letters:** a submission that can't be ingested goes to a dead-letter queue, raises a **Discord alarm**, and is **replayed by hand** with a command after the fix.
 - **Queue retention: 14 days** (the maximum on both SQS and Cloudflare Queues), for the main queue and the dead-letter queue. The design survives a Django or Postgres outage of up to 14 days without losing submissions.
@@ -334,6 +335,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **Log tiering:** CloudWatch for about 90 days, older logs exported to S3 (Glacier) for permanent keeping.
 - **Bulk decline** of pending stalls in admin, for spam runs that get past Turnstile.
 - **IP retention:** decide how long submitter IPs stay in Postgres history (kept forever today), with the privacy wording.
 - **Admins-only status page** in the admin site (last publish, publish lag, queue depth).
@@ -446,3 +448,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 37:** change freeze from the Saturday before polling day to the Monday after; maintainer always available, no break-glass; billing alarms alert only; NSW opens as usual (pre-switchover stalls' edit links break at the switchover).
 - **Round 38:** switchover complete before NSW submissions open is a hard deadline; Cronitor gains `elections.json` and write-API checks; Mapbox out of scope; Discord ping rate during ingest still open (round 39: per batch).
 - **Round 39:** Discord gets one ping per ingest batch, kept simple; a post-outage backlog may be throttled by Discord, which is acceptable.
+- **Round 40:** secrets in SSM Parameter Store; Locust for the load test; Playwright smoke tests after each staging deploy; logs in CloudWatch with no expiry for NSW, tiering to S3 after.
