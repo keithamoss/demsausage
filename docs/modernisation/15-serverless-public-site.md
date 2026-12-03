@@ -511,6 +511,12 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Delete legacy frontends and dead folders** (round 72), which clears most Dependabot alerts; they stay in git history.
 - **Move email to SES** (Django and the functions), with an event log replacing `MailgunEvents`.
 - **Cut the site's load time: split and shrink the JavaScript.** The JavaScript dominates first load: the `public-redesign` build is one vendor chunk (1,710 KB raw, 543 KB gzip) plus the app (770 KB, 176 KB gzip), about 720 KB gzip with no route splitting. That's around 3.5x the light points file (~190 KB br-11), and it's most of the ~7.6 s first map in the measurement (4.4.1). Look at: route-level code splitting (map first; stats, add-stall, about and embed on demand); splitting the vendor chunk instead of one `manualChunks` bucket; brotli-11 precompression of the bundle; trimming heavy dependencies (MUI icons, OpenLayers modules, Sentry); preloading the points file in parallel with the JavaScript; and a bundle-size budget in CI. Measure with the layout harness, recovered from git history (it is deleted after the layout decision, round 70). Raised 2026-12-03 (round 69).
+- **Make the map and points load as fast as possible (round 99).** The ~7.5-8.2 s to points ready on a throttled phone (4.4.1, 4.6) isn't acceptable to the maintainer and needs cutting right down; the target is to be set at the start of this work. It covers the whole first-map path, with the JavaScript item above as one part:
+  - **App shell and JavaScript:** code splitting, a smaller vendor bundle, brotli-11, and render the map before non-map UI.
+  - **Points file:** preload it in parallel with the JavaScript, slim its fields further, consider a binary or quantised format, and cache it at the edge with long-lived versioned URLs.
+  - **Base map:** draw points without waiting for it; bundle or inline the style; preconnect to the tile host; self-host fonts; or a lighter base map (4.6).
+  - **Connection and requests:** cut round trips before the first draw (redirects, `elections.json` then points in series), early hints or preload headers, and check the HTTP/2 or HTTP/3 setup.
+  - **Measure** each change with the layout harness, restored from git history (`0fd881b2`), plus real-user timings from the field once available. A performance budget in CI keeps the gains.
 Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. Not in priority order.
 
 **Publishing and back end**
@@ -677,6 +683,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 96:** the ops dashboard is for **election-day monitoring**, used by the maintainer and one or two of the team. It **must keep working when the admin or the database is down**, so it can't rely on the admin status endpoint alone (round 88). Its code is on a branch on the maintainer's laptop, to be pushed on a weekend. Hosting is still under discussion.
 - **Round 97:** dashboard hosting is **Cloudflare Pages + Access or S3/CloudFront + Access**, chosen once the maintainer has described its architecture. It draws health data from **a real mix of sources**. It is the **alert inbox**, keeping alert history, not just showing current states (Discord still pushes). When its branch is pushed, Claude reviews it against this plan and folds it into doc 15.
 - **Round 98:** the layout measurement harness is deleted (as round 70 planned). The results stay in 4.4.1, and the harness is in git history at `0fd881b2`.
+- **Round 99:** a post-NSW piece of work to make the map and points load as fast as possible (13). About 8 s to points ready isn't acceptable; the target is to be set when the work starts. Not in NSW scope.
 
 | Option | Per month | ~3 months |
 |---|---|---|
