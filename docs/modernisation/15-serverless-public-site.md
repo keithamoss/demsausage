@@ -358,7 +358,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 
 | Item | Waiting on |
 |---|---|
-| Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
+| Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs. **Coverage received (2026-12-03):** two uncompressed nginx logs, continuous from **30 Dec 2022 to 29 Nov 2026** (split on 11 May 2025, after Federal 2025), so about four years with no gap, including NSW 2023, Federal 2025 and Victoria 2026 |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (**received 2026-12-03**: [`booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv); summary in 4.4) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 
