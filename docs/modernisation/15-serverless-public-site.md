@@ -171,7 +171,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **IP passed explicitly** into history: today it comes from the request (`signals.py:82-97`), which ingest doesn't have.
 - **Booth checks:** the polling place must be ACTIVE and in the same election (not checked today, `serializers.py:906-938`). Archived ids from a reload go to the dead-letter queue with a reason; the runbook says **drain the queue before a reload**. Don't re-apply "polling places loaded" validation using ingest-time state.
 - **Edits never write** status, triage fields, `polling_place` or `location_info`, and reset an approved or declined stall to Pending.
-- **Discord: one ping per batch**, with a timeout; the per-row signal ping (`signals.py:110-127`) is suppressed during ingest. Discord and Mailgun calls get HTTP timeouts.
+- **Discord: rate-limited pings** (exact rule open, section 10), with a timeout; the per-row signal ping (`signals.py:110-127`) is suppressed during ingest. Discord and Mailgun calls get HTTP timeouts.
 - Submission no longer rolls back if email fails (today `send()` raises inside the atomic create): intended.
 - Checked: `django-filter==21.1` still honours the old `filter_class` attribute (with a deprecation warning), so today's `election_id` filtering works; rename to `filterset_class` when touching those views.
 
