@@ -173,6 +173,22 @@ Harness and raw timings: [`experiments/layout_measurement/`](experiments/layout_
 - **Untested candidate that should pass both:** light points first, then load the cards in the background once the map is drawn (all cards, ~430 KB br-11, or the chunks covering the view). First map keeps the light layouts' win. A click after the background load finishes behaves like the fuller file (~0.3 s). A click before it finishes is no worse than the light layouts. **Not measured yet: the maintainer decides whether to run it** (about an hour).
 - **Raised cap:** at 50 booths, the fuller file (and so the background-load candidate, once loaded) is 0.5 s, against today's 1.15 s. The light layouts without background loading are 1.5–1.6 s.
 
+**Background loading (225 more runs, 15 rounds, same method; `results/bg-summary.txt`).** Two variants of light points plus chunks: **bg-all** loads one file holding every card (530 KB br-11), and **bg-view** loads the chunks covering the visible map. Both start once the points are drawn. The test clicks about 1.5 s later, so it's close to a worst case.
+
+| Click | Today | bg-all | bg-view |
+|---|---|---|---|
+| Single booth | 810 ms | +102, fail | **−585, pass** (loaded before the click 15/15) |
+| 20 booths, city | 902 ms | +204, fail | **−596, pass** (loaded 15/15) |
+| 20 booths, state-wide | 918 ms | +311, fail | **−521, pass** (37 chunks, 345 KB, still loading; the click shares the in-flight requests) |
+| 50 booths, state-wide | 1,153 ms | +392, fail | **−572, pass** |
+| Rural nearby | 916 ms | +250, fail | +78 (interval +40 to +109): **narrow fail** (the nearest booths are outside the view's chunks, so it fetches two more) |
+
+First map is unchanged by either: about 7.45 s, against today's 8.2 s.
+
+- **bg-all never finished before the click.** Its single 530 KB file hogs the connection, so clicks wait behind it. It's worse than no background loading.
+- **bg-view passes every map click, and is 0.5–0.6 s faster than today even mid-load.** It also passes first map. Its only miss is rural nearby, by under 10 ms at the edge of the interval. Expected fix: also prefetch the chunks around the user's location, or the next ring of chunks.
+- **Result: bg-view is the layout** (round 69: decided from the results). That is light points (`cf` key per booth), card files in Hilbert chunks of about 100 booths, the chunks in view loaded in the background once the map is drawn, and on-demand chunk fetches otherwise. The fuller points file and bg-all are dropped. The cap stays at 20 (round 70).
+
 ### 4.5 Map images and share cards
 - **Share cards are per election only.** No per-booth or edge-rendered HTML. The maintainer's concern: a rich card answers the question without a click-through. **The per-election share card** is a static `index.html` per election route with that election's title and map image (no edge code); it **slips to after NSW** if time is short; the map image itself stays for NSW.
 - **National map image per election** for NSW, written to storage at a stable URL. The old `/api/0.1/map_image/` and `current_map_image/` routes are rewritten to it.
@@ -449,6 +465,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Admins-only status page** in the admin site (last publish, publish lag, queue depth).
 - **Django 5.2 LTS upgrade** (4.2 support ended April 2026).
 - **Dependabot triage** (182 alerts on the default branch at 2026-12-03, 6 critical) of whatever remains after the legacy folders are deleted.
+- **Accessibility check** of the read path (round 82): axe-core in Playwright, or a screen-reader pass.
 - **Import existing infrastructure into Terraform** (round 77): the Cloudflare zone and DNS, the VM, the database EC2 and their security groups.
 - **Delete legacy frontends and dead folders** (round 72), which clears most Dependabot alerts; they stay in git history.
 - **Move email to SES** (Django and the functions), with an event log replacing `MailgunEvents`.
@@ -602,3 +619,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 79:** images live in ECR in the new account, with a lifecycle rule keeping the last ~10. The stall-submit function gets provisioned concurrency (1 instance) around polling day, otherwise cold starts are accepted. Part A's CI blocks merges on Django tests, the frontend typecheck and build, lint (ruff and biome) and `makemigrations --check`. PRs are reviewed by Claude (`/code-review`) first, then the maintainer approves and merges.
 - **Round 80:** provisioned concurrency is a Terraform variable, flipped by PR the week before polling day and off the day after. Django 5.2 stays after NSW. No extra RQ worker monitoring beyond the publish-lag alarm. The database EC2's current backup setup is trusted for NSW (no restore test or extra dump).
 - **Round 81:** function logs in CloudWatch are kept forever until the post-NSW log tiering, with alarms on errors. Candidate Discord alerts: publish lag or a stale election, function errors, a non-empty dead-letter queue, and the budget alarm; **provisional**, as the maintainer will review the code and architecture complexity they add before confirming the scope. The load test keeps about 200 submissions a minute (generous). Spam: Turnstile plus the Cloudflare rate-limit rule on write routes is enough for NSW.
+- **Round 82:** the privacy and about wording is updated at the switchover (no cookies, Cloudflare analytics and Zaraz events, Sentry for errors, what submitters' emails are used for). No S3 versioning on published files: republishing from Postgres is the recovery. Data attribution stays as today. An accessibility check goes on the post-NSW list.

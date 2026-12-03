@@ -1,0 +1,55 @@
+225 runs, 0 errors
+
+## firstMap (ms): median [IQR], diff vs today with 95% CI, pass
+
+city20 / br11 (allowance 408 ms)
+  today   n=15    8160 [8114-8219]  data 314 KB
+  bgall   n=15    7467 [7428-7510]  diff   -693 (-767 to -629)  PASS  data 187 KB
+  bgview  n=15    7437 [7406-7472]  diff   -722 (-794 to -662)  PASS  data 318 KB
+
+rural / br11 (allowance 408 ms)
+  today   n=15    8156 [8097-8189]  data 314 KB
+  bgall   n=15    7502 [7428-7532]  diff   -654 (-744 to -584)  PASS  data 187 KB
+  bgview  n=15    7486 [7445-7508]  diff   -670 (-721 to -604)  PASS  data 203 KB
+
+single / br11 (allowance 406 ms)
+  today   n=15    8124 [8115-8168]  data 314 KB
+  bgall   n=15    7450 [7430-7485]  diff   -674 (-717 to -640)  PASS  data 187 KB
+  bgview  n=15    7429 [7418-7497]  diff   -695 (-739 to -638)  PASS  data 206 KB
+
+wide20 / br11 (allowance 409 ms)
+  today   n=15    8187 [8103-8226]  data 314 KB
+  bgall   n=15    7484 [7436-7513]  diff   -703 (-763 to -614)  PASS  data 187 KB
+  bgview  n=15    7488 [7459-7513]  diff   -699 (-754 to -602)  PASS  data 211 KB
+
+wide50 / br11 (allowance 408 ms)
+  today   n=15    8158 [8105-8225]  data 314 KB
+  bgall   n=15    7472 [7445-7549]  diff   -687 (-754 to -604)  PASS  data 187 KB
+  bgview  n=15    7458 [7397-7515]  diff   -700 (-804 to -632)  PASS  data 211 KB
+
+## action (ms): median [IQR], diff vs today with 95% CI, pass
+
+city20 / br11 (allowance 100 ms)
+  today   n=15     902 [884-937]  data 4 KB, 1 files, 26 booths
+  bgall   n=15    1106 [1098-1131]  diff   +204 (+165 to +239)  fail  data 548 KB, 4 files, 26 booths
+  bgview  n=15     306 [286-337]  diff   -596 (-646 to -561)  PASS  data 0 KB, 0 files, 26 booths
+
+rural / br11 (allowance 100 ms)
+  today   n=15     916 [898-950]  data 3 KB, 1 files, 0 booths
+  bgall   n=15    1166 [1145-1207]  diff   +250 (+213 to +299)  fail  data 34 KB, 4 files, 0 booths
+  bgview  n=15     994 [974-1018]  diff    +78 (+40 to +109)  fail  data 17 KB, 2 files, 0 booths
+
+single / br11 (allowance 100 ms)
+  today   n=15     810 [787-836]  data 1 KB, 1 files, 1 booths
+  bgall   n=15     913 [895-940]  diff   +102 (+63 to +140)  fail  data 10 KB, 1 files, 1 booths
+  bgview  n=15     226 [205-244]  diff   -585 (-627 to -547)  PASS  data 0 KB, 0 files, 1 booths
+
+wide20 / br11 (allowance 100 ms)
+  today   n=15     918 [907-938]  data 5 KB, 1 files, 850 booths
+  bgall   n=15    1228 [1183-1247]  diff   +311 (+261 to +328)  fail  data 566 KB, 6 files, 850 booths
+  bgview  n=15     397 [382-429]  diff   -521 (-547 to -484)  PASS  data 345 KB, 37 files, 850 booths
+
+wide50 / br11 (allowance 100 ms)
+  today   n=15    1153 [1137-1178]  data 10 KB, 1 files, 850 booths
+  bgall   n=15    1545 [1489-1573]  diff   +392 (+324 to +422)  fail  data 585 KB, 8 files, 850 booths
+  bgview  n=15     582 [547-644]  diff   -572 (-616 to -507)  PASS  data 345 KB, 37 files, 850 booths
