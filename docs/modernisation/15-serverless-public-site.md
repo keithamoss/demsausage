@@ -189,7 +189,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Email templates are refreshed** while porting: rewritten wording, a plain-text version, clearer edit instructions, and every user field escaped.
 - **Email event logs** (delivered, bounced, opened): for NSW, only the maintainer looks them up, in the provider's own tools. Mailgun has a per-message log in its console. SES has no message log console, so with SES the "basic log pipeline" (event publishing to CloudWatch Logs, queried with Logs Insights) is what plays that role. Showing events per stall in the admin site is on the post-NSW list.
 - **Email provider: Mailgun for NSW**, for Django and the functions alike, so the existing `mailgun_webhook` and `MailgunEvents` log keep working. **SES after NSW** (section 13). Declining a stall sends no email today (`stall_views.py:245-270`), and that stays.
-- **Shared Python package.** The functions are **Python**, sharing one pure-Python package with Django: the schema, signed links, the open rule, tip-off and noms rules, and email rendering from a plain dict (the "edit received" email is rendered by both the notifier and Django). No Django imports, and it must run on **Python 3.10** (Django's image, `django/Dockerfile:1`, end of life October 2026) until that's upgraded. One test-vector file for the open rule, tip-off rules and HMAC is used by both test suites. The frontend gates submissions on the `elections.json` flag, not its own date helpers (`electionHelpers.ts:7-27`).
+- **Shared Python package.** The functions are **Python**, sharing one pure-Python package with Django: the schema, signed links, the open rule, tip-off and noms rules, and email rendering from a plain dict (the "edit received" email is rendered by both the notifier and Django). It lives **inside `django/`** (for example `django/demsausage/core/`), with no Django imports and a test that imports it with Django unconfigured; the Lambda build copies it in. **Django moves to Python 3.12 first** (part A; `django/Dockerfile:1` is 3.10, end of life October 2026), so Django and the functions run the same version. One test-vector file for the open rule, tip-off rules and HMAC is used by both test suites. The frontend gates submissions on the `elections.json` flag, not its own date helpers (`electionHelpers.ts:7-27`).
 
 ## 7. Platform
 
@@ -199,7 +199,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Its risks:** two cache layers (Cloudflare must bypass `elections.json`, `index.html` and `/api/0.1/map/` so CloudFront owns the 5 s cache and stale-if-error); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
 - **The decision still waits for the traffic figures** (maintainer's call), now mainly as a check.
 - **Already decided, whichever platform:** Python functions; Mailgun for NSW; the VM pulls from the queue (no Hyperdrive or Worker SQL ingest, which would bypass Django's history); if AWS, a **new AWS account**, the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only), and the GitHub OIDC trust is scoped to the `staging` and `production` branches (unlike Mapa's `repo:*`). The budget is incremental, on top of the droplets and the database EC2.
-- **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs), so resizing for elections doesn't break an IPv6 allowlist; the auto-assigned public IPv4 does change (an Elastic IP would end the README's repointing step).
+- **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs), so resizing for elections doesn't break an IPv6 allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
 
 Earlier comparison, kept for reference:
 Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md)):
@@ -281,7 +281,7 @@ All three options remain:
    - **known external API users** (identified by the log analysis) get a short notice a few weeks before;
    - **admins** are told the new admin subdomain.
 
-   **If the write path isn't ready by late January:** switch reads on time and keep Django's stall endpoints, fixed in place (doc 06 #1, #3; doc 07 #2-#4), until the functions land.
+   **If the write path isn't ready by late January:** switch reads on time and keep Django's stall endpoints (already fixed in part A) until the functions land.
 
    Then flip the CDN rules. **No rollback to Django** for reads; problems are fixed forward. **Removed the same day:**
    - the memcached-backed public routes, and the public-redesign build, in the production nginx image. The server blocks that include `django_memcached.conf` are maintained by hand on the VM, so their removal is a runbook step;
@@ -295,7 +295,7 @@ All three options remain:
 5. **After NSW:** the post-NSW list (section 13).
 
 **How the work runs.** The build is four parts, each shipped in small PRs (one per piece), tracked as GitHub issues under an **NSW 2027 milestone** with a label per part:
-- **A. Django prep** (safe to ship to production early): on-commit helper, screenshot split, second queue, publish-state columns, `publish_election()` behind a sink setting, backfill command, tests.
+- **A. Django prep** (safe to ship to production early): Python 3.12 upgrade; fix Django's public stall endpoints in place now (doc 06 #1, #3; doc 07 #2-#4: mass assignment, email HTML escaping, `compare_digest`), which protects production until the switchover and readies the interim fallback; staging email allowlist; on-commit helper, screenshot split, second queue, publish-state columns, `publish_election()` behind a sink setting, backfill command, tests.
 - **B. Read path** against a local folder: `elections.json`, points and card files, client-side nearby, lookup and by-ids.
 - **C. Write path:** schema, functions, store, queue, ingest, ULID, link signing, templates.
 - **D. Infrastructure and switchover.**
@@ -429,3 +429,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 30:** staging email allowlist for NSW (ships early, as today's staging sends real emails), scrubbing on refresh post-NSW; functions report to Django's existing Sentry project, tagged by component; alarms go to the existing admin Discord channel.
 - **Round 31:** old build assets kept 30 days; hard cut to published files in code, no runtime flag; queue retention 14 days; backfill checked by an automated diff against Django plus spot checks.
 - **Round 32 (platform review):** Hybrid 1 leads (22/25) but the decision waits for traffic data; Python functions with a shared package; Mailgun for NSW, SES after; scoped IAM key on the VM; new AWS account; interim fallback keeping fixed Django stall endpoints if the write path is late; budget is incremental; database IPv6 persists across stop/start; hand-written JSON Schema replaces generation from Django (reverses round 16); submit tightened to the stricter noms rules.
+- **Round 33:** Django to Python 3.12 before NSW; shared package inside `django/`; no Elastic IP for the database; Django's public stall endpoints fixed now in part A.
