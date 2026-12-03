@@ -695,6 +695,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **No backup geocoder:** doc 17's fallback covers the base map only.
   - Build work waits; keep designing.
 - **Round 103:** NSW sizing for the backend VM and database is decided from the staging load test, not upsized by default. The Mapbox token's URL restriction is to be checked (inputs checklist §6). A deliberate failure drill on staging is post-NSW. The 2 GB managed DB tier is questioned as low; sizing waits on Federal 2025's real CloudWatch figures (inputs checklist §7).
+- **Round 104:**
+  - **Building starts the week of 7 December 2026**, beginning with part A. Remaining design questions run alongside.
+  - **Who builds:** Claude in cloud sessions, one issue per session, as small PRs the maintainer reviews and merges. GitHub Copilot may also take some issues. The maintainer's time goes on review, console steps and decisions.
+  - **Django tests get a GitHub Actions job in part A,** with Postgres/PostGIS and Redis service containers, to catch regressions from the Python 3.12 upgrade and the endpoint fixes.
+  - **The sizing load test runs on a temporary production-sized clone in AWS** (VM and database matching production, restored from a synthetic or scrubbed dump), torn down afterwards. Staging stays on the Pi for functional checks.
 
 | Option | Per month | ~3 months |
 |---|---|---|
