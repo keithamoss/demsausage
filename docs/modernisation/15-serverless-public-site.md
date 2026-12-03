@@ -231,6 +231,13 @@ Rounds 74, 75 and 90. Scripts, raw timings and the summary are in [`experiments/
 - **Untested speed-ups:** bundling the style instead of fetching it, and a `preconnect` to `tiles.openfreemap.org`. Each could save about one round trip (~0.6 s throttled) off the base map.
 - **Collapsed attribution:** the OFM build shows attribution behind OpenLayers' "i" button, whereas today shows "© Mapbox © OpenStreetMap contributors" expanded. The licence terms may want it expanded.
 
+**Terms (read 2026-12-03 from openfreemap.org, its terms page and quick start):**
+- **Usage:** free, with no limits on map views or requests, no keys and no registration. Commercial use is allowed. The only numeric limits are on offline downloads, which we don't do. Automated data collection is otherwise not allowed.
+- **No guarantees:** provided as-is with no SLA; it "may discontinue it at any time without notice", with changes announced on X and Bluesky. It's run by one person's company (Hyperknot Software Kft., Hungary) and funded by donations.
+- **Attribution:** "© OpenMapTiles" and "Data from OpenStreetMap" are required, each linked; "OpenFreeMap" is optional. The terms don't say whether a collapsed attribution is acceptable, so show it in full.
+- **Vector only:** no image (raster) tiles. OpenLayers uses `ol-mapbox-style`, as the evaluation build did. A customised style must be hosted by us, which fits bundling the style into the app.
+- **Fallback:** the code and full setup are open source, with weekly planet downloads (about 170 GB), so self-hosting or a switch back to a paid provider is possible if the public instance goes away.
+
 ## 5. Publishing
 
 ### 5.1 Approach for NSW: keep RQ
