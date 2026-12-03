@@ -171,7 +171,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **IP passed explicitly** into history: today it comes from the request (`signals.py:82-97`), which ingest doesn't have.
 - **Booth checks:** the polling place must be ACTIVE and in the same election (not checked today, `serializers.py:906-938`). Archived ids from a reload go to the dead-letter queue with a reason; the runbook says **drain the queue before a reload**. Don't re-apply "polling places loaded" validation using ingest-time state.
 - **Edits never write** status, triage fields, `polling_place` or `location_info`, and reset an approved or declined stall to Pending.
-- **Discord: rate-limited pings** (exact rule open, section 10), with a timeout; the per-row signal ping (`signals.py:110-127`) is suppressed during ingest. Discord and Mailgun calls get HTTP timeouts.
+- **Discord: one ping per ingest batch** (one queue read, up to 10 stalls), with a timeout, carrying the batch size and the pending count; the per-row signal ping (`signals.py:110-127`) is suppressed during ingest. Discord and Mailgun calls get HTTP timeouts.
 - Submission no longer rolls back if email fails (today `send()` raises inside the atomic create): intended.
 - Checked: `django-filter==21.1` still honours the old `filter_class` attribute (with a deprecation warning), so today's `election_id` filtering works; rename to `filterset_class` when touching those views.
 
@@ -313,7 +313,6 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 |---|---|
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
-| Discord ping rate during ingest (per stall as today, at most one a minute, or a summary after an outage) | Maintainer's call; per-batch (up to 10 stalls per SQS read) would hit Discord rate limits in a backlog |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 | Does `stall.source` (published today) ever hold personal names? | Maintainer runs [`experiments/source_check.sql`](experiments/source_check.sql) and reports safe or not |
@@ -445,4 +444,5 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 35:** functions compute the open rule themselves (the flag is a UI hint); status page after NSW, a runbook command for NSW; Turnstile token fetched on Submit with a retry message, no email fallback, failures counted in Sentry; runbook in the repo.
 - **Round 36:** bulk decline post-NSW; no store backups, with a rebuild-from-Postgres runbook command; IP retention a post-NSW privacy item; Full (strict) TLS between Cloudflare and CloudFront if Hybrid 1.
 - **Round 37:** change freeze from the Saturday before polling day to the Monday after; maintainer always available, no break-glass; billing alarms alert only; NSW opens as usual (pre-switchover stalls' edit links break at the switchover).
-- **Round 38:** switchover complete before NSW submissions open is a hard deadline; Cronitor gains `elections.json` and write-API checks; Mapbox out of scope; Discord ping rate during ingest still open.
+- **Round 38:** switchover complete before NSW submissions open is a hard deadline; Cronitor gains `elections.json` and write-API checks; Mapbox out of scope; Discord ping rate during ingest still open (round 39: per batch).
+- **Round 39:** Discord gets one ping per ingest batch, kept simple; a post-outage backlog may be throttled by Discord, which is acceptable.
