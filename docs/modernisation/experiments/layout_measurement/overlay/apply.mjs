@@ -25,9 +25,12 @@ const IMPORT_SVC = (depth) => `import { useEffect as lmUseEffect } from 'react';
 const done = (cond, deps) => `\n\tlmUseEffect(() => {\n\t\tif (${cond}) lmMarkDone();\n\t}, [${deps}]);\n`;
 
 patch('src/features/map/openLayersMap/OpenLayersMap.tsx', [
-	["import './OpenLayersMap.css';", "import './OpenLayersMap.css';\nimport { lmCap } from '../../../app/services/lmCards';"],
+	["import './OpenLayersMap.css';", "import './OpenLayersMap.css';\nimport { lmCap, lmStartBackground } from '../../../app/services/lmCards';"],
 	['olMapRef.current = this.map;', 'olMapRef.current = this.map;\n\t\twindow.__lm_map = this.map;'],
-	['onMapDataLoaded(geojson);', 'onMapDataLoaded(geojson);\n\t\t\twindow.__lm_points = performance.now();'],
+	[
+		'onMapDataLoaded(geojson);',
+		'onMapDataLoaded(geojson);\n\t\t\twindow.__lm_points = performance.now();\n\t\t\tlmStartBackground(this.props.election.id, this.map, features);',
+	],
 	['if (features.length > 0) {\n\t\t\t\tonQueryMap(features.slice(0, 20));', 'if (features.length > 0) {\n\t\t\t\twindow.__lm_click = performance.now();\n\t\t\t\tonQueryMap(features.slice(0, lmCap()));'],
 	[
 		'const url = `${getAPIBaseURL()}/0.1/map/?election_id=${election.id}&s=${Date.now()}`;',

@@ -1,7 +1,7 @@
 // HTTP/2 TLS server for the layout measurement (doc 15 §4.4).
 // Usage: node server.mjs APP_BUILD_DIR LAYOUTS_DIR BOOTHS_JSON CERT_DIR [port]
 // Each request picks its configuration from headers the runner sets on the browser context:
-//   x-lm-layout: today|full|tiles|booth|chunks   x-lm-enc: identity|gz|br5|br11|live (gzip level 1, as the live site sends today)   x-lm-cap: 20|50
+//   x-lm-layout: today|full|tiles|booth|chunks|bgall|bgview   x-lm-enc: identity|gz|br5|br11|live (gzip level 1, as the live site sends today)   x-lm-cap: 20|50
 // App assets are always served br-11 (the same in every run). Data responses use x-lm-enc.
 // The 'today' layout answers search/lookup/nearby from BOOTHS_JSON in today's serializer shapes,
 // compressed on the fly, after a delay for today's server time. The delays were measured on the
@@ -37,7 +37,9 @@ const encodeDynamic = (raw, enc) => {
 	return [raw, null];
 };
 
-const staticData = (layout, rel, enc) => {
+const DIRS = { bgall: 'chunks', bgview: 'chunks' };
+const staticData = (layoutName, rel, enc) => {
+	const layout = DIRS[layoutName] ?? layoutName;
 	const p = normalize(join(layoutsDir, layout, rel));
 	if (!p.startsWith(join(layoutsDir, layout)) || !existsSync(p)) return null;
 	if (enc === 'identity') return [readFileSync(p), null];

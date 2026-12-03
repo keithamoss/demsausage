@@ -1,12 +1,12 @@
 // Playwright runner for the layout measurement (doc 15 §4.4).
-// Usage: node run.mjs OUT.jsonl RUNS [matrix]   (server.mjs must be listening on 8443)
+// Usage: node run.mjs OUT.jsonl RUNS [matrix] [layouts,comma,separated]   (server.mjs must be listening on 8443)
 // matrix: 'main' (every layout x scenario) or 'enc' (first map under several encodings).
 // Each run: fresh browser context, Lighthouse-like throttling, third-party hosts blocked.
 import { appendFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'); // require() finds the pre-installed copy
 
-const [out, runsArg, matrix = 'main'] = process.argv.slice(2);
+const [out, runsArg, matrix = 'main', layoutsArg] = process.argv.slice(2);
 const RUNS = Number(runsArg ?? 15);
 const BASE = 'https://localhost:8443';
 const ELECTION = 'federal_election_2025';
@@ -20,7 +20,7 @@ const SCENARIOS = {
 	wide50: { view: '@-33.0000,147.0000,z6', pick: { atLeast: 50 }, cap: 50 },
 	rural: { view: '@-26.0000,141.0000,z7', nearby: [141.0, -26.0], cap: 20 },
 };
-const LAYOUTS = ['today', 'full', 'tiles', 'booth', 'chunks'];
+const LAYOUTS = layoutsArg ? layoutsArg.split(',') : ['today', 'full', 'tiles', 'booth', 'chunks'];
 
 const configs = [];
 // 'today' is served as the live site serves it (gzip level 1); the static layouts as precompressed br-11.
@@ -105,6 +105,7 @@ async function runOne({ layout, scenario, enc }, run) {
 				await page.mouse.click(box.x + target.px[0], box.y + target.px[1]);
 				await page.waitForFunction(() => window.__lm_click !== undefined && window.__lm_done !== undefined && window.__lm_done > window.__lm_click, null, { timeout: 120000, polling: 20 });
 				rec.action = await page.evaluate(() => window.__lm_done - window.__lm_click);
+				Object.assign(rec, await page.evaluate(() => ({ bgAfterClick: window.__lm_bg === undefined ? null : window.__lm_bg - window.__lm_click, bgFiles: window.__lm_bg_files })));
 			} else {
 				const [lon, lat] = sc.nearby;
 				await page.evaluate(({ e, lon, lat, view }) => {
@@ -114,6 +115,7 @@ async function runOne({ layout, scenario, enc }, run) {
 				}, { e: ELECTION, lon, lat, view: sc.view });
 				await page.waitForFunction(() => window.__lm_done !== undefined && window.__lm_done > window.__lm_click, null, { timeout: 120000, polling: 20 });
 				rec.action = await page.evaluate(() => window.__lm_done - window.__lm_click);
+				Object.assign(rec, await page.evaluate(() => ({ bgAfterClick: window.__lm_bg === undefined ? null : window.__lm_bg - window.__lm_click, bgFiles: window.__lm_bg_files })));
 			}
 			await page.waitForTimeout(300);
 		}

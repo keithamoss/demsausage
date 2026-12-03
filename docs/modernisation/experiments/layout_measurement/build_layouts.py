@@ -13,6 +13,8 @@ Layouts:
   tiles    light points file + card files per web-mercator tile at zoom TILE_Z.
   booth    light points file + one card file per booth.
   chunks   light points file + card files of CHUNK booths in Hilbert-curve order.
+  bgall    chunks, plus cards/all.json loaded in the background once the map is drawn.
+  bgview   chunks, with the chunks covering the visible map loaded in the background.
 
 The site's files leave out fields the public UI never reads (doc 15 round 60): extras, facility_type,
 stall.source, favourited, extra_info, first/latest_report and booth opening_hours.
@@ -211,6 +213,9 @@ def main(booths_path, out_dir, real_map=None):
     )
     chunk_of = {b["id"]: f"c{i // CHUNK}" for i, b in enumerate(order)}
     grouped("chunks", lambda b: chunk_of[b["id"]])
+    # Background-load candidates (bgall, bgview) are served from the chunks tree; bgall also
+    # loads every card in one file once the map is drawn.
+    sizes["all cards file"] = dump(f"{out_dir}/chunks/data/{ELECTION_ID}/cards/all.json", {str(b["id"]): site_card(b) for b in booths})
 
     for k, v in sizes.items():
         print(f"{k}: {v}")

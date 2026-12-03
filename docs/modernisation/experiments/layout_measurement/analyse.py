@@ -54,7 +54,7 @@ for metric in ("firstMap", "action"):
         bm = statistics.median(base)
         allow = max(0.05 * bm, 100)
         print(f"\n{scenario} / {enc} (allowance {allow:.0f} ms)")
-        for layout in ("today", "full", "tiles", "booth", "chunks"):
+        for layout in ("today", "full", "tiles", "booth", "chunks", "bgall", "bgview"):
             genc = benc if layout == "today" else enc
             xs = [r[metric] for r in groups.get((scenario, genc, layout), []) if metric in r]
             if not xs:

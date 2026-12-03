@@ -1,11 +1,12 @@
 // Measurement overlay (doc 15 §4.4): answers the polling place queries from the static
 // points file and card files instead of the API. Copied into src/app/services/ by apply.mjs.
 // Not production code.
+import { containsCoordinate } from 'ol/extent';
 import { toLonLat } from 'ol/proj';
 import type { IPollingPlace } from '../../features/pollingPlaces/pollingPlacesInterfaces';
 
 interface LMConfig {
-	layout: 'today' | 'full' | 'tiles' | 'booth' | 'chunks';
+	layout: 'today' | 'full' | 'tiles' | 'booth' | 'chunks' | 'bgall' | 'bgview';
 	cap: number;
 	pointsUrl?: string;
 }
@@ -19,6 +20,8 @@ declare global {
 		__lm_click?: number;
 		__lm_done?: number;
 		__lm_files?: number;
+		__lm_bg?: number;
+		__lm_bg_files?: number;
 	}
 }
 
@@ -55,10 +58,38 @@ const getFeatures = async (getState: () => any): Promise<F[]> => {
 	}
 };
 
+// Background loading (bgall / bgview): started once the map's points are ready.
+const bgCards = new Map<number, IPollingPlace>();
+// biome-ignore lint/suspicious/noExplicitAny: OpenLayers map and features
+export const lmStartBackground = (electionId: number, map: any, features: any[]) => {
+	const done = (n: number) => {
+		window.__lm_bg = performance.now();
+		window.__lm_bg_files = n;
+	};
+	if (lmLayout() === 'bgall') {
+		fetchJSON(`/data/${electionId}/cards/all.json`).then((all) => {
+			for (const [k, v] of Object.entries(all)) bgCards.set(Number(k), v as IPollingPlace);
+			done(1);
+		});
+	} else if (lmLayout() === 'bgview') {
+		const extent = map.getView().calculateExtent(map.getSize());
+		const keys = [
+			...new Set(
+				features.filter((f) => containsCoordinate(extent, f.getGeometry().getCoordinates())).map((f) => f.get('cf') as string),
+			),
+		];
+		Promise.all(keys.map((k) => fetchJSON(`/data/${electionId}/cards/${k}.json`))).then(() => done(keys.length));
+	}
+};
+
 const cardsFor = async (electionId: number, features: F[]): Promise<IPollingPlace[]> => {
 	if (lmLayout() === 'full') {
 		return features.map((f) => f.properties.card);
 	}
+	if (lmLayout() === 'bgall' && features.every((f) => bgCards.has(f.id))) {
+		return features.map((f) => bgCards.get(f.id) as IPollingPlace);
+	}
+	// Otherwise fetch the chunk files (bgview's background requests are shared through fetchJSON's cache)
 	const keys = [...new Set(features.map((f) => f.properties.cf as string))];
 	const loaded = new Map<string, F>();
 	await Promise.all(
