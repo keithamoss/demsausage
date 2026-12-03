@@ -95,7 +95,17 @@ Django after ingest ─► Discord ping with the pending count
 - **CORS: our own domains only**, matching today. Django allows only the origins in `ALLOWED_HOSTS_AND_WHITELIST` (`settings.py:42`), and the memcached-served responses send no CORS headers (`nginx-prod/nginx/django_memcached.conf`). Server-side callers aren't affected by CORS.
 - **Embeds use the same files and bundle as the main site**, sharing its cache.
 - **Embeds: anyone may embed** the map (`?embed=1`), as today. No `frame-ancestors` restriction; embedding sites are tracked through the referrer analysis, not blocked.
-- Query reads (`nearby`, `lookup`, `search`, `stall_lookup`) need a small read function if external users rely on them. **Pending the log analysis** (section 10).
+- Query reads (`nearby`, `lookup`, `search`, `stall_lookup`) need a small read function if external users rely on them.
+- **Log analysis results (2026-12-03),** from nginx logs covering 30 Dec 2022 to 29 Nov 2026 (`log_analysis/serverless_api_usage.py`; reports kept by the maintainer, not committed):
+  - **No other website calls the data API.** Requests with another site's referrer only ever fetch map images. Embeds load the `?embed` page (69K page loads in Federal 2025) and then call the API as the site itself.
+  - **The map image routes are used widely by link previews** (Facebook, Twitter, Slack, Teams, Yammer, SharePoint, Outlook, Google): `current_map_image/` (up to 43K a period), `map_image/` and `map_image/{id}/`. All three keep working (4.5).
+  - **Monibot**, an uptime monitor, polls `polling_places/lookup/` and `current_map_image/` (about 13K each per election, about 107K each between elections over 2025-26).
+  - **One unidentified script calls `polling_places/search/`** with no referrer: an empty user agent from 2023 to mid-2025 (60K in Federal 2025), then `node` from Tasmania 2025 (155K in Victoria 2026, 6K in SA 2026). It's the only sustained third-party use of a query route.
+  - **`elections/upcoming/` has no outside callers** (583 calls in Federal 2025, all but 2 from the site), so its compatibility copy only needs the election details.
+  - Requests with no referrer but normal browser user agents on `map/` and `elections/public/` (about 5% in Federal 2025) are the site's own visitors with referrers stripped, not outside callers.
+  - **The map-click lookup often hits the 20-id cap:** in Federal 2025, 14,486 of 38,245 `?ids=` requests asked for 16-20 ids. Relevant to the card-file layout (4.4).
+  - **Bot storms reach the origin:** 29 May 2026 had 129,934 page loads from 390 clients. The Cloudflare rate-limit rule matters for reads too.
+  - **Logs are kept forever** today: one uncompressed file per period, split by hand (11 May 2025).
 
 ### 4.4 Tiles vs a fuller points file
 - Per-booth fan-out (up to 20 requests per cluster click or nearby search) is not the default.
@@ -358,9 +368,8 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 
 | Item | Waiting on |
 |---|---|
-| Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs. **Coverage received (2026-12-03):** two uncompressed nginx logs, continuous from **30 Dec 2022 to 29 Nov 2026** (split on 11 May 2025, after Federal 2025), so about four years with no gap, including NSW 2023, Federal 2025 and Victoria 2026 |
+| Which external query routes need a read function | Who runs Monibot and the `node` script calling `polling_places/search/` (4.3). Log analysis done: output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs. **Coverage received (2026-12-03):** two uncompressed nginx logs, continuous from **30 Dec 2022 to 29 Nov 2026** (split on 11 May 2025, after Federal 2025), so about four years with no gap, including NSW 2023, Federal 2025 and Victoria 2026 |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (**received 2026-12-03**: [`booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv); summary in 4.4) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
-| `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.
