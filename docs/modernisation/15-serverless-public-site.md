@@ -128,7 +128,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 
 ### 5.3 Election lifecycle
 - **Active:** publishing on every change; submissions and edits accepted (run-out and red-cross tip-offs on polling day only).
-- **One "open" rule** replaces today's four (`get_active_elections()`, `Elections.is_active()` on the UTC date, `is_it_election_day` and `is_election_active` on the Perth date): an election is **open until the end of polling day in its state's time zone**; federal uses each booth's state. Django, the functions and the `elections.json` submissions-open flag all use it, pinned by shared test vectors.
+- **One "open" rule** replaces today's four (`get_active_elections()`, `Elections.is_active()` on the UTC date, `is_it_election_day` and `is_election_active` on the Perth date): an election is **open until the end of polling day in its state's time zone**; federal uses each booth's state. Django, the functions and the `elections.json` submissions-open flag all use it, pinned by shared test vectors. **The functions compute it themselves** from the election's date and state time zone in `elections.json`; the flag is only a hint for the UI, so nothing depends on a midnight job running.
 - **Finished:** the functions reject submissions and edits, and stall copies in the key-value store expire. **Publishing stays live**, because admins apply a few corrections from email in the days afterwards.
 - **Unofficial booths:** approved unofficial booths (created by `ApproveUnofficialStallView` before an election's official polling places are loaded, as for NSW) are published like official ones, as today. Pending unofficial stalls aren't public.
 - **Past elections** are published once at migration and not touched again unless an admin changes them.
@@ -148,7 +148,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 ### 6.2 Rules ported from Django
 - `submitter_type` selects the schema (owner or tip-off). `TIPOFF_RUN_OUT` forces `noms.run_out`. **Run-out and red-cross tip-offs** are polling-day only and can't be edited (`stall_views.py:95-103, 155-161`); **plain tip-offs** can be sent any day and edited, as today. Noms rules: today submit checks only non-empty (`serializers.py:943-948`); the stricter rules (`nothing` exclusive, `run_out` needs another item, `serializers.py:460-477`) run at approve. **Submit is tightened to the stricter rules**, expressed in the JSON Schema.
 - **"Polling day" uses the election's own state time zone** (Sydney for NSW, Perth for WA). Federal elections use each booth's state.
-- **Turnstile runs in managed mode:** usually invisible, with a checkbox only when Cloudflare is unsure.
+- **Turnstile runs in managed mode:** usually invisible, with a checkbox only when Cloudflare is unsure. The token is fetched **when Submit is pressed** (`execution: execute`), because tokens last 5 minutes and forms take longer. On failure the form says to try again, and if it keeps failing to turn off ad blockers or switch networks; there's **no email fallback**. Failures go to Sentry so the real rate is known. Causes per Cloudflare: ad-blocking extensions, JavaScript off, Internet Explorer, some VPNs or proxies, networks blocking `challenges.cloudflare.com`, a wrong device clock; Cloudflare publishes no failure rate.
 - Any public edit puts the stall back to **Pending** for re-review, even if an admin approved or declined it while the edit was queued (today's rule).
 - Edits change only the stall's text fields, never its location or booth (`StallsUserEditSerializer` already makes `location_info` and `polling_place` read-only). So an admin's **match** of an unofficial stall to an official booth is never undone by an edit.
 - The submitter's IP is recorded from the request context, as history does today.
@@ -238,7 +238,8 @@ All three options remain:
 - Still open: which external `/api/0.1` query routes need the read function (section 10).
 
 ## 8. Operations
-- **Monitoring:** Sentry for the functions, in **Django's existing Sentry project**, tagged by component (the "any function error" alert rule filters on that tag so Django noise doesn't fire it), and an admins-only status page in the admin site (last publish, publish lag, queue depth).
+- **Runbook** lives in the repo at `docs/runbooks/election-day.md`, with an offline copy on polling day.
+- **Monitoring:** Sentry for the functions, in **Django's existing Sentry project**, tagged by component (the "any function error" alert rule filters on that tag so Django noise doesn't fire it), For NSW, Discord alarms plus a runbook command that prints last publish, publish lag and queue depth; the admins-only status page comes after NSW (section 13).
 - **Alarms to Discord, always on** (not only in election periods), posted to the **existing admin channel** that gets pending-stall pings:
   - **Publish lag over 2 minutes** for any election.
   - **Any message in the dead-letter queue.**
@@ -329,6 +330,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
+- **Admins-only status page** in the admin site (last publish, publish lag, queue depth).
 - **Django 5.2 LTS upgrade** (4.2 support ended April 2026).
 - **Dependabot triage** (182 alerts on the default branch at 2026-12-03, 6 critical); many are likely in the legacy folders.
 - **Move email to SES** (Django and the functions), with an event log replacing `MailgunEvents`.
@@ -433,3 +435,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 32 (platform review):** Hybrid 1 leads (22/25) but the decision waits for traffic data; Python functions with a shared package; Mailgun for NSW, SES after; scoped IAM key on the VM; new AWS account; interim fallback keeping fixed Django stall endpoints if the write path is late; budget is incremental; database IPv6 persists across stop/start; hand-written JSON Schema replaces generation from Django (reverses round 16); submit tightened to the stricter noms rules.
 - **Round 33:** Django to Python 3.12 before NSW; shared package inside `django/`; no Elastic IP for the database; Django's public stall endpoints fixed now in part A.
 - **Round 34:** Django stays on 4.2 for NSW (5.2 LTS after); tests join CI with the serverless stack; Dependabot alerts after NSW; first pieces in order: measurement, Python 3.12, stall endpoint fixes, on-commit and screenshot split.
+- **Round 35:** functions compute the open rule themselves (the flag is a UI hint); status page after NSW, a runbook command for NSW; Turnstile token fetched on Submit with a retry message, no email fallback, failures counted in Sentry; runbook in the repo.
