@@ -97,6 +97,18 @@ Doc 15 keeps logs (with IPs) forever and stores submitter emails and IPs, so it 
 
 **Send back:** "exempt", "not exempt" or "unsure", with a line on why. This isn't legal advice; if unsure, say so and it'll be treated as "follow the APPs anyway" for the privacy wording work.
 
+## 6. Mapbox token restriction (round 103)
+
+The public site's Mapbox token is visible in the JavaScript. In the Mapbox account (Tokens page), check whether it has **URL restrictions** limiting it to Democracy Sausage's domains. If not, add them for NSW, with a separate token for staging.
+
+**Send back:** "restricted", "not restricted (will fix)", or the list of allowed URLs.
+
+## 7. Database load in Federal 2025 (round 103)
+
+To size the managed election database, look at the database EC2's CloudWatch metrics for the federal 2025 polling week, while it ran as a t2.xlarge (4 vCPU / 16 GB): **peak CPU %** and **CPU credit balance**. If the Postgres stats are handy, also the **peak connection count** and the **database size** (`SELECT pg_size_pretty(pg_database_size('demsausage'));`).
+
+**Send back:** the four numbers (or whichever you can get). Most of that load came from uncached public map and search requests, which the new design removes, so this is an upper bound.
+
 ---
 
 ## After these come in

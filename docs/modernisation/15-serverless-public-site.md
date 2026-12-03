@@ -526,6 +526,8 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Faster GeoJSON build:** build in SQL (`json_agg` / `ST_AsGeoJSON`) or patch only changed booths, if the ~6 s federal build is too slow.
 - **Scheduled stale sweep:** republish automatically when an election's data changed but didn't publish (NSW has an alarm only).
 
+- **Failure drill on staging** (round 103): deliberately block card files, stop the RQ worker and stop Django, and check the site and alerts behave.
+
 **Public site**
 - **OpenFreeMap as a fallback base map** alongside Mapbox, possibly built in with a toggle to flip it on the fly (round 100, [doc 17](17-openfreemap-fallback-basemap.md)).
 - **Electorate map images and electorate pages,** with their own share cards, for embeds and sharing.
@@ -692,6 +694,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Database sizing:** `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` show the database EC2 at 1 vCPU / 2 GB (t2.small) normally, raised to 2 vCPU / 4 GB (t2.medium) for state elections and 4 vCPU / 16 GB (t2.xlarge) for federal. The maintainer thinks that's already overkill, and more so once public reads come from cached files, leaving Postgres with only admin, publishing and ingest. So the managed election database is costed at the **2 GB tier** (RDS t4g.small about US$115-120 or DigitalOcean 2 GB about US$91 for 3 months), with a resize up only if load tests or the federal loader need it.
   - **No backup geocoder:** doc 17's fallback covers the base map only.
   - Build work waits; keep designing.
+- **Round 103:** NSW sizing for the backend VM and database is decided from the staging load test, not upsized by default. The Mapbox token's URL restriction is to be checked (inputs checklist §6). A deliberate failure drill on staging is post-NSW. The 2 GB managed DB tier is questioned as low; sizing waits on Federal 2025's real CloudWatch figures (inputs checklist §7).
 
 | Option | Per month | ~3 months |
 |---|---|---|
