@@ -1,5 +1,5 @@
 // Swaps the Mapbox raster base map for OpenFreeMap vector tiles in a throwaway copy of public-redesign.
-// Usage: node apply.mjs APP_DIR STYLE_JSON   (then: pnpm add ol-mapbox-style@12.6.1)
+// Usage: node apply.mjs APP_DIR STYLE_JSON   (then: pnpm add ol-mapbox-style@12.0.0)
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
