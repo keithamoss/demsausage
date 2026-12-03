@@ -249,7 +249,8 @@ All three options remain:
   - **Any function error at all**, not a rate threshold.
   - **Turnstile failing open** (Cloudflare `siteverify` unreachable, so submissions are accepted with a flag), if it stays cheap to build: about one line, a Sentry event raised on the fail-open path, with a Sentry alert rule posting to Discord.
   - **Email bounce or complaint rates** rising towards the provider's suspension threshold.
-- **Billing alarms:** US$5, US$20 and US$30 a month, to Discord and email.
+- **Billing alarms:** US$5, US$20 and US$30 a month, to Discord and email. **Alert only**; nothing shuts down or throttles automatically.
+- **On call:** the maintainer, who will always be available on polling day; no break-glass access for anyone else.
 - **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys for people or CI. **Django on the VM** gets a scoped key (one queue, the data bucket; the site bucket stays CI-only), rotated per the runbook.
 - **Sentry in the functions** doesn't copy Django's `send_default_pii=True` (`settings.py:301-306`), and strips `t` and `s` tokens from URLs before reporting.
 - **Edit and opt-out tokens in logs:** they travel in the query string and logs are kept forever. Strip `t` and `s` from logged URLs, or have the page send them in a POST body.
@@ -294,7 +295,7 @@ All three options remain:
    - **polling-place permalinks** resolve client-side by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match);
    - **memcached.** Its 17 live `cache.*` calls mostly exist to feed nginx: the RQ job writes (`rq/jobs.py`) become `publish_election()` and the screenshot job writing to storage; the map, export and elections-list cache fills and deletes (`pollingplace_views.py`, `election_views.py`, `sausage/elections.py`) are deleted or become republishing; the admin "clear cache" action (`map/clear_cache/`) becomes "republish this election". The one real Django-side cache, election stats (`serializers.py:348, 374`), moves to Django's **local-memory** cache. `CACHES` changes accordingly and the container is removed.
    - Local dev keeps working: `publish_election()` writes to a local folder or storage emulator that the Vite dev server serves, and the serializers stay because the publisher uses them.
-4. **About two months live** before NSW polling day.
+4. **About two months live** before NSW polling day. **NSW opens as usual**, so stalls submitted before the switchover go through Django; their edit links break at the switchover (as decided for all pre-switchover stalls), so the switchover notice to admins should expect a few "my edit link doesn't work" emails. **Change freeze** from the Saturday before polling day (20 March 2027) to the Monday after, except fixes for live breakage.
 5. **After NSW:** the post-NSW list (section 13).
 
 **How the work runs.** The build is four parts, each shipped in small PRs (one per piece), tracked as GitHub issues under an **NSW 2027 milestone** with a label per part:
@@ -441,3 +442,4 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 34:** Django stays on 4.2 for NSW (5.2 LTS after); tests join CI with the serverless stack; Dependabot alerts after NSW; first pieces in order: measurement, Python 3.12, stall endpoint fixes, on-commit and screenshot split.
 - **Round 35:** functions compute the open rule themselves (the flag is a UI hint); status page after NSW, a runbook command for NSW; Turnstile token fetched on Submit with a retry message, no email fallback, failures counted in Sentry; runbook in the repo.
 - **Round 36:** bulk decline post-NSW; no store backups, with a rebuild-from-Postgres runbook command; IP retention a post-NSW privacy item; Full (strict) TLS between Cloudflare and CloudFront if Hybrid 1.
+- **Round 37:** change freeze from the Saturday before polling day to the Monday after; maintainer always available, no break-glass; billing alarms alert only; NSW opens as usual (pre-switchover stalls' edit links break at the switchover).
