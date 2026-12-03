@@ -309,7 +309,6 @@ Order: **the measurement (4.4) first**, then the on-commit fix and screenshot sp
 | AWS or Cloudflare, and everything in the 7.1 table | Cloudflare traffic figures for a federal, a state and a quiet month: unique visitors, peak day, requests and cached requests, bandwidth |
 | Which external query routes need a read function | Output of [`log_analysis/serverless_api_usage.py`](../../log_analysis/serverless_api_usage.py) on production logs, and how long logs are kept |
 | Tiles vs fuller points file; compression | Measurement on Federal 2025 data (4.4): first build piece. Synthetic stall data generated to match real Federal 2025 distributions from [`experiments/booth_stats.sql`](experiments/booth_stats.sql) (counts, text-length percentiles and categories only; no text). Load time measured with Playwright on a throttled phone profile against a local static server, for **today's setup and the future layouts**; a one-off harness in `experiments/` |
-| How Django on the VM authenticates to storage and the queue | Provider choice: IAM Roles Anywhere-style role, or a Cloudflare token scoped to one bucket, prefix and queue |
 | `upcoming` compat copy: details only or today's exact shape | Whether any external caller uses `elections/upcoming/` (log analysis) |
 | Does `stall.source` (published today) ever hold personal names? | Maintainer runs [`experiments/source_check.sql`](experiments/source_check.sql) and reports safe or not |
 | Ingest path (pull vs push) | Provider choice |
