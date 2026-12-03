@@ -2,7 +2,7 @@
 
 The serverless public site design ([doc 15](15-serverless-public-site.md)) is waiting on five things from the maintainer. This file is the checklist: what each one is, how to get it, and what to send back. Paste the results into the Claude Code session (or commit them where noted) and they'll be folded into doc 15.
 
-**For Claude Code on the desktop picking this up:** check out branch `claude/magical-johnson-9w2hp8`. Doc 15 is the source of truth; its section 15 is the decision log (rounds 1-56 so far) and section 10 lists the open items these inputs unblock. Don't paste the output of item 2 anywhere except the maintainer's own screen.
+**For Claude Code on the desktop picking this up:** check out branch `claude/magical-johnson-9w2hp8`. Doc 15 is the source of truth; its section 15 is the decision log (rounds 1-57 so far) and section 10 lists the open items these inputs unblock. Don't paste the output of item 2 anywhere except the maintainer's own screen.
 
 | # | Input | Unblocks | Effort |
 |---|---|---|---|
@@ -10,7 +10,7 @@ The serverless public site design ([doc 15](15-serverless-public-site.md)) is wa
 | 2 | ✅ Whether `stall.source` is safe to publish (not safe: dropped, round 54) | Whether the published files keep the `source` field (section 10) | One query in Postico, read it yourself |
 | 3 | ✅ Cloudflare traffic figures (received 2026-12-03; doc 15 §7.1) | The platform decision (§7.1) and the budget check | Dashboard |
 | 4 | nginx log analysis report, and log retention | Which external `/api/0.1` routes need keeping (§4.3, section 10) and who to notify | One script on the VM |
-| 5 | Privacy Act small-business exemption | Privacy wording and log/IP retention (§8, section 13) | A short self-check |
+| 5 | ✅ Privacy Act small-business exemption (most likely exempt: volunteer-run, no entity; round 57) | Privacy wording and log/IP retention (§8, section 13) | A short self-check |
 
 ---
 
