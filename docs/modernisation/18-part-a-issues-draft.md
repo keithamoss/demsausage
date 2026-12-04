@@ -5,11 +5,11 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 **How to read this:**
 - Each issue is written to be picked up cold by Claude or GitHub Copilot.
 - Line numbers were checked on the `claude/magical-johnson-9w2hp8` branch on 2026-12-04. Re-check them before editing: they drift.
-- "Doc 15" means `docs/modernisation/15-serverless-public-site.md`. It reaches `main` with the docs PR.
+- "Doc 15" means `docs/modernisation/15-serverless-public-site.md`. It reaches `staging` with the docs PR.
 - Order matters. CI comes first so every later PR is checked, then the Python upgrade, then the fixes, then publishing.
 
 **Rules for every issue:**
-- One PR per issue, small and reviewable. Branch from `main`.
+- One PR per issue, small and reviewable. Branch from **`staging`** (the working branch; `main` is dead).
 - Django stays on **4.2**. Add no new dependencies unless the issue says so.
 - Each behaviour change comes with tests (pytest, in `django/tests/`). `ruff check` and `ruff format` must be clean.
 - Nothing may change what the public site or admin sees, unless the issue says so. Part A ships to production early, before the switchover.
@@ -27,14 +27,14 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 - Existing workflows are in `.github/workflows/`, including `linkage_diff_tests.yml`, a possible pattern to copy.
 
 **Do:**
-- Add a workflow that runs on PRs and on pushes to `main` when `django/**` changes.
+- Add a workflow that runs on PRs into `staging` and `production`, and on pushes to `staging`, when `django/**` changes.
 - Use service containers for PostGIS (matching production's major version; check `docker-compose` files and the prod image) and `redis:6.2`.
 - Install with `uv sync --frozen` and run `pytest` and `ruff check`.
 - Cache uv.
 - Give the workflow read-only `permissions:`.
 
 **Acceptance:**
-- The workflow passes on `main` as it stands.
+- The workflow passes on `staging` as it stands.
 - A deliberately failing test makes it fail; check this in the PR, then remove the test.
 - Runtime is under 10 minutes.
 

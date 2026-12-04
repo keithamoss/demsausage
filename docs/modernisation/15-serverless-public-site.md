@@ -701,7 +701,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Django tests get a GitHub Actions job in part A,** with Postgres/PostGIS and Redis service containers, to catch regressions from the Python 3.12 upgrade and the endpoint fixes.
   - **The sizing load test runs on a temporary production-sized clone in AWS** (VM and database matching production, restored from a synthetic or scrubbed dump), torn down afterwards. Staging stays on the Pi for functional checks.
 - **Round 105:**
-  - **A docs-only PR** gets the design docs onto `main` (the maintainer asked for it on 2026-12-04), so build sessions can read them.
+  - **A docs-only PR into `staging`** gets the design docs onto the working branch, so build sessions can read them. **`staging` is the working branch; `main` is dead** (the maintainer, 2026-12-04). Build sessions and PRs start from `staging`.
   - **Part A issues are drafted as a file first** (doc 18) for the maintainer to edit; then they're created in GitHub.
   - **Each issue is fully self-contained,** so Claude or Copilot can start cold.
   - **The Python 3.12 upgrade is minimal:** the base image and only the dependency bumps 3.12 needs. Django stays on 4.2.
