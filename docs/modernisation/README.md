@@ -24,6 +24,7 @@ The plan was split from one document, so section numbers (1 to 15) are kept and 
 | [15-inputs-to-collect.md](15-inputs-to-collect.md) | n/a | Checklist of the inputs doc 15 is waiting on (booth stats, `source` check, Cloudflare figures, log report, Privacy Act check), with commands and what to send back |
 | [16-retiring-the-vm-sketch.md](16-retiring-the-vm-sketch.md) | n/a | Advisory sketch of retiring the Django VM after NSW 2027: what to change now, moving parts, IPv6 egress, phase order |
 | [17-openfreemap-fallback-basemap.md](17-openfreemap-fallback-basemap.md) | n/a | Post-NSW: OpenFreeMap as a fallback base map alongside Mapbox, and whether to build in a toggle |
+| [18-part-a-issues-draft.md](18-part-a-issues-draft.md) | n/a | Draft part A GitHub issues (Django prep for NSW 2027), self-contained, for review before creation |
 | [experiments/](experiments/) | n/a | Throwaway scripts behind the matcher and detector evidence |
 
 ## Notes

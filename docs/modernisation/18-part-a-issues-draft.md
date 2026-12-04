@@ -1,0 +1,409 @@
+# 18. Part A issues (draft for review)
+
+Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are created (round 105). Once agreed, each becomes a GitHub issue under the **NSW 2027** milestone with the label **part-a**.
+
+**How to read this:**
+- Each issue is written to be picked up cold by Claude or GitHub Copilot.
+- Line numbers were checked on the `claude/magical-johnson-9w2hp8` branch on 2026-12-04. Re-check them before editing: they drift.
+- "Doc 15" means `docs/modernisation/15-serverless-public-site.md`. It reaches `main` with the docs PR.
+- Order matters. CI comes first so every later PR is checked, then the Python upgrade, then the fixes, then publishing.
+
+**Rules for every issue:**
+- One PR per issue, small and reviewable. Branch from `main`.
+- Django stays on **4.2**. Add no new dependencies unless the issue says so.
+- Each behaviour change comes with tests (pytest, in `django/tests/`). `ruff check` and `ruff format` must be clean.
+- Nothing may change what the public site or admin sees, unless the issue says so. Part A ships to production early, before the switchover.
+- Don't log or commit personal data: emails, IPs, or `stall.source` values.
+
+---
+
+## A1. Run Django's tests in GitHub Actions
+
+**Goal:** every PR runs the Django test suite, so the rest of part A is checked automatically.
+
+**Context:**
+- Tests run only locally today and need Postgres/PostGIS and a live Redis.
+- Pytest config is in `django/pyproject.toml`: `--no-migrations -n auto -m 'not slow'`. Dependencies come from `uv.lock`.
+- Existing workflows are in `.github/workflows/`, including `linkage_diff_tests.yml`, a possible pattern to copy.
+
+**Do:**
+- Add a workflow that runs on PRs and on pushes to `main` when `django/**` changes.
+- Use service containers for PostGIS (matching production's major version; check `docker-compose` files and the prod image) and `redis:6.2`.
+- Install with `uv sync --frozen` and run `pytest` and `ruff check`.
+- Cache uv.
+- Give the workflow read-only `permissions:`.
+
+**Acceptance:**
+- The workflow passes on `main` as it stands.
+- A deliberately failing test makes it fail; check this in the PR, then remove the test.
+- Runtime is under 10 minutes.
+
+**Refs:** doc 15 round 104.
+
+---
+
+## A2. Upgrade Django's Python to 3.12 (minimal)
+
+**Goal:** run on Python 3.12 with the smallest set of changes (round 105).
+
+**Where:**
+- `django/Dockerfile:1`: `FROM python:3.10-slim-bookworm`.
+- `django/pyproject.toml`: `requires-python = ">=3.10,<4.0"` and ruff `target-version = "py310"`.
+- `uv.lock`.
+
+**Do:**
+- Move to `python:3.12-slim-bookworm`, `requires-python = ">=3.12,<3.13"` and `target-version = "py312"`.
+- Bump only the packages that don't install or work on 3.12. Likely candidates are `gevent`, `greenlet` and `psycopg2-binary`; confirm each.
+- Regenerate `uv.lock` with the minimum changes.
+- Fix any deprecations that fail tests, such as `datetime.utcnow`, `distutils` or `imp`.
+- Check the Selenium/Firefox screenshot job still runs in the image.
+- Check the RQ worker, cron container and gunicorn (gevent worker) start.
+
+**Don't:** upgrade Django, DRF or anything else for its own sake. That's post-NSW.
+
+**Acceptance:**
+- CI (A1) is green.
+- The image builds for `linux/amd64` and `linux/arm64` (staging runs on a Raspberry Pi).
+- A manual smoke test passes on staging: admin login, stall submit, approve, the map loads, and the screenshot job runs.
+
+**Depends on:** A1.
+
+---
+
+## A3. Shared client IP helper (fixes 500s on stall writes behind CloudFront)
+
+**Goal:** get the client IP safely, whatever the number of proxy hops.
+
+**Where:** `django/demsausage/app/signals.py:86-97`.
+- `remote_addr, rest = forwarded_for.split(", ")` handles exactly two entries.
+- `request.META["HTTP_X_FORWARDED_FOR"]` raises `KeyError` when the header is missing.
+
+After the switchover, writes go Cloudflare → CloudFront → nginx → Django, which is three hops. Every stall create or edit, which records history through `HistoricalRecords`, would then return a 500.
+
+**Do:**
+- Add `get_client_ip(request)` in one shared module, for example `app/sausage/request_ip.py`.
+- Trust `CF-Connecting-IP` only when the request also carries the secret origin header (setting name `ORIGIN_SECRET_HEADER`, value from the environment). Otherwise use `REMOTE_ADDR`.
+- Never raise; return `None` if no IP can be found.
+- Replace the code in `signals.py` and any other place that parses `X-Forwarded-For`; grep for it.
+
+**Acceptance:** tests cover:
+- 1-, 2- and 3-hop headers;
+- a missing header;
+- the secret header present and absent;
+- an IPv6 address.
+
+**Refs:** doc 16 §1 row 1; doc 07 §14.3 #8.
+
+---
+
+## A4. Anonymous stall create: allow only submitter fields
+
+**Goal:** close the mass-assignment hole in anonymous stall creation.
+
+**Where:**
+- `StallEditingPermissions` allows `create` (`app/views/stall_views.py`). It uses `StallsOwnerManagementSerializer`, an empty subclass of the admin `StallsManagementSerializer` (`app/serializers.py`, around lines 1016-1040).
+- So the client can set `status`, `previous_status`, `triaged_on`, `triaged_by` and `polling_place`, bypassing moderation and forging a moderator id.
+
+**Do:**
+- Give anonymous create its own serializer with an explicit allow-list of the fields the public form sends. Check `public-redesign`'s add-stall form and `stallOwnerForm.tsx` for the list.
+- Force `status=PENDING` server-side, and make the triage fields read-only.
+- Check the staff pending list and history pages, which crashed on forged values (doc 07 #2).
+
+**Acceptance:**
+- Tests show forbidden fields are ignored or rejected and the status is always Pending.
+- The public form still submits successfully. Add a test using the form's real payload shape.
+
+**Refs:** doc 06 #1; doc 07 #2.
+
+---
+
+## A5. update_and_resubmit: submitters can't set status
+
+**Goal:** a token holder can't self-approve.
+
+**Where:** `StallsUserEditSerializer` (`app/serializers.py`, around lines 965-988). Its `status` and `submitter_type` are writable. The view forces Pending only when the stall is Approved or Declined.
+
+**Do:**
+- Make `status` and `submitter_type` read-only for this route.
+- Always set Pending on resubmit, as today's rules intend. Check the view for the exact current transitions and keep them.
+
+**Acceptance:** tests show that a Pending stall can't be made Approved, and that the existing resubmit flows still behave as before.
+
+**Refs:** doc 06 #3; doc 07 #3.
+
+---
+
+## A6. Escape user input in HTML emails
+
+**Goal:** stop HTML injection and phishing through the stall emails.
+
+**Where:** `app/sausage/mailgun.py:61-63` (`format_map`) and the templates in `app/sausage/mail_templates/`.
+
+These fields are inserted unescaped:
+- `STALL_NAME`, `STALL_DESCRIPTION`, `STALL_OPENING_HOURS`, `STALL_WEBSITE`;
+- `TIPOFF_SOURCE`;
+- the location name and address.
+
+**Do:**
+- HTML-escape every user-supplied value at the single substitution point, with `django.utils.html.escape`.
+- Validate `STALL_WEBSITE` as `http(s)` before linking it.
+- Keep the plain-text part unescaped.
+
+**Acceptance:**
+- Tests show `<script>`, `<a href>` and `"` in each field are escaped in the HTML part.
+- The emails' existing look is unchanged (snapshot one template before and after).
+
+**Refs:** doc 06 #2; doc 07 #4.
+
+---
+
+## A7. Constant-time signature checks
+
+**Goal:** no timing leaks on link or webhook checks.
+
+**Where:**
+- `app/views/mail_management_views.py:31`: `make_confirmation_hash(stall.id, token) != signature`.
+- The stall edit token and signature check in `app/views/stall_views.py`, around line 165.
+- `verify_webhook` in `mailgun.py`.
+
+**Do:** use `hmac.compare_digest` for every comparison of a token, signature or hash. Keep today's link scheme; ULID links come later.
+
+**Acceptance:** tests for valid and invalid signatures still pass, and grep finds no `==` or `!=` on these values.
+
+**Refs:** doc 15 §6.4.
+
+---
+
+## A8. Stall ULID column and ULID permalinks in emails
+
+**Goal:** every stall has a public ULID (round 66), so NSW emails carry permalinks that survive the switchover.
+
+**Do:**
+- Add `Stalls.ulid`, unique, indexed and non-null.
+- Write the migration in two steps: add it nullable, backfill, then make it non-null. Backfill with a ULID derived from `reported_timestamp` (or the created time), so ordering is kept.
+- Generate a ULID on create.
+- Add a small dependency such as `python-ulid`, or write a 20-line generator with `secrets`. Say which in the PR.
+- Use the ULID in the permalink in Django's stall emails, pointing to the public site's polling-place or stall route. Check doc 15 §6.4 and the site's routes for the exact URL.
+- Edit and opt-out links keep today's scheme until part C.
+
+**Acceptance:**
+- The migration is tested on a copy of a realistic dataset.
+- Tests cover uniqueness and ULIDs on create.
+- The email permalink resolves on the site. If the site route doesn't exist yet, note it for part B.
+
+**Refs:** doc 15 §6.4, round 66.
+
+---
+
+## A9. Stop publishing `stall.source` publicly
+
+**Goal:** `source` (which holds emails and URLs) appears only to logged-in admins (rounds 54-55).
+
+**Do:**
+- The base stall serializer leaves `source` out.
+- An admin subclass adds it back. It's used by:
+  - the admin viewset;
+  - the CSV download;
+  - the management serializers;
+  - the admin save path (`_update_or_create_stall`).
+- The public `by_ids` and search routes get public serializers.
+- Grep for every serializer that nests stall or noms data (`PollingPlaceNomsSerializer`, around `serializers.py:434-455`) and check each public route.
+
+**Acceptance:**
+- Tests: an anonymous request to each public route (map, search, lookup, by_ids, nearby, export) has no `source` key.
+- Admin routes and the CSV still include it.
+
+**Refs:** doc 15 §4.1, rounds 54-55.
+
+---
+
+## A10. Staging email allowlist and HTTP timeouts in the send helpers
+
+**Goal:**
+- staging never emails real people;
+- an outbound call can't hang a worker.
+
+**Where:** `mailgun.send()` in `app/sausage/mailgun.py` and `send_discord_webhook_message()` in `app/sausage/discord.py`.
+
+**Do:**
+- When `ENVIRONMENT` isn't `PRODUCTION`, send only to addresses in `EMAIL_ALLOWLIST` (comma-separated setting) and log-and-skip the rest.
+- Add explicit `timeout=` values to every `requests` call in both helpers (for example 5 s connect, 10 s read).
+- Put the guards inside these two functions, not at call sites.
+
+**Acceptance:** tests cover allowlisted and non-allowlisted addresses on staging, production unaffected, and a timeout being passed.
+
+**Refs:** doc 16 §1 row 10.
+
+---
+
+## A11. Queue publishing only after commit, with a data version
+
+**Goal:** the worker never publishes data from before the commit, and repeated jobs are harmless.
+
+**Where (call sites of `task_regenerate_cached_election_data.delay`):**
+- `app/signals.py:26, 35, 47, 61`;
+- `app/sausage/loader.py:1976, 2061, 2100, 2285`;
+- `app/views/election_views.py:186`;
+- `app/views/pollingplace_views.py:515`.
+
+The loader-start call (`election_views.py:139`) stays as it is.
+
+**Do:**
+- Add `queue_election_publish(election_id)`. Inside the caller's transaction, it increments `Elections.data_version` with an `F()` update and sets `data_changed_at`. It then calls `transaction.on_commit` to enqueue the job.
+- Replace every call site above with it.
+- Add a regression test for `approve` (`stall_views.py:181-241`): the job must see the approved data.
+
+**Acceptance:**
+- Tests show no job is queued when the transaction rolls back, and that the job sees the committed data.
+- Existing dedup (same job name and meta) still applies.
+
+**Depends on:** A12 (the column). They can be one PR if small.
+
+**Refs:** doc 15 §5.2; doc 16 §1 row 2.
+
+---
+
+## A12. Publish-state columns on `Elections`
+
+**Do:**
+- Add `data_version` (int, default 0), `data_changed_at`, `published_version` (int, default 0), `published_at`, `last_publish_error` (text, blank) and `map_image_key` (text, blank).
+- Write the migration.
+- Show them read-only in Django admin.
+
+**Acceptance:** the migration applies cleanly on a production-like dump. There's no behaviour change.
+
+**Refs:** doc 15 §5.2.
+
+---
+
+## A13. Second RQ queue; screenshots in their own throttled job
+
+**Goal:** a publish never waits behind Selenium or a 15-minute loader run.
+
+**Where:**
+- `django/demsausage/rq/jobs.py`: `task_regenerate_cached_election_data` (line 21) and `task_generate_election_map_screenshot` (line 71).
+- `supervisord.conf` and the compose files for the workers.
+
+**Do:**
+- Add a second queue, for example `slow`, with its own worker. Move the screenshot and loader jobs to it.
+- Remove the duplicated screenshot code from the regeneration job.
+- After a publish, enqueue the screenshot job at most once a minute per election, with a trailing run. RQ dedup only checks queued jobs, not scheduled ones (`rq_utils.py:139`), so use a Redis key with an expiry, or a scheduled job id.
+
+**Acceptance:**
+- Tests: rapid publishes give at most one screenshot a minute plus a trailing run.
+- A publish isn't blocked while a screenshot runs; check on staging.
+
+**Refs:** doc 15 §5.2.
+
+---
+
+## A14. `publish_election()` and storage sinks: skeleton and `elections.json`
+
+**Goal:** a provider-agnostic publisher that writes versioned files through a sink chosen in settings.
+
+**Do:**
+- Create `app/sausage/publishing.py` with a `Sink` interface (`put(key, bytes, content_type, cache_control)`, `delete`, `list`). Implement three:
+  - **local folder**, for dev; the Vite dev server serves it;
+  - **memcached**, matching today's production behaviour;
+  - **S3**. Take only the bucket and prefix from settings and use boto3's default credential chain (doc 16 row 5). Add `boto3`.
+- `publish_election(election_id)` becomes the body of `task_regenerate_cached_election_data` (same job name and meta). In this issue it writes only `elections.json`:
+  - built from Postgres;
+  - written to a temporary key, then into place;
+  - entries carry `data_version`, `published_at`, file URLs and the submissions-open flag (doc 15 §4.1, §5.3).
+- Republish `elections.json` on every election save.
+- Hidden and test elections are left out.
+- Output is deterministic: sorted keys, ordered by id.
+- Set `published_version` and `published_at`. Record failures in `last_publish_error`.
+- If `published_version >= data_version`, do nothing.
+
+**Acceptance:**
+- Tests with the local sink: file contents, determinism, idempotence and error recording.
+- Production keeps the memcached sink until the switchover; storage writes are staging only.
+
+**Depends on:** A11, A12.
+
+**Refs:** doc 15 §4.1, §5.2, §5.3.
+
+---
+
+## A15. `publish_election()`: points file and card chunk files
+
+**Goal:** publish the site's read-path files in the decided layout (round 83).
+
+**Do:**
+- **Points file:** today's properties (`id` at the feature level, `noms`, `name`, `premises`, `state`, `ec_id`) plus `cf`, the card file key. Coordinates are rounded to 6 decimal places.
+- **Card files:** booths in Hilbert-curve order, about 100 per file. Each file maps booth id to card. A card has every field the UI reads:
+  - `name`, `premises`, `state`, `geom`, `address`, `divisions`, `entrance_desc`, `booth_info`;
+  - `wheelchair_access`, **`wheelchair_access_description`** (the card crashes without it);
+  - `chance_of_sausage`, `has_approved_subs` (one annotated `Exists`);
+  - `stall` with `noms`, `name`, `description`, `opening_hours` and `website`.
+  - Leave out `extras`, `facility_type`, `stall.source` and other unread fields.
+- **Naming and versions:** card files are content-hashed and shared between versions; each version is an index of the files it uses.
+- **Pruning:** delete a version only when it's over 24 hours old and not among the last 5. Delete a file only when no kept version uses it.
+- **Compression:** precompress with brotli-11 and gzip, if the sink supports content-encoding.
+- The approved-stall ULID lookup (round 66).
+
+**Reference implementation:** `build_layouts.py` in git history at commit `0fd881b2` (`docs/modernisation/experiments/layout_measurement/`) shows the shapes, the Hilbert ordering and the card fields.
+
+**Acceptance:**
+- Tests on a fixture election: every booth is in exactly one card file, file sizes are sensible, and output is deterministic.
+- An unchanged republish writes no new card files.
+- A federal-size publish takes about 6 s or less on staging hardware. Report the time.
+
+**Depends on:** A14.
+
+**Refs:** doc 15 §4.1, §4.4.1, round 83.
+
+---
+
+## A16. `publish_election()`: `/api/0.1` compatibility copies and stats
+
+**Do:**
+- Publish exact copies of today's public responses, without `stall.source`, for external users:
+  - `/api/0.1/map/?election_id=N`;
+  - `elections/public/` (dropping test elections);
+  - `elections/upcoming/` (public details only);
+  - and the others listed in doc 15 §4.3.
+- Publish stats (Sausagelytics) with each publish. Time the query; if it pushes freshness past the target, run it after the `elections.json` flip.
+
+**Acceptance:** tests compare each copy with the live view's response for the same fixture data; they must be byte-identical apart from documented differences.
+
+**Depends on:** A14.
+
+**Refs:** doc 15 §4.3, §5.2.
+
+---
+
+## A17. Backfill command with an automated diff
+
+**Do:**
+- Add a management command that publishes every past election once. It takes a sink argument and prints JSON output (doc 16 row 9).
+- Past elections get the branded fallback card as their map image.
+- Add a `--diff` mode that compares each published compat file with Django's live API response for every election and reports differences.
+
+**Acceptance:** it runs on staging against a production-like dump, the diff report is clean or each difference is explained, and it can be safely re-run.
+
+**Depends on:** A15, A16.
+
+---
+
+## A18. Small fixes while touching this code
+
+**Do:**
+- `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:64-67`). Fix it.
+- `get_default_election()` uses `.get()` and raises; return `None` instead (`sausage/elections.py:43-44`).
+- Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` (A11) makes unnecessary.
+- Swap Redis to the official `redis:6.2` image, replacing the unpullable `bitnami/redis:6.2-debian-10`. Its password config (bitnami environment variables) and data path (`/bitnami/redis/data`) change with it.
+
+**Acceptance:** each fix has a test, or a note for the Redis swap, which is checked on staging.
+
+**Depends on:** A11 (for the dry-run removal).
+
+---
+
+## Not in part A (for reference)
+
+- The read path in `public-redesign` (part B).
+- Functions, store, queue and ingest (part C).
+- Terraform, the new AWS account and the switchover (part D).
+- The shared package location (`shared/demsausage_core/`, round 78) is set up when part C starts.
