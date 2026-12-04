@@ -35,7 +35,7 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
   - drop the legacy `/admin` and `/public` entries, or leave them until those folders are deleted;
   - `target-branch: staging`;
   - group patch and minor updates to cut noise, with a sensible `open-pull-requests-limit`.
-- **Auto-merge: turn it off until after NSW** (round 107). Disable or delete `dependabot-auto-merge.yaml`; every Dependabot PR into `staging` gets a manual review, because each merge deploys staging.
+- **Auto-merge:** already done. `dependabot-auto-merge.yaml` was deleted in PR #4646 (round 114). Every Dependabot PR into `staging` gets a manual review.
 - **CodeQL:** run on `staging` and `production` pushes and on PRs into them.
 - **Agent rules (round 113):** add `AGENTS.md` with the shared rules:
   - `staging` is the base branch;

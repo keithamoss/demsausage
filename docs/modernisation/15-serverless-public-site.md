@@ -745,6 +745,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Polling-day dress rehearsal on staging on the weekend of 20-21 February,** a week before the end-of-February freeze.
   - **Agent rules live in one `AGENTS.md`;** `CLAUDE.md` and `.github/copilot-instructions.md` point to it (added in the A0 PR).
   - No weekly progress note.
+- **Round 114:** GitHub now blocks `pull_request_target` on public repositories by default, so `dependabot-auto-merge.yaml` failed to start on every PR. It's **deleted** (in PR #4646), which carries out round 107's "auto-merge off until after NSW". **The policy isn't loosened:** `pull_request_target` runs with write access, which is risky on a public repository. If auto-merge comes back after NSW, use GitHub's documented pattern instead: `on: pull_request` with `if: github.event.pull_request.user.login == 'dependabot[bot]'`, write permissions for that job, patch updates only, and CI required.
 
 
 | Option | Per month | ~3 months |
