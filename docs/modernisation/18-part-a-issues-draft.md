@@ -35,7 +35,7 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
   - drop the legacy `/admin` and `/public` entries, or leave them until those folders are deleted;
   - `target-branch: staging`;
   - group patch and minor updates to cut noise, with a sensible `open-pull-requests-limit`.
-- **Auto-merge:** `dependabot-auto-merge.yaml` would now merge into `staging`, and every merge deploys staging. Limit it to patch updates once CI (A1) passes, or turn it off until after NSW. The maintainer decides which.
+- **Auto-merge: turn it off until after NSW** (round 107). Disable or delete `dependabot-auto-merge.yaml`; every Dependabot PR into `staging` gets a manual review, because each merge deploys staging.
 - **CodeQL:** run on `staging` and `production` pushes and on PRs into them.
 - **`linkage_diff_tests.yml`:** change the push trigger from `main` to `staging`.
 
