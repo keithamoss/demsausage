@@ -731,6 +731,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Part B is tested on the Pi staging site** before the switchover, reading staging's published files.
   - **No Sentry Session Replay** (privacy: the add-stall form holds names and emails).
   - **A "pause submissions" switch is post-NSW.**
+- **Round 111:**
+  - **Part B is tested locally,** not on the Pi staging site (revising round 110): the Vite dev server reads a folder written by `publish_election()`'s local sink. Real-infrastructure testing comes with part D's staging stack and the dress rehearsal.
+  - **The Pi hosting staging, Mapa and the Democracy Sausage database between elections is fine.**
+  - Open, skipped: what data Pi staging holds (production copy or synthetic), and which channel phone pushes use.
 
 
 | Option | Per month | ~3 months |
