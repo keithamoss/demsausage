@@ -735,6 +735,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Part B is tested locally,** not on the Pi staging site (revising round 110): the Vite dev server reads a folder written by `publish_election()`'s local sink. Real-infrastructure testing comes with part D's staging stack and the dress rehearsal.
   - **The Pi hosting staging, Mapa and the Democracy Sausage database between elections is fine.**
   - Open, skipped: what data Pi staging holds (production copy or synthetic), and which channel phone pushes use.
+- **Round 112:**
+  - **Review capacity:** about 3-5 small PRs a week now, and more over the Christmas block. Agents pace their work to that.
+  - **Claude and Copilot are treated as interchangeable** for issues; the maintainer assigns either. Both need the same project instructions (`.github/copilot-instructions.md` and a `CLAUDE.md`).
+  - **Part B's read path is tested by hand for NSW;** Playwright automation comes after.
+  - **AWS budget:** US$20 a month, plus a cost-anomaly alert for daily spikes, on the new account.
 
 
 | Option | Per month | ~3 months |
