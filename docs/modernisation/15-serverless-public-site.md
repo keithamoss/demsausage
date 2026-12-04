@@ -529,6 +529,7 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Failure drill on staging** (round 103): deliberately block card files, stop the RQ worker and stop Django, and check the site and alerts behave.
 
 **Public site**
+- **"Pause submissions" switch** (round 110): a pre-made, disabled Cloudflare rule that blocks the write routes with a friendly message, enabled from a phone during spam floods.
 - **OpenFreeMap as a fallback base map** alongside Mapbox, possibly built in with a toggle to flip it on the fly (round 100, [doc 17](17-openfreemap-fallback-basemap.md)).
 - **Electorate map images and electorate pages,** with their own share cards, for embeds and sharing.
 - **Offline support:** a service worker caching the app shell and the last points file.
@@ -725,6 +726,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Sentry browser performance and Web Vitals are on for the public site for NSW,** sampled at about 10-20% of page loads, giving a real-world load-time baseline for the post-NSW speed work.
   - **One person (the maintainer) responds on polling day,** so the runbook and alerts are written for one person.
   - The question of switching Microsoft login off as a stopgap was skipped and stays open.
+- **Round 110:**
+  - **Phone pushes on polling day only for "site down or publishing stalled":** `elections.json` stale beyond about 2 minutes, points-file errors at the edge, the publish-lag alarm, and a 5xx spike on the write routes. Everything else goes to Discord and the dashboard inbox.
+  - **Part B is tested on the Pi staging site** before the switchover, reading staging's published files.
+  - **No Sentry Session Replay** (privacy: the add-stall form holds names and emails).
+  - **A "pause submissions" switch is post-NSW.**
 
 
 | Option | Per month | ~3 months |
