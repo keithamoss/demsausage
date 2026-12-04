@@ -25,6 +25,7 @@ The plan was split from one document, so section numbers (1 to 15) are kept and 
 | [16-retiring-the-vm-sketch.md](16-retiring-the-vm-sketch.md) | n/a | Advisory sketch of retiring the Django VM after NSW 2027: what to change now, moving parts, IPv6 egress, phase order |
 | [17-openfreemap-fallback-basemap.md](17-openfreemap-fallback-basemap.md) | n/a | Post-NSW: OpenFreeMap as a fallback base map alongside Mapbox, and whether to build in a toggle |
 | [18-part-a-issues-draft.md](18-part-a-issues-draft.md) | n/a | Draft part A GitHub issues (Django prep for NSW 2027), self-contained, for review before creation |
+| [19-aws-account-setup.md](19-aws-account-setup.md) | n/a | Maintainer checklist for creating and locking down the new AWS account (root MFA, budget, state bucket, OIDC bootstrap) |
 | [experiments/](experiments/) | n/a | Throwaway scripts behind the matcher and detector evidence |
 
 ## Notes

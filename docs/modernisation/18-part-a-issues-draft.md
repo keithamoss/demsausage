@@ -17,6 +17,54 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 
 ---
 
+## Triage for the 16-17 January switchover (round 115)
+
+A recommendation for the maintainer to confirm. It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a week plus the Christmas block.
+
+**Buckets:**
+- **1. Before the switchover:** the switchover can't happen without it.
+- **2. Before NSW submissions open (6-13 February):** it protects or improves the NSW period, but doesn't block the switchover.
+- **3. Defer to after NSW:** not needed for the NSW baseline.
+
+| Item | Bucket | Why |
+|---|---|---|
+| A0 automation to `staging`, `AGENTS.md` | 1 (first) | An hour of work; stops agents building on dead `main` |
+| A1 Django tests in CI | 1 (first) | Checks every later PR |
+| A19 Azure AD login | 1, or sooner | Possible admin takeover today. If the query shows nobody uses Microsoft, it's a one-line removal |
+| A18 Redis image swap | 1 (early) | `bitnami/redis:6.2-debian-10` can't be pulled, so a fresh deploy or rebuild could fail |
+| A18 other small fixes | 2 | Tiny; the dry-run removal follows A11 |
+| A3 client IP helper | 1 | The switchover adds a CloudFront hop; without it every stall write returns a 500 |
+| A11 after-commit queueing and data version | 1 | Publishing correctness |
+| A12 publish-state columns | 1 | A11, A14 and the lag alarm need them |
+| A14 publisher, sinks, `elections.json` | 1 | The switchover itself |
+| A15 points and card files | 1 | The switchover itself. **Defer content-hashing:** write each version's card files in full (already on the cut list) |
+| A17 backfill (publish every past election) | 1 | Past elections, permalinks and embeds need files. **Defer `--diff`** until A16 lands |
+| A4 stall create allow-list | 2 | Writes stay on Django through NSW; protects production now. Small |
+| A5 resubmit status | 2 | As A4. Small |
+| A6 email escaping | 2 | Phishing risk while submissions are open. Small |
+| A7 constant-time checks | 2 | Small |
+| A9 hide `stall.source` | 2 | Until the switchover, today's API still publishes it. The new files leave it out by design (A15) |
+| A10 staging allowlist and timeouts | 2 | Small; needed before the dress rehearsal (20-21 February) |
+| A16 compat copies and stats | 2 | **Cut list:** until it lands, the CDN forwards `/api/0.1/*` and stats to Django, so external users are unaffected. Stats must be live for NSW |
+| A13 second queue and screenshot split | 2, cuttable | Keeps publishing fast while screenshots run. If cut, throttle the screenshot inside the publish job and accept slower freshness |
+| A8 stall ULIDs | **3** | Only part C's edit links need them, and part C is a stretch. Today's permalinks and links keep working |
+| A2 Python 3.12 | **3** | Not needed for reads or the NSW baseline. Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2 (round 107) |
+| B: map, cards, lookup, by-ids, nearby, `elections.json`, permalinks | 1 | The read path |
+| B: embeds and stats page reading the new files | 2 | Must work for NSW; Django serves them until then |
+| B: per-election share card | 3 | Already allowed to slip |
+| D: account, state, OIDC, data and site buckets, CloudFront, Cloudflare rules, `/api/0.1` rewrites, write-route forwarding | 1 | The switchover itself |
+| D: basic load test (read burst, submissions through Django) | 1 | Keep |
+| D: shadow mode, extended load-test scenarios | **3** | Already on the cut list |
+| D: polling-day alarms and paging (round 110) | 2 | Needed by polling day, not the switchover |
+| D: Sentry Web Vitals (round 109) | 2 | Small |
+| D: sizing load test on a production-sized clone (round 104) | 2 | Decides the NSW resize |
+
+**Net effect:** bucket 1 is about 18-22 PRs, which fits 6 weeks with the Christmas block, leaving margin. Deferring A2 and A8 saves the two riskiest part A items: the dependency churn in A2, and the migration and backfill in A8.
+
+**If bucket 1 still slips:** move to 30-31 January rather than cut more. That's the last weekend before submissions open.
+
+---
+
 ## A0. Point repository automation at `staging` (round 106)
 
 **Goal:** the live code gets dependency alerts, update PRs and code scanning again, and agents start from the right branch.

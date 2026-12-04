@@ -357,7 +357,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Decided: Hybrid 1** (round 56, 2026-12-03), after the traffic figures and the cost rerun above. The read-side infrastructure is needed for staging by early-to-mid January.
 - **The admin side is meant to go serverless later on Mapa's AWS pattern** (section 13), which counts toward the AWS-side options.
 - **Judge the platform on the full design, write path included.** The reads-first baseline (round 42) is a schedule decision, and the maintainer may bring the write path back into NSW scope, so the platform must suit it either way.
-- **Also decided:** Python functions; Mailgun for NSW; a **new AWS account** in **Sydney** (`ap-southeast-2`) and the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only). The VM pulls from the queue (7.2). **The GitHub OIDC trust is scoped per environment** (round 59): the staging deploy role trusts only the `staging` branch and the production role only `production`, unlike Mapa's `repo:*`. Dependabot auto-merges into `staging` still deploy to staging. The budget is incremental, on top of the droplets and the database EC2.
+- **Also decided:** Python functions; Mailgun for NSW; a **new AWS account** in **Sydney** (`ap-southeast-2`) and the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only). The VM pulls from the queue (7.2). **The GitHub OIDC trust is scoped per environment** (round 59): the staging deploy role trusts only the `staging` branch and the production role only `production`, unlike Mapa's `repo:*`. (Dependabot auto-merge was removed in round 114.) The budget is incremental, on top of the droplets and the database EC2.
 - **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs, rechecked 2026-12-03: "An IPv6 address persists when you stop and start, or hibernate and start, your instance, and is released when you terminate your instance"), so resizing for elections doesn't break an IPv6 allowlist. It does change if the address is unassigned or the instance is terminated or rebuilt as a new instance (for example a restore into a new instance), so the runbook for any such rebuild includes updating the allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
 
 Earlier comparison, kept for reference:
@@ -746,6 +746,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Agent rules live in one `AGENTS.md`;** `CLAUDE.md` and `.github/copilot-instructions.md` point to it (added in the A0 PR).
   - No weekly progress note.
 - **Round 114:** GitHub now blocks `pull_request_target` on public repositories by default, so `dependabot-auto-merge.yaml` failed to start on every PR. It's **deleted** (in PR #4646), which carries out round 107's "auto-merge off until after NSW". **The policy isn't loosened:** `pull_request_target` runs with write access, which is risky on a public repository. If auto-merge comes back after NSW, use GitHub's documented pattern instead: `on: pull_request` with `if: github.event.pull_request.user.login == 'dependabot[bot]'`, write permissions for that job, patch updates only, and CI required.
+- **Round 115:**
+  - **Triage requested:** the maintainer asked for a re-triage of every item against the 16-17 January switchover; the recommendation is in doc 18 ("Triage"), awaiting confirmation. It recommends deferring A2 (Python 3.12) and A8 (ULIDs) to after NSW, and moving to 30-31 January rather than cutting more if needed.
+  - **Terraform (part D) starts next week,** in parallel with part A.
+  - **The maintainer creates the AWS account this week,** following doc 19's checklist.
 
 
 | Option | Per month | ~3 months |
