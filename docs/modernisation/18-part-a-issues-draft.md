@@ -6,7 +6,7 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 - Each issue is written to be picked up cold by Claude or GitHub Copilot.
 - Line numbers were checked on the `claude/magical-johnson-9w2hp8` branch on 2026-12-04. Re-check them before editing: they drift.
 - "Doc 15" means `docs/modernisation/15-serverless-public-site.md`. It reaches `staging` with the docs PR.
-- Order matters. CI comes first so every later PR is checked, then the Python upgrade, then the fixes, then publishing.
+- Order matters. Repository automation (A0) and CI (A1) come first, then the Azure AD fix (A19, urgent once verified), then the Python upgrade, the other fixes and publishing.
 
 **Rules for every issue:**
 - One PR per issue, small and reviewable. Branch from **`staging`** (the working branch; `main` is dead).
@@ -14,6 +14,35 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 - Each behaviour change comes with tests (pytest, in `django/tests/`). `ruff check` and `ruff format` must be clean.
 - Nothing may change what the public site or admin sees, unless the issue says so. Part A ships to production early, before the switchover.
 - Don't log or commit personal data: emails, IPs, or `stall.source` values.
+
+---
+
+## A0. Point repository automation at `staging` (round 106)
+
+**Goal:** the live code gets dependency alerts, update PRs and code scanning again, and agents start from the right branch.
+
+**Context:**
+- `main` is dead but is the GitHub default branch.
+- Dependabot, its auto-merge workflow, CodeQL and `linkage_diff_tests.yml`'s push trigger all target `main`.
+- Live code uses uv (`django/uv.lock`) and pnpm (`public-redesign`, `admin-redesign`). `dependabot.yml` names pip for `/django` and npm for the CRA `/admin`.
+
+**Do:**
+- **Maintainer, GitHub settings:** make `staging` the default branch. Decide what happens to `main`: archive it as a tag, or delete it.
+- **`dependabot.yml`:**
+  - `uv` for `/django`;
+  - `npm` (which handles pnpm) for `/public-redesign` and `/admin-redesign`;
+  - `github-actions` for `/`;
+  - drop the legacy `/admin` and `/public` entries, or leave them until those folders are deleted;
+  - `target-branch: staging`;
+  - group patch and minor updates to cut noise, with a sensible `open-pull-requests-limit`.
+- **Auto-merge:** `dependabot-auto-merge.yaml` would now merge into `staging`, and every merge deploys staging. Limit it to patch updates once CI (A1) passes, or turn it off until after NSW. The maintainer decides which.
+- **CodeQL:** run on `staging` and `production` pushes and on PRs into them.
+- **`linkage_diff_tests.yml`:** change the push trigger from `main` to `staging`.
+
+**Acceptance:**
+- Dependabot opens its first PRs against `staging`.
+- CodeQL runs on a PR into `staging`.
+- The repository's security tab shows alerts for the live lockfiles.
 
 ---
 
@@ -384,6 +413,35 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Acceptance:** it runs on staging against a production-like dump, the diff report is clean or each difference is explained, and it can be safely re-run.
 
 **Depends on:** A15, A16.
+
+---
+
+## A19. Azure AD login: stop using the email claim as the user id (round 106)
+
+**Goal:** close a likely admin account takeover ("nOAuth").
+
+**Where:** `django/demsausage/app/auth.py` `social_uid`: for `AzureADOAuth2` it returns `{"uid": response["email"]}`.
+- `AzureADOAuth2` signs in through the multi-tenant `common` endpoint.
+- Admin access is an email allowlist (`AllowedUsers`, `allowed_email`).
+- The Azure AD `email` claim can be set by any tenant's admin, so it doesn't prove ownership of the address.
+
+**Do:**
+- **Maintainer, first:** check the Azure app registration.
+  - Is it multi-tenant?
+  - Is it older than mid-2023?
+  - Are unverified email claims removed?
+  - Which organisation's accounts actually sign in?
+- **Use the immutable `oid` with `tid` as the uid.** Migrate existing `UserSocialAuth` rows for the Azure AD provider: map each by its current email to the `oid` on that user's next login, or by a one-off script run with admin consent.
+- If only one organisation's accounts are used, **pin the tenant** with a single-tenant backend (`AzureADTenantOAuth2` with `TENANT_ID`).
+- When checking the allowlist, require the email to be verified. Reject Azure AD logins whose `email` comes from an unverified domain (the `xms_edov` claim), or use `preferred_username`/`upn` only from the pinned tenant.
+- Check the Google path too: the uid is Google's `sub` (fine). The allowlist check should require `email_verified`.
+
+**Acceptance:**
+- Tests: a forged Azure response with an allowed email but a different `oid`/`tid` can't sign in as the existing admin.
+- Existing admins can still sign in after the migration.
+- Google login is unaffected.
+
+**Refs:** doc 15 round 106.
 
 ---
 

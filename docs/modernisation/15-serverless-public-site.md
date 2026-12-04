@@ -505,7 +505,7 @@ Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the s
 - **IP retention:** decide how long submitter IPs stay in Postgres history (kept forever today), with the privacy wording.
 - **Admins-only status page** in the admin site (last publish, publish lag, queue depth).
 - **Django 5.2 LTS upgrade** (4.2 support ended April 2026).
-- **Dependabot triage** (182 alerts on the default branch at 2026-12-03, 6 critical) of whatever remains after the legacy folders are deleted.
+- **Dependabot triage** of whatever remains after the legacy folders are deleted. (The "182 alerts, 6 critical" counted on 2026-12-03 were for `main`, the dead default branch, not the live code; see round 106 for the real audit.)
 - **Accessibility check** of the read path (round 82): axe-core in Playwright, or a screen-reader pass.
 - **Import existing infrastructure into Terraform** (round 77): the Cloudflare zone and DNS, the VM, the database EC2 and their security groups.
 - **Delete legacy frontends and dead folders** (round 72), which clears most Dependabot alerts; they stay in git history.
@@ -705,6 +705,20 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Part A issues are drafted as a file first** (doc 18) for the maintainer to edit; then they're created in GitHub.
   - **Each issue is fully self-contained,** so Claude or Copilot can start cold.
   - **The Python 3.12 upgrade is minimal:** the base image and only the dependency bumps 3.12 needs. Django stays on 4.2.
+- **Round 106: re-check against `main`, `staging` and `production` (2026-12-04).**
+  - **The code analysed all along is the live code.** This branch is based on `staging` (0 commits behind). `production`'s tree equals `staging`'s apart from docs 13-14. `main` is `staging` as of September 2024 plus 920 Dependabot lockfile bumps and nothing else. No analysis read `main`, so no code finding or design decision changes.
+  - **But repository automation points at `main`:** it's the GitHub default branch, and Dependabot (`dependabot.yml`), its auto-merge workflow, CodeQL (`codeql-analysis.yml`) and the push trigger of `linkage_diff_tests.yml` all target it. So **the live code has had no automated dependency updates or code scanning since September 2024.** `dependabot.yml` also names the old ecosystems (pip/poetry for `/django`, npm for the CRA `/admin`), while live code uses uv (`django/uv.lock`) and pnpm (`public-redesign`, `admin-redesign`). Copilot's coding agent and new cloud sessions start from the default branch, so they would build on dead code.
+  - **Real audit of the live lockfiles** (pip-audit on `django/uv.lock`, `pnpm audit --prod` on the two redesign apps):
+    - **Django side:** 21 advisories in 4 packages: Django 4.2.30 (9), DRF 3.17.2 (3), social-auth-core 4.9.1 (7) and social-auth-app-django 5.4.3 (2).
+      - **Every fix needs Django 5.1 or later:** Django 4.2 is end-of-life, DRF 3.18.2 needs Django 5.2, and social-auth-app-django 5.6 needs Django 5.1. So "Django stays on 4.2 for NSW" means none of these can be patched before NSW.
+      - **Checked against the code:**
+        - the Django advisories mostly hit features not in use (cache middleware, signed cookies, `GDALRaster`, `DomainNameValidator`); the GeoDjango ones are low risk;
+        - two DRF ones are unauthenticated denial of service (Accept-header parsing, and bypassing the upload memory limit) and apply to every Django route until the switchover, and to write and admin routes after it;
+        - the social-auth ones mostly cover backends not in use (SAML, OIDC, VK, LINE).
+    - **public-redesign:** 0 critical, 5 high (react-router open redirects, lodash `_.template`, js-cookie), 11 moderate.
+    - **admin-redesign:** 1 critical, 16 high, 28 moderate, many of them in dev-server tooling (vite, esbuild, rollup) that `--prod` still lists.
+  - **New finding, unrelated to branches: likely admin account takeover through Azure AD ("nOAuth").** `demsausage/app/auth.py` `social_uid` uses `response["email"]` as the Azure AD user id. `AzureADOAuth2` uses the multi-tenant `common` endpoint. And admin access is an email allowlist (`AllowedUsers`). In Azure AD the `email` claim can be set by the admin of *any* tenant and isn't proof of owning the address, so someone with their own tenant could set a user's email to an allowed admin's address and sign in as that admin. Admin can approve stalls and read submitters' emails and IPs. Microsoft has stopped issuing unverified email claims by default since mid-2023, but older app registrations may still get them. **Needs verifying** (the app registration's age and settings), and fixing in part A either way: use the immutable `oid` (plus `tid`) as the uid, pin the tenant if only one organisation's accounts are used, and require a verified email.
+
 
 | Option | Per month | ~3 months |
 |---|---|---|
