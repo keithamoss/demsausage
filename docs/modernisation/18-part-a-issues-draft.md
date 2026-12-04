@@ -37,6 +37,15 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
   - group patch and minor updates to cut noise, with a sensible `open-pull-requests-limit`.
 - **Auto-merge: turn it off until after NSW** (round 107). Disable or delete `dependabot-auto-merge.yaml`; every Dependabot PR into `staging` gets a manual review, because each merge deploys staging.
 - **CodeQL:** run on `staging` and `production` pushes and on PRs into them.
+- **Agent rules (round 113):** add `AGENTS.md` with the shared rules:
+  - `staging` is the base branch;
+  - Django stays on 4.2;
+  - one PR per issue;
+  - test and lint commands;
+  - never commit or log personal data (emails, IPs, `stall.source`), production data or secrets;
+  - doc 15 is the design reference.
+  
+  Make `CLAUDE.md` and `.github/copilot-instructions.md` point to it, folding the 15 lines of existing Copilot instructions into `AGENTS.md`.
 - **`linkage_diff_tests.yml`:** change the push trigger from `main` to `staging`.
 
 **Acceptance:**

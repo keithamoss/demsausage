@@ -435,7 +435,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 ## 9. Delivery plan
 1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command, with an **automated diff** that compares each published compat file with Django's live API response for every election and reports differences; staging infrastructure.
 2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results); a load test covering about 200 submissions a minute with Postgres stopped and a check that the backlog drains once, a read-traffic burst like election morning (caching and cost), rapid approvals under high read load (freshness stays within 5-15 s), edits and opt-outs during an outage then replayed, and a practice dead-letter replay with injected bad messages; then a dry-run switchover. **The switchover doesn't happen before this passes.** Part A (ordinary Django improvements) ships to production as each piece is ready (round 48). **Dress rehearsal** a week or two before production: every past election published, the go/no-go checklist run and the CDN flip done on staging, timed, and the runbook fixed from what breaks (round 71).
-3. **Production migration by late January 2027, on a weekend:** brief downtime is acceptable, with no maintenance page. **Go/no-go checklist** before the CDN rules flip:
+3. **Production migration on the weekend of 16-17 January 2027** (round 113): brief downtime is acceptable, with no maintenance page. **Go/no-go checklist** before the CDN rules flip:
    - every election published, the automated backfill diff clean (or each difference explained), and spot-checked by hand (map, cards, permalinks, stats, embeds for several elections);
    - Playwright smoke tests green against production storage through a preview hostname;
    - admin working on its existing host (already separate; API and OAuth callbacks checked in round 64), with the Mailgun webhook repointed there (round 63);
@@ -740,6 +740,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Claude and Copilot are treated as interchangeable** for issues; the maintainer assigns either. Both need the same project instructions (`.github/copilot-instructions.md` and a `CLAUDE.md`).
   - **Part B's read path is tested by hand for NSW;** Playwright automation comes after.
   - **AWS budget:** US$20 a month, plus a cost-anomaly alert for daily spikes, on the new account.
+- **Round 113:**
+  - **Switchover on the weekend of 16-17 January 2027,** giving about three weeks' margin before NSW submissions open (6-13 February).
+  - **Polling-day dress rehearsal on staging on the weekend of 20-21 February,** a week before the end-of-February freeze.
+  - **Agent rules live in one `AGENTS.md`;** `CLAUDE.md` and `.github/copilot-instructions.md` point to it (added in the A0 PR).
+  - No weekly progress note.
 
 
 | Option | Per month | ~3 months |
