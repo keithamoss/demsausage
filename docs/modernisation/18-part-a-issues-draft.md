@@ -27,7 +27,7 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 - Live code uses uv (`django/uv.lock`) and pnpm (`public-redesign`, `admin-redesign`). `dependabot.yml` names pip for `/django` and npm for the CRA `/admin`.
 
 **Do:**
-- **Maintainer, GitHub settings:** make `staging` the default branch. Decide what happens to `main`: archive it as a tag, or delete it.
+- **Maintainer, GitHub settings:** make `staging` the default branch. Then tag `main` (for example `archive/main-2026-12`) and delete the branch (round 108). Leave the old Dependabot PRs and alerts alone.
 - **`dependabot.yml`:**
   - `uv` for `/django`;
   - `npm` (which handles pnpm) for `/public-redesign` and `/admin-redesign`;
@@ -426,7 +426,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - The Azure AD `email` claim can be set by any tenant's admin, so it doesn't prove ownership of the address.
 
 **Do:**
-- **Maintainer, first:** check the Azure app registration.
+- **Maintainer, first:** run `docs/modernisation/experiments/azure_login_usage.sql` (round 108). **If nobody uses Microsoft login, remove `AzureADOAuth2` from `AUTHENTICATION_BACKENDS`** and the custom `social_uid` branch; the rest of this issue then doesn't apply. Otherwise, check the Azure app registration.
   - Is it multi-tenant?
   - Is it older than mid-2023?
   - Are unverified email claims removed?
