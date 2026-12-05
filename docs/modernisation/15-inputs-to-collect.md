@@ -91,7 +91,7 @@ zcat "$(ls -1tr /path/to/nginx/access.log*.gz | head -1)" | head -1
 
 **Send back:** `report.md`, plus the date range the logs cover and any rotation setting you know of (logrotate, Docker log options).
 
-## 5. Privacy Act small-business exemption
+## 5. Privacy Act small-business exemption: confirmed exempt (maintainer, 2026-12-05; round 156)
 
 Doc 15 keeps logs (with IPs) forever and stores submitter emails and IPs, so it needs to know whether the Australian Privacy Principles apply. Roughly, the small-business exemption covers organisations with **annual turnover of A$3 million or less**, unless an exception applies, such as **trading in personal information** (disclosing it for a benefit, or collecting it from someone else for a benefit). The OAIC has a checklist: search "OAIC small business exemption" or see oaic.gov.au.
 

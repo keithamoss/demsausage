@@ -547,7 +547,6 @@ Tabs open across the switchover still run the old code and get errors until relo
 | **Brotli to gzip:** whether Cloudflare re-encodes br as gzip for gzip-only clients (round 126) | The part D staging check (either outcome is readable) |
 | **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
 | **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time) |
-| **Privacy Act small-business exemption** (inputs §5) | The maintainer's answer. It matters more now that access logs with IPs are kept forever (round 145) |
 
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.

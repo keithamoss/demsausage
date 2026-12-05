@@ -404,3 +404,4 @@ The log was moved out of doc 15 (where it was §15) on 2026-12-05, verbatim. The
   - **Polling-day alerts use the current Discord channel,** which is also the phone push. There's no separate paging channel.
   - **If part C goes ahead for NSW, A2 (Django to Python 3.12) comes back with it,** so there's one Python version everywhere.
   - **No new alarms for NSW:** the publish-lag alarm, a Sentry 5xx alert rule, a budget-to-Discord forwarder, and part C's function, dead-letter and backlog alarms all wait until after NSW. Kept: the Cronitor checks (with `elections.json` added), the map image's three-failures alarm (round 65), and the AWS budget and anomaly emails. Publish lag is watched with the runbook command on polling day.
+- **Round 156:** **the Privacy Act small-business exemption applies** (maintainer confirmed). The privacy policy still says plainly what's kept, including access logs with IP addresses kept indefinitely (round 145).
