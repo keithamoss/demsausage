@@ -17,9 +17,11 @@ cd /var/lib/postgresql/scripts
 time ./replace-staging-with-prod.sh
 ```
 
-It dumps production into `dumps/` (create the folder first if it isn't there), renames staging's schema to `<schema>_bak` (dropping the previous backup), and restores the dump in one transaction. If the restore fails, staging's old schema is still there as `<schema>_bak`.
+It dumps production into `dumps/` (create the folder first if it isn't there), renames staging's schema to `<schema>_bak` (dropping the previous backup), and restores the dump in one transaction.
 
-The dump is production's data and `dumps/` isn't git-ignored: delete the file when the refresh is done, and never commit it.
+**If the restore fails,** staging's old schema is still there as `<schema>_bak`, and staging has no live schema. Rename it back (`ALTER SCHEMA "<schema>_bak" RENAME TO "<schema>";`) before retrying: the script starts by dropping `<schema>_bak`, so a re-run would delete that copy.
+
+The dump is production's data: delete it from `dumps/` (git-ignored) when the refresh is done.
 
 ## 2. Migrate
 

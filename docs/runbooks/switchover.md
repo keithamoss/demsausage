@@ -80,6 +80,12 @@ On the Pi:
    docker compose exec $NGINX nginx -s reload
    ```
 4. Stop and remove memcached (and its service in the stack's compose file); drop `MEMCACHED_LOCATION` and `PUBLISH_TO_SINK` from the env file ([publishing.md](publishing.md#the-switchover-clean-up-a25)).
+5. **Republish, timed, as window step 6 will:**
+   ```
+   time docker compose exec $DJANGO django-admin republish_all --force
+   docker compose exec $DJANGO django-admin publish_status
+   ```
+   Repeat `publish_status` until every current election is published at its latest version with no error; record the time from the command to that point.
 
 `staging.` is down from here until step 4. The Pi's nginx image doesn't change, so production's new nginx image isn't tested here: that check is a [go/no-go item](#gono-go-part-1-by-friday-15-january).
 
@@ -110,6 +116,7 @@ Fill this in at the rehearsal and copy the times into doc 20 §5.2 (replacing th
 | 2. Federal 2025 publish | | |
 | 2. `--diff` | | differences, each explained: |
 | 3. A25 and the Pi's nginx | | |
+| 3.5 `republish_all --force` until `publish_status` is clean (window step 6) | | |
 | 4. `staging.` flip, merge to first good response | | |
 | 5. Checks after | | |
 
@@ -128,9 +135,9 @@ Every item ticked, on staging, before the window starts (doc 15 §9.4; doc 20 §
 - [ ] **D6 PR 1 applied before staging planned D5.** D5's staging root reads the secret header from `infra/cloudflare`'s state. Check: `apply-cloudflare` had applied before D5 merged, and staging's `*.cloudfront.net` name returns 403 without the header (`infra/envs/staging/README.md`).
 - [ ] **The site deploy ready for production.** The deploy can run before the production bucket exists ([window step 1](#1-release) re-runs it). Check: D1 applied with `site_buckets` including `demsausage-site-production`; repository variables `SITE_BUCKET_PRODUCTION` and `SITE_DEPLOY_ROLE_ARN_PRODUCTION` and the secret `SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV` set (D7's first step fails without them).
 - [ ] **Logpush delivering to the log bucket (D6).** Check: S3 → the Logpush bucket → `http_requests/` has a folder for today with gzipped files.
-- [ ] **Admin working on its host, with the Mailgun webhook repointed there (round 63).** After the flip the apex no longer reaches Django. Check: Mailgun's webhook URL is on `admin.`, and Mailgun's log shows a test email's delivery event answered with a 200.
+- [ ] **Admin working on its host, with the Mailgun webhook repointed there (round 63).** After the flip the apex no longer reaches Django. Check: on `staging-admin.` after the rehearsal's flip, log in, triage a test stall and see its publish in `publish_status`; Mailgun's webhook URL is on `admin.`, and Mailgun's log shows a test email's delivery event answered with a 200.
 - [ ] **A real-device check of the flipped staging site** through a device cloud: iOS Safari and an older Android at least. Check: the notes name the devices and what was checked.
-- [ ] **The privacy wording approved (B13).**
+- [ ] **The privacy wording approved (B13).** Check: your approval is recorded on B13's PR, and it's merged into `staging`.
 - [ ] **The window prep done (doc 20 §4.1).** Check each:
   - the production env changes drafted on your laptop, never in the repo ([step 2](#2-vm-prep)'s list);
   - the VM's certificate covers `backend.` ([backend-host.md](backend-host.md#1-check-the-certificate-covers-the-host) step 1, run on the VM);
@@ -152,7 +159,7 @@ Every item ticked, on staging, before the window starts (doc 15 §9.4; doc 20 §
   git diff --name-status origin/production origin/staging -- django/demsausage/app/migrations/
   ```
   Each new file (`A`) only adds fields or models; modified files (`M`) are formatting only. On the overnight trial that's `0062_elections_publish_state` (A12).
-- [ ] **If part C has landed:** the functions' sending path verified and a test email delivered.
+- [ ] **If part C has landed:** the functions' sending path verified and a test email delivered. Check: a submission on the flipped staging sends its confirmation email to an allowlisted test address, and Mailgun's log shows it delivered. If part C hasn't landed, write "n/a" in the notes.
 
 ---
 
@@ -240,9 +247,9 @@ curl -s https://backend.democracysausage.org/api/0.1/health/    # {"ok": true} o
 
 On the VM. The running containers stay on the old image throughout; the old site keeps working.
 
-1. Pull the new images (this only downloads; running containers don't change):
+1. Pull the new Django images (this only downloads; running containers don't change). Not nginx: its new image can't start until step 10, so it's pulled there.
    ```
-   docker compose pull
+   docker compose pull $APP
    ```
 2. Migrate, in a one-off container on the new image:
    ```
@@ -329,8 +336,9 @@ curl -sI https://democracysausage.org/ | grep -i '^x-amz-cf-pop\|^via'    # serv
 In this order (A25; [publishing.md](publishing.md#the-switchover-clean-up-a25)):
 
 1. **Remove the public server blocks** from the VM's nginx config: the ones with `include /etc/nginx/django_memcached.conf`. Keep the admin block and `backend_server.conf`. The new nginx image has no `django_memcached.conf`, so it won't start while they're there.
-2. **Start the new nginx image** (pulled in step 4) and check it:
+2. **Pull and start the new nginx image**, then check it:
    ```
+   docker compose pull $NGINX
    docker compose up -d --no-deps $NGINX
    docker compose exec $NGINX nginx -t
    ```
