@@ -17,37 +17,61 @@ The level 3 (component) and level 4 (code) diagrams are left out on purpose. The
 
 ### Key (applies to every flowchart below)
 
+The colours and styling mirror the example diagrams on [c4model.com](https://c4model.com/diagrams/container): white boxes with a coloured outline, and text in the same colour as the outline.
+
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart LR
   P(["<b>Person</b><br/>[Person]<br/><br/>A human user"]):::person
-  S["<b>Software system</b><br/>[Software System]<br/><br/>The system in scope"]:::system
-  C["<b>Container</b><br/>[Container: technology]<br/><br/>What it does"]:::container
+  S("<b>Software system or container</b><br/>[Container: technology]<br/><br/>Part of Democracy Sausage"):::container
   D[("<b>Data store</b><br/>[Container: technology]<br/><br/>What it holds")]:::container
-  X["<b>External system</b><br/>[Software System]<br/><br/>Owned by someone else"]:::external
-  N["<b>Changed in this stage</b><br/>[any element type]<br/><br/>Orange border<br/><i>★ changed in this stage</i>"]:::changed
-  subgraph B[Boundary: system or deployment node]
-    I[" "]:::invisible
+  X("<b>External service</b><br/>[Software System]<br/><br/>A third-party service"):::external
+  Y("<b>External organisation</b><br/>[Software System]<br/><br/>Another organisation's system"):::externalorg
+  N("<b>Changed in this stage</b><br/>[any element type]<br/><br/>Highlighted fill<br/><i>★ changed in this stage</i>"):::changed
+  IN("<b>Infrastructure node</b><br/>[hostname, job or workflow]<br/><br/>Deployment diagrams only"):::node
+  subgraph SB[System boundary: Democracy Sausage]
+    I1[" "]:::invisible
   end
-  P -->|"Relationship: what it does<br/>[protocol]"| S
-  C -.->|"Asynchronous: job, event or alert"| X
+  subgraph PB[Provider boundary: Cloudflare, AWS, DigitalOcean]
+    subgraph NB[Deployment node: account, VM or service]
+      I2[" "]:::invisible
+    end
+  end
+  P -->|"Synchronous request: what it does<br/>[protocol]"| S
+  S -.->|"Asynchronous: job, event, alert or deploy<br/>[protocol]"| X
 
-  classDef person fill:#08427b,stroke:#052e56,color:#fff
-  classDef system fill:#1168bd,stroke:#0b4884,color:#fff
-  classDef container fill:#438dd5,stroke:#2e6295,color:#fff
-  classDef external fill:#999999,stroke:#6b6b6b,color:#fff
-  classDef changed fill:#438dd5,stroke:#f5a623,stroke-width:4px,color:#fff
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  classDef externalorg fill:#fff,stroke:#ed8609,stroke-width:3px,color:#ed8609
+  classDef changed fill:#fff4cc,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef node fill:#fff,stroke:#444444,stroke-width:2px,color:#444444
   classDef invisible fill:none,stroke:none
-  style B fill:none,stroke:#444,stroke-dasharray:5 5
+  style SB fill:none,stroke:#1168bd,stroke-width:2px,color:#1168bd
+  style PB fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style NB fill:none,stroke:#444444,stroke-width:1px,color:#444444
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
 - Every element shows its **name**, its **[type: technology]**, and a short description.
 - Every relationship is one-way and labelled with **what it does**, plus the protocol where that matters.
-- Solid lines are synchronous requests; dotted lines are asynchronous (queued jobs, webhooks, alerts, deploys).
-- Dashed boxes are boundaries: the system in scope on context and container diagrams, deployment nodes (provider, account, host) on deployment diagrams.
-- An **orange border plus "★ changed in this stage"** marks what's new or changed since the previous stage. The text is there so the marking survives colour blindness and black-and-white printing. This isn't part of C4; it's added because these diagrams show change over time.
-- On deployment diagrams, **white boxes** are infrastructure nodes (hostnames, jobs, workflows), and blue boxes are the containers placed on them.
-- Shapes: rounded ends for people, cylinders for data stores, rectangles for everything else. Box sizes carry no meaning; they follow the text.
-- Colours follow the common C4 convention (person `#08427b`, system `#1168bd`, container `#438dd5`, external `#999999`). C4 doesn't require these colours, but they're used the same way in every diagram here.
+- Colours by element type, as on c4model.com:
+  - **green** (`#297e06`): people;
+  - **blue** (`#1168bd`): Democracy Sausage itself, and the containers inside it;
+  - **red** (`#bf101d`): third-party services (Cloudflare, Mapbox, Mailgun, Sentry, Cronitor, Discord);
+  - **orange** (`#ed8609`): other organisations' systems (the electoral commissions);
+  - **grey** (`#444444`): infrastructure nodes, deployment boundaries and every line.
+- Lines: solid lines are synchronous requests; dotted lines are asynchronous (queued jobs, webhooks, alerts, deploys).
+- Boundaries:
+  - a solid blue box is the Democracy Sausage system boundary;
+  - a dotted grey box is a provider or organisation (Cloudflare, AWS, DigitalOcean, GitHub, the maintainer's Pi);
+  - a solid grey box inside one is a deployment node (for example, Amazon S3).
+- **A pale yellow fill plus "★ changed in this stage"** marks what's new or changed since the previous stage. The text is there so the marking survives colour blindness and black-and-white printing. This isn't part of C4; it's added because these diagrams show change over time.
+- Shapes:
+  - rounded ends for people;
+  - cylinders for data stores;
+  - rounded rectangles for everything else.
+- Box sizes carry no meaning; they follow the text.
 - In the sequence diagrams (§6): solid arrows are requests, dashed arrows are responses, open arrowheads are asynchronous messages, and numbers give the order.
 
 ### Acronyms and terms
@@ -86,19 +110,20 @@ flowchart LR
 Scope: the whole Democracy Sausage system. At this level, today and NSW look the same: the people and the outside systems don't change. Only the inside changes, which is what the container diagrams show.
 
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]<br/><br/>Finds sausage sizzles and cake stalls<br/>near a polling place; reports stalls"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]<br/><br/>Load polling places, review<br/>submissions, publish elections"]):::person
   TP(["<b>Third parties</b><br/>[Person]<br/><br/>Media, scripts and link previews<br/>that read the old public API"]):::person
 
-  DS["<b>Democracy Sausage</b><br/>[Software System]<br/><br/>Public map and stall reporting site,<br/>plus the admin site"]:::system
+  DS("<b>Democracy Sausage</b><br/>[Software System]<br/><br/>Public map and stall reporting site,<br/>plus the admin site"):::system
 
-  MB["<b>Mapbox</b><br/>[Software System]<br/><br/>Map tiles and address search"]:::external
-  MG["<b>Mailgun</b><br/>[Software System]<br/><br/>Sends stall emails; posts<br/>delivery webhooks"]:::external
-  SE["<b>Sentry</b><br/>[Software System]<br/><br/>Error reports"]:::external
-  CR["<b>Cronitor</b><br/>[Software System]<br/><br/>Uptime and freshness checks"]:::external
-  DC["<b>Discord</b><br/>[Software System]<br/><br/>Alerts channel, also<br/>the phone push"]:::external
-  EC["<b>Electoral commissions</b><br/>[Software System]<br/><br/>Publish polling place lists"]:::external
+  MB("<b>Mapbox</b><br/>[Software System]<br/><br/>Map tiles and address search"):::external
+  MG("<b>Mailgun</b><br/>[Software System]<br/><br/>Sends stall emails; posts<br/>delivery webhooks"):::external
+  SE("<b>Sentry</b><br/>[Software System]<br/><br/>Error reports"):::external
+  CR("<b>Cronitor</b><br/>[Software System]<br/><br/>Uptime and freshness checks"):::external
+  DC("<b>Discord</b><br/>[Software System]<br/><br/>Alerts channel, also<br/>the phone push"):::external
+  EC("<b>Electoral commissions</b><br/>[Software System]<br/><br/>Publish polling place lists"):::externalorg
 
   PUB -->|"Views the map, reports stalls<br/>[HTTPS]"| DS
   TP -->|"Reads polling places and stalls<br/>[HTTPS, JSON]"| DS
@@ -111,9 +136,11 @@ flowchart TB
   CR -.->|"Posts alerts<br/>[HTTPS webhook]"| DC
   ADM -->|"Downloads polling place files<br/>[HTTPS]"| EC
 
-  classDef person fill:#08427b,stroke:#052e56,color:#fff
-  classDef system fill:#1168bd,stroke:#0b4884,color:#fff
-  classDef external fill:#999999,stroke:#6b6b6b,color:#fff
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef system fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef externalorg fill:#fff,stroke:#ed8609,stroke-width:3px,color:#ed8609
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
 ---
@@ -123,26 +150,27 @@ flowchart TB
 Scope: inside Democracy Sausage as it runs now. Everything public goes through Django on one DigitalOcean VM. Cloudflare is in front but caches almost nothing (it doesn't cache JSON or HTML by default), so nginx and memcached absorb the load.
 
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
   TP(["<b>Third parties</b><br/>[Person]"]):::person
 
-  CF["<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>DNS, proxy, one rate-limit rule;<br/>caches almost nothing"]:::external
+  CF("<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>DNS, proxy, one rate-limit rule;<br/>caches almost nothing"):::external
 
   subgraph DS[Democracy Sausage]
-    WEB["<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Map, search, stall forms"]:::container
-    ADMUI["<b>Admin site</b><br/>[Container: React SPA]<br/><br/>Election and stall management"]:::container
-    NG["<b>Web server</b><br/>[Container: nginx]<br/><br/>Serves both SPAs; answers some API<br/>reads straight from memcached"]:::container
-    API["<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Public API, admin API, auth"]:::container
+    WEB("<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Map, search, stall forms"):::container
+    ADMUI("<b>Admin site</b><br/>[Container: React SPA]<br/><br/>Election and stall management"):::container
+    NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Serves both SPAs; answers some API<br/>reads straight from memcached"):::container
+    API("<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Public API, admin API, auth"):::container
     MC[("<b>Cache</b><br/>[Container: memcached]<br/><br/>Published map GeoJSON, map images")]:::container
     Q[("<b>Job queue</b><br/>[Container: Redis]")]:::container
-    W["<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>Publishes to memcached; Selenium<br/>screenshots; polling place loader"]:::container
+    W("<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>Publishes to memcached; Selenium<br/>screenshots; polling place loader"):::container
     DB[("<b>Database</b><br/>[Container: Postgres on AWS EC2]<br/><br/>Elections, polling places, stalls;<br/>IP allowlist")]:::container
   end
 
-  MB["<b>Mapbox</b><br/>[Software System]"]:::external
-  MG["<b>Mailgun</b><br/>[Software System]"]:::external
+  MB("<b>Mapbox</b><br/>[Software System]"):::external
+  MG("<b>Mailgun</b><br/>[Software System]"):::external
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
@@ -160,10 +188,11 @@ flowchart TB
   WEB -->|"Loads tiles, searches addresses<br/>[HTTPS]"| MB
   API -.->|"Sends emails<br/>[HTTPS API]"| MG
 
-  classDef person fill:#08427b,stroke:#052e56,color:#fff
-  classDef container fill:#438dd5,stroke:#2e6295,color:#fff
-  classDef external fill:#999999,stroke:#6b6b6b,color:#fff
-  style DS fill:none,stroke:#1168bd,stroke-width:2px,stroke-dasharray:5 5
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  style DS fill:none,stroke:#1168bd,stroke-width:2px,color:#1168bd
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
 Staging today is the same stack on a Raspberry Pi, reached through Cloudflare Tunnel at `staging.` hostnames.
@@ -175,17 +204,18 @@ Staging today is the same stack on a Raspberry Pi, reached through Cloudflare Tu
 Scope: the staging environment. Production stays exactly as in §2 until the switchover: nothing is promoted to `production` until then, apart from cherry-picked hotfixes (round 157). The new stack is built and tested here first, in a new AWS account in Sydney, behind Cloudflare Access.
 
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   MNT(["<b>Maintainer</b><br/>[Person]"]):::person
 
   subgraph CFN[Cloudflare: democracysausage.org zone, Free plan]
-    CFS["<b>staging. hostname</b><br/>[Proxy rules]<br/><br/>Access, cache rule,<br/>secret header, Logpush<br/><i>★ changed in this stage</i>"]:::nodechanged
-    CFB["<b>staging-backend. hostname</b><br/>[Proxy rules]<br/><i>★ changed in this stage</i>"]:::nodechanged
-    TUN["<b>Cloudflare Tunnel</b><br/>[Tunnel]"]:::node
+    CFS("<b>staging. hostname</b><br/>[Proxy rules]<br/><br/>Access, cache rule,<br/>secret header, Logpush<br/><i>★ changed in this stage</i>"):::nodechanged
+    CFB("<b>staging-backend. hostname</b><br/>[Proxy rules]<br/><i>★ changed in this stage</i>"):::nodechanged
+    TUN("<b>Cloudflare Tunnel</b><br/>[Tunnel]"):::node
   end
 
   subgraph AWSN[AWS: new account, ap-southeast-2]
-    CFD["<b>CloudFront distribution: staging</b><br/>[CDN + CloudFront Function]<br/><i>★ changed in this stage</i>"]:::changed
+    CFD("<b>CloudFront distribution: staging</b><br/>[CDN + CloudFront Function]<br/><i>★ changed in this stage</i>"):::changed
     subgraph S3N[Amazon S3]
       S3S[("<b>Site bucket</b><br/>[S3]<br/><br/>Public site build<br/><i>★ changed in this stage</i>")]:::changed
       S3L[("<b>Log bucket</b><br/>[S3]<br/><br/>Logpush, kept forever<br/><i>★ changed in this stage</i>")]:::changed
@@ -194,14 +224,14 @@ flowchart TB
   end
 
   subgraph PI[Maintainer's Raspberry Pi: docker]
-    API["<b>API</b><br/>[Container: Django]"]:::container
-    W["<b>Worker</b><br/>[Container: RQ]<br/><br/>Now also publishes to S3<br/><i>★ changed in this stage</i>"]:::changed
+    API("<b>API</b><br/>[Container: Django]"):::container
+    W("<b>Worker</b><br/>[Container: RQ]<br/><br/>Now also publishes to S3<br/><i>★ changed in this stage</i>"):::changed
     DB[("<b>Database</b><br/>[Container: Postgres]<br/><br/>Copy of production")]:::container
   end
 
   subgraph GH[GitHub Actions]
-    TF["<b>Terraform workflow</b><br/>[CI]<br/><br/>Plan on PR, apply on merge<br/><i>★ changed in this stage</i>"]:::nodechanged
-    SD["<b>Site deploy workflow</b><br/>[CI]<br/><i>★ changed in this stage</i>"]:::nodechanged
+    TF("<b>Terraform workflow</b><br/>[CI]<br/><br/>Plan on PR, apply on merge<br/><i>★ changed in this stage</i>"):::nodechanged
+    SD("<b>Site deploy workflow</b><br/>[CI]<br/><i>★ changed in this stage</i>"):::nodechanged
   end
 
   MNT -->|"Uses the site<br/>[HTTPS]"| CFS
@@ -217,16 +247,17 @@ flowchart TB
   TF -.->|"Applies records<br/>[API token]"| CFS
   SD -.->|"Uploads build<br/>[OIDC role]"| S3S
 
-  classDef person fill:#08427b,stroke:#052e56,color:#fff
-  classDef container fill:#438dd5,stroke:#2e6295,color:#fff
-  classDef changed fill:#438dd5,stroke:#f5a623,stroke-width:4px,color:#fff
-  classDef node fill:#fff,stroke:#444,color:#222
-  classDef nodechanged fill:#fff,stroke:#f5a623,stroke-width:4px,color:#222
-  style CFN fill:none,stroke:#444,stroke-dasharray:5 5
-  style AWSN fill:none,stroke:#444,stroke-dasharray:5 5
-  style S3N fill:none,stroke:#888,stroke-dasharray:3 3
-  style PI fill:none,stroke:#444,stroke-dasharray:5 5
-  style GH fill:none,stroke:#444,stroke-dasharray:5 5
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef changed fill:#fff4cc,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef node fill:#fff,stroke:#444444,stroke-width:2px,color:#444444
+  classDef nodechanged fill:#fff4cc,stroke:#444444,stroke-width:2px,color:#444444
+  style CFN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style AWSN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style S3N fill:none,stroke:#444444,stroke-width:1px,color:#444444
+  style PI fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style GH fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
 What exists by the end of this stage (doc 20 §2): the AWS account baseline, Terraform and CI, the staging stack, the publisher (parts A12-A17, A24), the site reading files (part B), and the production stack applied but not yet live (D8, applied in the switchover window).
@@ -238,27 +269,28 @@ What exists by the end of this stage (doc 20 §2): the AWS account baseline, Ter
 Scope: inside Democracy Sausage during NSW. Reads come from published static files and never touch Django. Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
 
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
   TP(["<b>Third parties</b><br/>[Person]"]):::person
 
   subgraph DS[Democracy Sausage]
-    WEB["<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Reads published files;<br/>posts writes cross-origin<br/><i>★ changed in this stage</i>"]:::changed
-    EDGE["<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old API URLs and app routes to files<br/><i>★ changed in this stage</i>"]:::changed
+    WEB("<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Reads published files;<br/>posts writes cross-origin<br/><i>★ changed in this stage</i>"):::changed
+    EDGE("<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old API URLs and app routes to files<br/><i>★ changed in this stage</i>"):::changed
     FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Site build, versioned election data,<br/>compat copies, map images<br/><i>★ changed in this stage</i>")]:::changed
-    ADMUI["<b>Admin site</b><br/>[Container: React SPA]"]:::container
-    NG["<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall and opt-out routes only<br/><i>★ changed in this stage</i>"]:::changed
-    API["<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Admin API, stall writes"]:::container
+    ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
+    NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall and opt-out routes only<br/><i>★ changed in this stage</i>"):::changed
+    API("<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Admin API, stall writes"):::container
     Q[("<b>Job queue</b><br/>[Container: Redis]")]:::container
-    W["<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>publish_election writes files to S3;<br/>second queue: screenshots, loader<br/><i>★ changed in this stage</i>"]:::changed
+    W("<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>publish_election writes files to S3;<br/>second queue: screenshots, loader<br/><i>★ changed in this stage</i>"):::changed
     DB[("<b>Database</b><br/>[Container: Postgres on AWS EC2]")]:::container
     LOGS[("<b>Access logs</b><br/>[Container: S3]<br/><br/>Every Cloudflare request field, forever<br/><i>★ changed in this stage</i>")]:::changed
   end
 
-  CF["<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>Caches by origin headers; adds the<br/>secret header; rate limits backend."]:::external
-  MB["<b>Mapbox</b><br/>[Software System]"]:::external
-  MG["<b>Mailgun</b><br/>[Software System]"]:::external
+  CF("<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>Caches by origin headers; adds the<br/>secret header; rate limits backend."):::external
+  MB("<b>Mapbox</b><br/>[Software System]"):::external
+  MG("<b>Mailgun</b><br/>[Software System]"):::external
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
@@ -280,11 +312,12 @@ flowchart TB
   API -.->|"Sends emails<br/>[HTTPS API]"| MG
   MG -.->|"Posts delivery webhooks to the admin host<br/>[HTTPS]"| CF
 
-  classDef person fill:#08427b,stroke:#052e56,color:#fff
-  classDef container fill:#438dd5,stroke:#2e6295,color:#fff
-  classDef changed fill:#438dd5,stroke:#f5a623,stroke-width:4px,color:#fff
-  classDef external fill:#999999,stroke:#6b6b6b,color:#fff
-  style DS fill:none,stroke:#1168bd,stroke-width:2px,stroke-dasharray:5 5
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef changed fill:#fff4cc,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  style DS fill:none,stroke:#1168bd,stroke-width:2px,color:#1168bd
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
 If Django or Postgres is down in this stage, the map and every read keep working, at the last published version. Submissions, edits and admin fail until it's back (doc 15 §1).
@@ -296,16 +329,17 @@ If Django or Postgres is down in this stage, the map and every read keep working
 Scope: the production environment from the switchover. This maps the containers in §4 onto the infrastructure they run on, across three providers. Staging (§3) has the same shape, with the Pi in place of the DigitalOcean VM and EC2.
 
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   subgraph CFN[Cloudflare: democracysausage.org zone, Free plan]
-    H1["<b>democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Cache rule: follow origin headers;<br/>transform rule: secret header"]:::node
-    H2["<b>backend.democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Rate-limit rule"]:::node
-    H3["<b>admin.democracysausage.org</b><br/>[Proxied hostname]"]:::node
-    LP["<b>Logpush job</b><br/>[HTTP requests dataset]"]:::node
+    H1("<b>democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Cache rule: follow origin headers;<br/>transform rule: secret header"):::node
+    H2("<b>backend.democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Rate-limit rule"):::node
+    H3("<b>admin.democracysausage.org</b><br/>[Proxied hostname]"):::node
+    LP("<b>Logpush job</b><br/>[HTTP requests dataset]"):::node
   end
 
   subgraph AWSN[AWS: new account, ap-southeast-2, managed by Terraform]
-    EDGE["<b>Edge</b><br/>[CloudFront, price class All,<br/>CloudFront Function, custom 404]"]:::container
+    EDGE("<b>Edge</b><br/>[CloudFront, price class All,<br/>CloudFront Function, custom 404]"):::container
     subgraph S3N[Amazon S3]
       SITE[("<b>Site bucket</b>")]:::container
       DATA[("<b>Data bucket</b><br/>prevent_destroy")]:::container
@@ -314,10 +348,10 @@ flowchart TB
   end
 
   subgraph DO[DigitalOcean: one VM, docker]
-    NG["<b>Web server</b><br/>[nginx]"]:::container
-    API["<b>API</b><br/>[Django, gunicorn]"]:::container
+    NG("<b>Web server</b><br/>[nginx]"):::container
+    API("<b>API</b><br/>[Django, gunicorn]"):::container
     Q[("<b>Job queue</b><br/>[Redis]")]:::container
-    W["<b>Worker</b><br/>[RQ, Selenium]"]:::container
+    W("<b>Worker</b><br/>[RQ, Selenium]"):::container
   end
 
   subgraph AWSOLD[AWS: existing account]
@@ -325,9 +359,9 @@ flowchart TB
   end
 
   subgraph GH[GitHub Actions]
-    TF["<b>Terraform workflow</b><br/>apply-production role"]:::node
-    SD["<b>Site deploy workflow</b>"]:::node
-    CD["<b>Production CI/CD</b><br/>[pushes images to Docker Hub]"]:::node
+    TF("<b>Terraform workflow</b><br/>apply-production role"):::node
+    SD("<b>Site deploy workflow</b>"):::node
+    CD("<b>Production CI/CD</b><br/>[pushes images to Docker Hub]"):::node
   end
 
   H1 -->|"Forwards cache misses<br/>[HTTPS]"| EDGE
@@ -346,17 +380,18 @@ flowchart TB
   SD -.->|"Uploads the build<br/>[S3 API, OIDC role]"| SITE
   CD -.->|"Builds images the VM pulls<br/>[Docker Hub]"| NG
 
-  classDef container fill:#438dd5,stroke:#2e6295,color:#fff
-  classDef node fill:#fff,stroke:#444,color:#222
-  style CFN fill:none,stroke:#444,stroke-dasharray:5 5
-  style AWSN fill:none,stroke:#444,stroke-dasharray:5 5
-  style S3N fill:none,stroke:#888,stroke-dasharray:3 3
-  style DO fill:none,stroke:#444,stroke-dasharray:5 5
-  style AWSOLD fill:none,stroke:#444,stroke-dasharray:5 5
-  style GH fill:none,stroke:#444,stroke-dasharray:5 5
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef node fill:#fff,stroke:#444444,stroke-width:2px,color:#444444
+  style CFN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style AWSN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style S3N fill:none,stroke:#444444,stroke-width:1px,color:#444444
+  style DO fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style AWSOLD fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style GH fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-White boxes are infrastructure (hostnames, jobs, workflows); blue boxes are the containers from §4, placed on the node they run on. The database is reached over the internet from the VM, limited by an IP allowlist.
+Grey boxes are infrastructure nodes (hostnames, jobs, workflows); blue boxes are the containers from §4, placed on the node they run on. The database is reached over the internet from the VM, limited by an IP allowlist.
 
 ---
 
@@ -367,6 +402,7 @@ C4 allows dynamic diagrams as sequence diagrams. These show the two flows the NS
 ### 6.1 Publishing an election after an admin edit
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
 sequenceDiagram
   autonumber
   actor A as Admin
@@ -394,6 +430,7 @@ sequenceDiagram
 ### 6.2 A member of the public submits a stall
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
 sequenceDiagram
   autonumber
   actor P as Public site
@@ -422,27 +459,28 @@ sequenceDiagram
 Scope: inside Democracy Sausage once part C, the serverless write path, lands (if it didn't for NSW). Decided in outline only (doc 15 §13). Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. The election-period database moves to a managed service; between elections it lives on the maintainer's Raspberry Pi. The provider (RDS or DigitalOcean) is still open (doc 15 §10).
 
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
 
-  CF["<b>Cloudflare</b><br/>[Software System]<br/><br/>Reads as in NSW; write hostname<br/>with Turnstile and a rate limit"]:::external
+  CF("<b>Cloudflare</b><br/>[Software System]<br/><br/>Reads as in NSW; write hostname<br/>with Turnstile and a rate limit"):::external
 
   subgraph DS[Democracy Sausage]
-    WEB["<b>Public site</b><br/>[Container: React SPA]"]:::container
-    EDGE["<b>Edge</b><br/>[Container: CloudFront + Function]"]:::container
+    WEB("<b>Public site</b><br/>[Container: React SPA]"):::container
+    EDGE("<b>Edge</b><br/>[Container: CloudFront + Function]"):::container
     FILES[("<b>Published files</b><br/>[Container: S3]")]:::container
-    GW["<b>Write API</b><br/>[Container: API Gateway]<br/><i>★ changed in this stage</i>"]:::changed
-    FN["<b>Write functions</b><br/>[Container: Python Lambdas]<br/><br/>Submit, token read, edit,<br/>opt-out, notifier<br/><i>★ changed in this stage</i>"]:::changed
+    GW("<b>Write API</b><br/>[Container: API Gateway]<br/><i>★ changed in this stage</i>"):::changed
+    FN("<b>Write functions</b><br/>[Container: Python Lambdas]<br/><br/>Submit, token read, edit,<br/>opt-out, notifier<br/><i>★ changed in this stage</i>"):::changed
     DDB[("<b>Stall store</b><br/>[Container: DynamoDB]<br/><br/>Stalls by ULID<br/><i>★ changed in this stage</i>")]:::changed
     SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]<br/><i>★ changed in this stage</i>")]:::changed
-    ADMUI["<b>Admin site</b><br/>[Container: React SPA]"]:::container
-    API["<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"]:::changed
-    W["<b>Worker</b><br/>[Container: RQ on the VM]<br/><br/>Publish, screenshots, loader"]:::container
+    ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
+    API("<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"):::changed
+    W("<b>Worker</b><br/>[Container: RQ on the VM]<br/><br/>Publish, screenshots, loader"):::container
     DB[("<b>Database</b><br/>[Container: managed Postgres in elections,<br/>Pi between]<br/><i>★ changed in this stage</i>")]:::changed
   end
 
-  MG["<b>Mailgun, then SES</b><br/>[Software System]"]:::external
+  MG("<b>Mailgun, then SES</b><br/>[Software System]"):::external
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
@@ -459,11 +497,12 @@ flowchart TB
   API -->|"Reads and writes<br/>[SQL]"| DB
   W -.->|"Publishes election files<br/>[S3 API]"| FILES
 
-  classDef person fill:#08427b,stroke:#052e56,color:#fff
-  classDef container fill:#438dd5,stroke:#2e6295,color:#fff
-  classDef changed fill:#438dd5,stroke:#f5a623,stroke-width:4px,color:#fff
-  classDef external fill:#999999,stroke:#6b6b6b,color:#fff
-  style DS fill:none,stroke:#1168bd,stroke-width:2px,stroke-dasharray:5 5
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef changed fill:#fff4cc,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  style DS fill:none,stroke:#1168bd,stroke-width:2px,color:#1168bd
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
 Django's public stall endpoints and the `backend.` hostname are removed when the site's `VITE_API_BASE_URL` moves to the write API (doc 15 §6.0a).
@@ -475,22 +514,23 @@ Django's public stall endpoints and the `backend.` hostname are removed when the
 Scope: doc 16's sketch, following Mapa's pattern. Every piece that needs a server today moves to managed services, then the VM is switched off. The phase order is in doc 16 §6.
 
 ```mermaid
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
 
   subgraph DS[Democracy Sausage: all in AWS]
-    WEB["<b>Public site</b><br/>[Container: SPA on S3 + CloudFront]"]:::container
+    WEB("<b>Public site</b><br/>[Container: SPA on S3 + CloudFront]"):::container
     FILES[("<b>Published files</b><br/>[Container: S3]")]:::container
-    WR["<b>Write API</b><br/>[Container: API Gateway + Lambdas]"]:::container
+    WR("<b>Write API</b><br/>[Container: API Gateway + Lambdas]"):::container
     DDB[("<b>Stall store</b><br/>[Container: DynamoDB]")]:::container
     SQS[("<b>Ingest queue</b><br/>[Container: SQS]")]:::container
-    ADMUI["<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"]:::changed
-    API["<b>Admin API</b><br/>[Container: Django in Lambda]<br/><br/>Dual-stack VPC, no NAT,<br/>IPv6 to Postgres<br/><i>★ changed in this stage</i>"]:::changed
-    ING["<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"]:::changed
-    PUBL["<b>Publisher</b><br/>[Container: SQS on commit +<br/>EventBridge sweep]<br/><i>★ changed in this stage</i>"]:::changed
-    IMG["<b>Map images</b><br/>[Container: Pillow, no Selenium]<br/><i>★ changed in this stage</i>"]:::changed
-    LOAD["<b>Loader</b><br/>[Container: Lambda or Fargate]<br/><i>★ changed in this stage</i>"]:::changed
+    ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
+    API("<b>Admin API</b><br/>[Container: Django in Lambda]<br/><br/>Dual-stack VPC, no NAT,<br/>IPv6 to Postgres<br/><i>★ changed in this stage</i>"):::changed
+    ING("<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
+    PUBL("<b>Publisher</b><br/>[Container: SQS on commit +<br/>EventBridge sweep]<br/><i>★ changed in this stage</i>"):::changed
+    IMG("<b>Map images</b><br/>[Container: Pillow, no Selenium]<br/><i>★ changed in this stage</i>"):::changed
+    LOAD("<b>Loader</b><br/>[Container: Lambda or Fargate]<br/><i>★ changed in this stage</i>"):::changed
     DB[("<b>Database</b><br/>[Container: Postgres, managed in<br/>elections, Pi between]")]:::container
   end
 
@@ -511,11 +551,12 @@ flowchart TB
   API -.->|"Starts a load"| LOAD
   LOAD -->|"Writes polling places<br/>[SQL]"| DB
 
-  classDef person fill:#08427b,stroke:#052e56,color:#fff
-  classDef container fill:#438dd5,stroke:#2e6295,color:#fff
-  classDef changed fill:#438dd5,stroke:#f5a623,stroke-width:4px,color:#fff
-  classDef external fill:#999999,stroke:#6b6b6b,color:#fff
-  style DS fill:none,stroke:#1168bd,stroke-width:2px,stroke-dasharray:5 5
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef changed fill:#fff4cc,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  style DS fill:none,stroke:#1168bd,stroke-width:2px,color:#1168bd
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
 What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, and cron (doc 16 §6). Open questions, such as egress from a VPC with no NAT, sessions and Postgres hosting, are in doc 16 §3-§7.
@@ -540,5 +581,5 @@ What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashb
 
 - Each diagram was checked against the C4 [notation guidance](https://c4model.com/diagrams/notation) and the [diagram review checklist](https://c4model.com/diagrams/checklist), and infrastructure follows Simon Brown's advice to [favour deployment diagrams over infrastructure diagrams](https://dev.to/simonbrown/cloud-architecture-diagrams-3pbm).
 - The style follows the C4 model's notation guidance: every diagram has a title stating its type and scope, a key, one-way labelled relationships, and elements showing name, type, technology and description. Each diagram stays at one level of abstraction, and infrastructure is shown in deployment diagrams (containers placed on deployment nodes) rather than as a wall of cloud icons.
-- They use Mermaid `flowchart` with C4 colours rather than Mermaid's own `C4Context`/`C4Container` syntax, which is still experimental and lays out poorly on GitHub. The dynamic diagrams use Mermaid `sequenceDiagram`, one of the forms C4 allows.
+- They use Mermaid `flowchart`, styled after the c4model.com examples, rather than Mermaid's own `C4Context`/`C4Container` syntax, which is still experimental and lays out poorly on GitHub. The dynamic diagrams use Mermaid `sequenceDiagram`, one of the forms C4 allows.
 - Before changing a diagram, render it locally (for example with `@mermaid-js/mermaid-cli`) to check that it parses and reads well; GitHub shows a parse error in place of a broken diagram.
