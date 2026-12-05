@@ -32,22 +32,22 @@ For NSW the public map becomes a **static site reading published files** from Am
 | Constraint | Detail |
 |---|---|
 | People | One maintainer, part-time. Code is mostly written by AI agents (Claude, GitHub Copilot) from drafted issues, reviewed by the maintainer. |
-| Budget | Estimated AWS cost is well under US$1 a month, even in an election month (doc 15 §7). The new account has a US$20 monthly budget alert and a cost-anomaly alert. The original goal was at most US$5 idle and US$30 in an election month. |
+| Budget | Estimated AWS cost is well under US$1 a month, even in an election month (doc 15 §7). The new account has a US$20 monthly budget alert and a cost-anomaly alert. |
 | Deadline | Switchover by 16-17 January 2027; polling day 27 March 2027 can't move. |
-| Load | Near zero most of the year, with a sharp spike on polling day. Estimate for NSW, scaled from Victoria 2022 by population at each election (about 1.3x: Victoria 6.6M in 2022, NSW about 8.8M by March 2027, ABS): about 2.8M requests and 75 GB at Cloudflare in the election month, a third of it on polling day. CloudFront sees about 0.5M requests, because Cloudflare serves the rest from cache. |
+| Load | Near zero most of the year, with a sharp spike on polling day. Estimate for NSW, scaled from Victoria's November 2026 election by population (about 1.2x: Victoria about 7.2M, NSW about 8.8M by March 2027, ABS): about 2.6M requests and 70 GB at Cloudflare in the election month, a third of it on polling day. CloudFront sees about 0.5M requests, because Cloudflare serves the rest from cache. |
 | Outages | Reads must survive a VM or database outage. Submissions may fail during one for NSW. |
 | Freshness | Ideally 5-15 seconds from an admin approval to the public map; 30-60 seconds is acceptable. |
 | Database | Postgres accepts connections only from allowlisted IPs. Nothing may need an open database. |
 | Data residency | Australia (Sydney) preferred. |
 | Old API users | The fixed `/api/0.1` read URLs keep working for third parties. |
-| Agents | Build agents get synthetic data only and never hold staging or production credentials. |
+| Agents | Build agents get synthetic data only and hold nothing that can change staging or production. Their PRs can run read-only Terraform plans and Cloudflare reads. |
 
 ### 1.4 Decisions already taken
 
 | # | Decision | Why | Considered instead |
 |---|---|---|---|
 | 1 | **The public map reads versioned static files** from S3 | Survives VM outages, costs almost nothing, scales for polling day without capacity planning | Better caching in front of Django; a full serverless rebuild |
-| 2 | **Cloudflare Free stays in front; CloudFront and S3 sit behind it** in a new AWS account | Cloudflare already runs DNS, caching, the rate limit and logs for free; S3 and CloudFront are reliable, cheap object storage with private-bucket access control | Cloudflare-only (R2, Workers); AWS-only (Route 53, WAF) |
+| 2 | **Cloudflare Free stays in front; CloudFront and S3 sit behind it** in a new AWS account | Cloudflare already runs DNS, caching, the rate limit and logs for free. On the Free plan it can't fetch from a private S3 bucket (the needed host override is Enterprise-only), so CloudFront with Origin Access Control sits between them | Cloudflare-only (R2, Workers); AWS-only (Route 53, WAF) |
 | 3 | **Submissions stay in Django for NSW,** through a new `backend.` hostname | The serverless write path (Lambda, DynamoDB, SQS) is too much to build safely by January; it's a stretch goal, otherwise done before the federal election | Building the serverless write path now |
 | 4 | **Publishing stays in Django's existing job queue:** each publish writes a new version folder, then updates `elections.json` last | No visitor ever sees half a publish; version files can be cached for a year | Publishing from Lambda; overwriting files in place |
 | 5 | **Admin stays on the VM, with no AWS involvement** | Keeps the change small; admin is a handful of people | Moving admin now |
@@ -65,7 +65,7 @@ The serverless write path, moving admin off the VM, retiring the VM, moving the 
 
 ## 2. Stall lifecycle
 
-How a stall report moves from a member of the public to the map. Everything here is as the code works today. The only NSW change is that approval now triggers a publish to S3 instead of refreshing a cache.
+How a stall report moves from a member of the public to the map. Everything here is as the code works today, except that for NSW approval triggers a publish to S3 instead of refreshing a cache, edit and opt-out links point at `backend.`, and "closed" follows the new open rule (open until the end of polling day in the state's time zone).
 
 Who can submit:
 - **stall owners**, about their own stall;
@@ -104,18 +104,15 @@ stateDiagram-v2
     No email is sent.
   end note
   note left of Closed
-    Edit links now say the election
-    has finished. The record is kept.
+    Not a stored status: worked out
+    from the election date. Edit links
+    say the election has finished.
   end note
 ```
 
 Things a reviewer might not expect:
 - **The map shows the polling place, not the stall report.** Approving copies the report's details onto the polling place. So if an approved stall is edited, the map keeps showing the approved details until an admin approves the edit.
-- **Approval has three kinds:**
-  - merged automatically into the polling place's details;
-  - merged by hand;
-  - for a report with a location but no matching polling place, added as an "unofficial" polling place.
-- **Two admins can't approve the same report:** a second approval is refused with "already approved by ...".
+- **Before polling places are loaded** (about 20 February, after submissions open), reports with a location are approved as "unofficial" polling places.
 
 ### 2.2 Who does what (NSW)
 
@@ -171,7 +168,8 @@ gantt
     Switchover to the static map   :milestone, m1, 2027-01-16, 1d
     Code freeze                    :freeze, 2027-02-27, 2027-03-31
   section Election
-    Election set up, polling places loaded :setup, 2027-01-18, 2027-02-06
+    Election set up                        :setup, 2027-01-18, 2027-02-06
+    Polling places loaded                  :milestone, m4, 2027-02-20, 1d
     Submissions open, admins triage        :open, 2027-02-06, 2027-03-27
     Dress rehearsal on staging             :milestone, m2, 2027-02-20, 2d
     Polling-day change freeze              :crit, cf, 2027-03-20, 2027-03-29
@@ -182,8 +180,9 @@ gantt
 
 | Stage | What happens | Parts of the system that matter |
 |---|---|---|
-| Set up | An admin creates the election (hidden until announced) and loads polling places from the NSW Electoral Commission's files with the loader | Admin site, Django, the loader job, Postgres, the publisher |
-| Submissions open | The election shows on the map; reports arrive and are triaged; every approval publishes | Everything in §2; the static map and its caches |
+| Set up | An admin creates the election (hidden until announced) | Admin site, Django, the publisher |
+| Submissions open | The election shows on the map; reports arrive and are triaged; every approval publishes. Until polling places are loaded, located reports become unofficial polling places | Everything in §2; the static map and its caches |
+| Polling places loaded | About 20 February, from the NSW Electoral Commission's files, with submissions already open | The loader job, Postgres, the publisher |
 | Dress rehearsal | A polling-day load test and runbook practice on staging | Staging (the Raspberry Pi and the staging AWS stack) |
 | Code freeze | From 27 February: fixes only; loader and publisher fixes are exempt | The release process (§7) |
 | Polling-day change freeze | Urgent fixes only, 20-29 March | Runbooks (doc 20, D14) |
@@ -220,7 +219,7 @@ flowchart TB
 
   subgraph CFZ[Cloudflare: TLS ends here]
     CFR("<b>democracysausage.org</b><br/>[proxied hostname]<br/><br/>Adds the secret origin header"):::node
-    CFB("<b>backend.democracysausage.org</b><br/>[proxied hostname]<br/><br/>Rate-limit rule"):::node
+    CFB("<b>backend.democracysausage.org</b><br/>[proxied hostname]<br/><br/>Rate limit: 5 requests per 10 s<br/>per IP on public write paths"):::node
     CFA("<b>admin.democracysausage.org</b><br/>[proxied hostname]"):::node
   end
 
@@ -275,20 +274,23 @@ flowchart TB
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-Every boundary box is a place where something is checked. The red dotted box is the untrusted internet. Staging has the same shape, with Cloudflare Access (a login) in front of every staging hostname and a Cloudflare Tunnel to the Raspberry Pi, so the Pi has no open inbound ports.
+Every boundary box is a place where something is checked. The red dotted box is the untrusted internet. Staging has the same shape, with a Cloudflare Tunnel to the Raspberry Pi (no open inbound ports). D6 adds Cloudflare Access (a login) in front of `staging.`, `staging-admin.` and `preview.`. `staging-backend.` stays public, because writes carry no credentials and test emails link to it, so it's protected only by the nginx route list and the rate limit.
 
 ### 4.2 Credentials
 
 | Credential | Lets its holder | Held by | Notes |
 |---|---|---|---|
 | Secret origin header | Reach CloudFront at all | Cloudflare (transform rule), CloudFront Function | Generated by Terraform. Stops people bypassing Cloudflare's cache and logs. |
-| Worker IAM user key | Write to one environment's data bucket | The VM's secrets file | One per environment; created by hand so it isn't in Terraform state; rotated after NSW or on any suspected leak |
+| Worker IAM user key | Write to one environment's data bucket | The VM's secrets file (production) and the Pi's (staging) | One per environment; created by hand so it isn't in Terraform state; rotated after NSW or on any suspected leak |
 | GitHub OIDC roles | Plan or apply Terraform; deploy the site | GitHub Actions workflows, by branch or environment | No long-lived AWS keys in GitHub. The plan role is denied the log and CloudTrail buckets. |
 | Cloudflare API tokens | Read the zone (plans) or edit it (applies) | GitHub secrets; the edit token only in the `cloudflare-apply` environment, limited to `staging` | |
 | Edit link token and signature | Edit one stall | The submitter's email inbox | Sent in the "thanks" email. Doesn't expire until the election closes. |
 | Admin login | Triage stalls, manage elections | Google or Microsoft accounts on an allowlist | A19 removes a possible Microsoft login takeover |
 | Mailgun webhook signing key | Post delivery events | Mailgun, checked by Django | |
 | Database password | Read and write everything | The VM's and Pi's secrets files | Plus the IP allowlist |
+| Cloudflare Access service token | Get past Access to staging, which holds a copy of production's personal data | The Pi's secrets file (the screenshot job uses it) | New for NSW; created by hand |
+| Mailgun API key | Send email as the project | The VM's and Pi's secrets files | |
+| Discord webhook URL | Post to the admins' channel | The VM's and Pi's secrets files | |
 
 ### 4.3 Network controls outside AWS
 
@@ -298,7 +300,7 @@ Every boundary box is a place where something is checked. The red dotted box is 
 | DigitalOcean VM, SSH | How the maintainer gets in | **To confirm** |
 | EC2 database, security group | Postgres port open only to allowlisted IPs (the VM, the Pi, and Mapa, another of the maintainer's projects that shares the database host) | Exists today. It's managed outside this repo (possibly in Mapa's AWS account, doc 16). |
 | Database TLS | Encrypt connections to Postgres | Planned behind a setting in A18, once both databases are confirmed to have TLS on |
-| Raspberry Pi (staging) | No inbound ports; Cloudflare Tunnel plus Access | Exists |
+| Raspberry Pi (staging) | No inbound ports; Cloudflare Tunnel; Access on the staging hostnames except `staging-backend.` | Tunnel exists; Access added by D6 |
 | Docker on the VM | Only nginx should publish ports; Django, Redis and the worker stay on the internal network | **To confirm** on the VM (the production compose file isn't in the repo) |
 
 ### 4.4 Known gaps
@@ -324,8 +326,8 @@ flowchart LR
   ADM(["<b>Admin</b><br/>[Person]"]):::person
 
   subgraph DS[Democracy Sausage]
-    PG[("<b>Postgres</b><br/><br/>Submitter emails; IP on each stall change;<br/>admin names and emails; Mailgun events")]:::container
-    LOGS[("<b>Access logs in S3</b><br/><br/>Every request with IP, kept forever")]:::changed
+    PG[("<b>Postgres</b><br/><br/>Submitter emails; IP on every change;<br/>admin names and emails; venue contacts;<br/>Mailgun events")]:::container
+    LOGS[("<b>Access logs in S3</b><br/><br/>Cloudflare: every request with IP, forever.<br/>CloudFront: cache misses, 30 days")]:::changed
     PUBF[("<b>Published files</b><br/><br/>Public stall details only;<br/>no emails or IPs")]:::changed
   end
 
@@ -353,12 +355,14 @@ flowchart LR
 | Data | Where | Kept for | Notes |
 |---|---|---|---|
 | Submitter email | Postgres (stall and its history); Mailgun's logs; staging's copy on the Pi | Indefinitely; there's no deletion job in the code | Never published. Once A10 lands, staging only emails an allowlist, so real submitters are never emailed from staging. |
-| Submitter IP address | Postgres (each change to a stall is recorded with the IP) | Indefinitely | |
+| Submitter and admin IP addresses | Postgres (every change to any tracked record is stored in its history with the IP) | Indefinitely | |
+| Submitter IP address | nginx logs on the VM, for `backend.` and admin | As today | |
 | Visitor IP address | Cloudflare request logs in S3 | **Forever** (moved to cheaper storage after 90 days) | A decision (§1.4 #8); the privacy wording on the site is updated at the switchover to say so |
 | Visitor IP address | CloudFront logs (Cloudflare's cache misses only; the visitor's IP is in the `X-Forwarded-For` field) | 30 days | |
 | Errors with IP and user | Sentry | Sentry's retention | Django sends personal data to Sentry (`send_default_pii=True`). The browser SDK doesn't turn that on, but its feedback dialog lets a visitor add their name and email. |
 | Session recordings | Sentry Session Replay, from the public site | Sentry's retention | **On today** (0.5% of sessions, all sessions with an error), with all text masked. Removed by B11, because the stall form holds names and emails |
 | Admin identity | Postgres (users; who triaged each stall) | Indefinitely | From Google or Microsoft login |
+| Venue contact emails | Postgres (the polling-place contacts register) | Indefinitely | Admin only |
 | Email delivery events | Postgres (Mailgun webhook payloads, which include the recipient address) | Indefinitely | |
 | Stall details | Published files, public | Forever, as a record | Name, description, opening hours, website, the food on offer. Submitter-only fields are hidden (A9). |
 
@@ -438,4 +442,6 @@ flowchart TB
 
 - **Until the switchover (16 January), nothing is promoted to production** except cherry-picked urgent fixes (doc 20 §7). The switchover itself is one planned release in a window of about 4-5 hours (doc 20 §5).
 - **Both environments apply Terraform automatically on merge.** The data and log buckets are protected from accidental deletion (`prevent_destroy`).
+- **One Cloudflare zone serves both environments,** and it's applied on merges to `staging` (Free allows one zone and one ruleset per phase). So a staging merge can change production's DNS and rules; those PRs get the maintainer's closest review.
+- **Rollback:** before the switchover's DNS flip, rollback means restarting the old images. After it, there's no going back to Django for reads; problems are fixed forward (doc 20 §5).
 

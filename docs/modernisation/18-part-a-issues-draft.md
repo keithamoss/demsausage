@@ -433,6 +433,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - Add `queue_election_publish(election_id)`. It registers one `transaction.on_commit` callback that increments `Elections.data_version` with an `F()` update, sets `data_changed_at`, then enqueues the job. **The bump happens after commit, not inside the caller's transaction:** a bump inside would row-lock the election for the rest of that transaction. `approve` sends email inside its transaction (`stall_views.py:182, 238`) and the loader migrates in one transaction (`loader.py:2091-2096`), so every other approval for that election would wait, including during the NSW load (~20 Feb, submissions open). The cost is at most one extra publish.
 - Replace every call site above with it.
 - Add a regression test for `approve` (`stall_views.py:181-241`): the job must see the approved data.
+- Lock the stall row in `approve` with `select_for_update()`, as `decline` already does (`stall_views.py:247`), so two simultaneous approvals can't both succeed and send two emails.
 
 **Acceptance:**
 - Tests show no job is queued when the transaction rolls back, and that the job sees the committed data.

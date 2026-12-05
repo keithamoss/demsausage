@@ -299,7 +299,7 @@ flowchart TB
     EDGE("<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old API URLs and app routes to files<br/><i>★ changed in this stage</i>"):::changed
     FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Site build, versioned election data,<br/>compat copies, map images<br/><i>★ changed in this stage</i>")]:::changed
     ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
-    NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall and opt-out routes only<br/><i>★ changed in this stage</i>"):::changed
+    NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall, opt-out and health routes only<br/><i>★ changed in this stage</i>"):::changed
     API("<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Admin API, stall writes"):::container
     Q[("<b>Job queue</b><br/>[Container: Redis]")]:::container
     W("<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>publish_election writes files to S3;<br/>second queue: screenshots, loader<br/><i>★ changed in this stage</i>"):::changed
@@ -330,8 +330,11 @@ flowchart TB
   API -.->|"Sends emails<br/>[HTTPS API]"| MG
   MG -.->|"Posts delivery webhooks to the admin host<br/>[HTTPS via Cloudflare]"| NG
   WEB -.->|"Reports errors<br/>[HTTPS]"| MON
-  API -.->|"Reports errors<br/>[HTTPS]"| MON
+  API -.->|"Reports errors; posts new-stall<br/>messages to Discord [HTTPS]"| MON
+  W -.->|"Map image alarm<br/>[HTTPS, to Discord]"| MON
+  W -.->|"Screenshots load the public map<br/>[HTTPS via Cloudflare, headless Firefox]"| EDGE
   MON -.->|"Cronitor checks elections.json and a map image<br/>[HTTPS via Cloudflare]"| EDGE
+  MON -.->|"Cronitor checks /api/0.1/health/<br/>[HTTPS via Cloudflare, backend.]"| NG
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
   classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
@@ -400,6 +403,7 @@ flowchart TB
   Q -.->|"Delivers jobs"| W
   W -->|"Reads<br/>[SQL]"| DB
   W -.->|"Writes files<br/>[S3 API, IAM user key]"| DATA
+  W -.->|"Screenshots load the public map<br/>[HTTPS, headless Firefox]"| H1
   TF -.->|"Applies infrastructure<br/>[AWS API, OIDC role]"| EDGE
   SD -.->|"Uploads the build<br/>[S3 API, OIDC role]"| SITE
   CD -.->|"Builds images the VM pulls<br/>[Docker Hub]"| NG
@@ -447,8 +451,9 @@ sequenceDiagram
   Q-)W: Delivers the job
   W->>DB: Reads the election's booths and stalls
   W->>S3: Writes a new version folder v{n}-{timestamp}
-  W->>S3: Writes compat copies and map image files
+  W->>S3: Writes compat copies
   W->>S3: Writes elections.json last (points at the new version)
+  W-)Q: Enqueues the screenshot job, which writes the map image
   P->>CF: Requests elections.json
   CF->>S3: Revalidates after 5 seconds (via CloudFront)
   CF-->>P: New version pointer, then the site loads the immutable version files
@@ -472,10 +477,11 @@ sequenceDiagram
 
   P->>CF: OPTIONS preflight (cross-origin)
   CF->>NG: Forwards (rate-limit rule applies)
-  NG-->>P: CORS headers, cached for the preflight max age
+  NG->>API: Proxies
+  API-->>P: CORS headers (corsheaders), cached for the preflight max age
   P->>CF: POST /api/0.1/stalls/ [HTTPS, JSON]
   CF->>NG: Forwards
-  NG->>API: Proxies (only stall and opt-out routes allowed on backend.)
+  NG->>API: Proxies (only stall, opt-out and health routes on backend.)
   API->>DB: Saves the pending stall
   API-)MG: Sends the confirmation email (links to the booth URL)
   API-->>P: Success response
