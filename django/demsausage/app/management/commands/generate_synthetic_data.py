@@ -20,7 +20,6 @@ import csv
 import json
 import random
 from datetime import datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.contrib.gis.geos import Point, Polygon
@@ -46,6 +45,7 @@ from demsausage.app.models import (
     PollingPlaces,
     Stalls,
 )
+from demsausage.app.sausage.elections import PERTH, STATE_TIME_ZONES
 from demsausage.util import get_env
 
 UTC = timezone.utc
@@ -60,19 +60,6 @@ STATE_BBOXES = {
     "TAS": (144.6, -43.6, 148.5, -39.6),
     "ACT": (148.76, -35.92, 149.4, -35.12),
     "NT": (129.0, -26.0, 138.0, -10.9),
-}
-# Polling hours are local. Overseas booths use Perth: every Australian zone is
-# at or ahead of it, so this keeps them on polling day in Django's TIME_ZONE.
-STATE_TIME_ZONES = {
-    "NSW": "Australia/Sydney",
-    "ACT": "Australia/Sydney",
-    "VIC": "Australia/Melbourne",
-    "QLD": "Australia/Brisbane",
-    "SA": "Australia/Adelaide",
-    "WA": "Australia/Perth",
-    "TAS": "Australia/Hobart",
-    "NT": "Australia/Darwin",
-    "Overseas": "Australia/Perth",
 }
 AUSTRALIA_BBOX = (112.0, -44.0, 154.0, -9.0)
 FIRST_POSTCODE = {
@@ -485,7 +472,8 @@ class Generator:
             local = datetime.combine(
                 day.date(),
                 time(rng.randint(8, 15), rng.randint(0, 59)),
-                ZoneInfo(STATE_TIME_ZONES[booth.state]),
+                # Polling hours are local; Overseas booths fall back to Perth (A26).
+                STATE_TIME_ZONES.get(booth.state, PERTH),
             )
             return local.astimezone(UTC)
 
