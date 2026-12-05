@@ -1,0 +1,106 @@
+# A1: run the Django tests and the public site's checks on every PR.
+name: Checks
+
+on:
+  pull_request:
+    # claude/nsw-build is temporary: remove it once the NSW work reaches staging.
+    branches: [staging, production, claude/nsw-build]
+  push:
+    branches: [staging]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # Each job runs only when its folder (or this workflow) changes. A skipped job
+  # counts as passing, so both can be required checks.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      django: ${{ steps.filter.outputs.django }}
+      public-redesign: ${{ steps.filter.outputs.public-redesign }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            django:
+              - 'django/**'
+              - '.github/ci-test.env'
+              - '.github/workflows/checks.yml'
+            public-redesign:
+              - 'public-redesign/**'
+              - 'biome.json'
+              - '.github/workflows/checks.yml'
+
+  django:
+    needs: changes
+    if: needs.changes.outputs.django == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Same major version as docker-compose.yml.
+      db:
+        image: postgis/postgis:15-3.3-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: demsausage
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:6.2
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+      # The tests still read and write the memcached cache (until A25 removes it).
+      memcached:
+        image: memcached:1.6-alpine
+        ports: ['11211:11211']
+    defaults:
+      run:
+        working-directory: django
+    steps:
+      - uses: actions/checkout@v4
+      # GeoDjango needs the GDAL library, as in django/Dockerfile.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q gdal-bin
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.10'
+          enable-cache: true
+          cache-dependency-glob: django/uv.lock
+      - run: uv sync --frozen
+      - run: cat ../.github/ci-test.env >> "$GITHUB_ENV"
+      - run: uv run --frozen ruff check .
+      - run: uv run --frozen ruff format --check .
+      - run: uv run --frozen python manage.py makemigrations --check --dry-run
+      - run: uv run --frozen pytest tests/ --tb=short -q
+
+  public-redesign:
+    needs: changes
+    if: needs.changes.outputs.public-redesign == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: public-redesign
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: public-redesign/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: public-redesign/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec biome ci .
+      - run: pnpm exec knip
+      # The build script typechecks first (tsc && vite build).
+      - run: pnpm build
+        env:
+          # Vite runs out of memory on the default heap (see build.sh).
+          NODE_OPTIONS: --max-old-space-size=8192

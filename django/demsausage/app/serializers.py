@@ -167,7 +167,7 @@ class ElectionsStatsSerializer(ElectionsSerializer):
             "stats",
         )
 
-    def get_stats(self, obj):
+    def get_stats(self, obj):  # noqa: C901
         def _get_by_source():
             return (
                 PollingPlaceNoms.objects.filter(
@@ -288,7 +288,7 @@ class ElectionsStatsSerializer(ElectionsSerializer):
                 "solely_crowdsauced": pollingPlacesNomsWithApprovedSubsAndNotDirectlySourced,
             }
 
-        def _get_triage_actions_by_day():
+        def _get_triage_actions_by_day():  # noqa: C901
             min_date = None
             max_date = None
             data = {}
