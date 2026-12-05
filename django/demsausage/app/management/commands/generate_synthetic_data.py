@@ -411,13 +411,22 @@ class Generator:
             submitter_type = StallSubmitterType.TIPOFF
         is_owner = submitter_type == StallSubmitterType.OWNER
 
+        # As the real forms save them: owners must give a name and description
+        # (StallsOwnerManagementSerializer); tip-offs have no text fields
+        # (StallsTipOffManagementSerializer), so they're left blank.
+        if is_owner:
+            owner_text = {
+                **text,
+                "description": text["description"]
+                or _text(rng, DESCRIPTION_LENGTHS, DESCRIPTION_SENTENCES),
+            }
+        else:
+            owner_text = dict.fromkeys(text, "")
+
         stall = Stalls(
             election=booth.election,
             polling_place=booth,
-            name=text["name"] or f"Stall at {booth.name}",
-            description=text["description"],
-            opening_hours=text["opening_hours"],
-            website=text["website"],
+            **owner_text,
             noms=noms,
             email=f"{rng.choice(FIRST_NAMES).lower()}.{self.stall_count}@example.com",
             status=status,

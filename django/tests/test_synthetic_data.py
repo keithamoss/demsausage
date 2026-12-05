@@ -193,3 +193,51 @@ def test_fixture_noms_pass_the_serializer_rules(fixture):
     for row in load_fixture(fixture):
         if row["model"] in ("app.pollingplacenoms", "app.stalls"):
             serializer._check_noms_validity({"noms": row["fields"]["noms"]})
+
+
+def _check_stalls_pass_the_view_serializers(fixture: str):
+    """
+    Load `fixture` and validate each stall with the serializers the public
+    create view and update_and_resubmit use for its submitter type.
+    """
+    from demsausage.app.enums import StallSubmitterType
+    from demsausage.app.models import Stalls
+    from demsausage.app.serializers import (
+        StallsOwnerManagementSerializer,
+        StallsOwnerUserEditSerializer,
+        StallsTipOffManagementSerializer,
+        StallsTipOffUserEditSerializer,
+    )
+
+    call_command("loaddata", fixture, verbosity=0)
+
+    for row in load_fixture(fixture):
+        if row["model"] != "app.stalls":
+            continue
+        data = {k: v for k, v in row["fields"].items() if v is not None}
+        is_owner = data["submitter_type"] == StallSubmitterType.OWNER
+
+        create = (
+            StallsOwnerManagementSerializer
+            if is_owner
+            else StallsTipOffManagementSerializer
+        )(data=data)
+        assert create.is_valid(), (row["pk"], create.errors)
+
+        # Run-out and red-cross tip-offs can't be edited at all.
+        if is_owner or data["submitter_type"] == StallSubmitterType.TIPOFF:
+            edit = (
+                StallsOwnerUserEditSerializer
+                if is_owner
+                else StallsTipOffUserEditSerializer
+            )(Stalls.objects.get(pk=row["pk"]), data, partial=True)
+            assert edit.is_valid(), (row["pk"], edit.errors)
+
+
+def test_small_fixture_stalls_pass_the_view_serializers(db):
+    _check_stalls_pass_the_view_serializers("synthetic_small.json")
+
+
+@pytest.mark.slow
+def test_federal_fixture_stalls_pass_the_view_serializers(db):
+    _check_stalls_pass_the_view_serializers("synthetic_federal.json.gz")
