@@ -21,7 +21,9 @@ from demsausage.app.models import PollingPlaces, Stalls
 from demsausage.app.permissions import StallEditingPermissions
 from demsausage.app.sausage.elections import (
     get_active_elections,
+    get_stall_state,
     getGamifiedElectionStats,
+    is_election_open,
     is_it_election_day,
 )
 from demsausage.app.sausage.mailgun import (
@@ -73,9 +75,6 @@ class StallsViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def create(self, request, format=None):
         if "election" in request.data:
-            if get_active_elections().filter(id=request.data["election"]).count() == 0:
-                raise BadRequest("This election is no longer active")
-
             if "submitter_type" in request.data:
                 if request.data["submitter_type"] in [
                     StallSubmitterType.TIPOFF,
@@ -92,21 +91,29 @@ class StallsViewSet(viewsets.ModelViewSet):
             else:
                 raise BadRequest("No submitter_type supplied")
 
-            if (
-                request.data["submitter_type"]
-                in [
-                    StallSubmitterType.TIPOFF_RUN_OUT,
-                    StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
-                ]
-                and is_it_election_day(request.data["election"]) is False
-            ):
-                raise BadRequest("These tip-offs can only be submitted on election day")
-
             if request.data["submitter_type"] == StallSubmitterType.TIPOFF_RUN_OUT:
                 request.data["noms"].update({"run_out": True})
 
             if serializer is not None:
                 if serializer.is_valid() is True:
+                    # Checked after validation so the booth and location are known (A26).
+                    data = serializer.validated_data
+                    state = get_stall_state(
+                        data.get("polling_place"), data.get("location_info")
+                    )
+                    if data["election"].is_hidden or not is_election_open(
+                        data["election"], state
+                    ):
+                        raise BadRequest("This election is no longer active")
+
+                    if request.data["submitter_type"] in [
+                        StallSubmitterType.TIPOFF_RUN_OUT,
+                        StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
+                    ] and not is_it_election_day(data["election"], state):
+                        raise BadRequest(
+                            "These tip-offs can only be submitted on election day"
+                        )
+
                     # A4: every new submission waits for a moderator.
                     serializer.save(status=StallStatus.PENDING)
 
@@ -126,7 +133,9 @@ class StallsViewSet(viewsets.ModelViewSet):
     def retrieve(self, request, *args, **kwargs):
         stall = self.get_object()
 
-        if stall.election.is_active() is False:
+        if not is_election_open(
+            stall.election, get_stall_state(stall.polling_place, stall.location_info)
+        ):
             return Response(
                 {
                     "error": "The {election_name} election has finished.".format(
@@ -143,7 +152,9 @@ class StallsViewSet(viewsets.ModelViewSet):
     def update_and_resubmit(self, request, pk=None, format=None):
         stall = self.get_object()
 
-        if stall.election.is_active() is False:
+        if not is_election_open(
+            stall.election, get_stall_state(stall.polling_place, stall.location_info)
+        ):
             return Response(
                 {
                     "error": "The {election_name} election has finished.".format(
