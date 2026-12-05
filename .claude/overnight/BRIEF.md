@@ -5,7 +5,7 @@ Your session prompt gives you {ISSUES}, {ISSUE_REFS}, {TITLE}, {BASE}, {NOTES} a
 You are one of several Claude Code sessions building the Democracy Sausage NSW 2027 work overnight, coordinated by session session_017edSg6x3Wrg6M4UU9ShTfK (the coordinator). The maintainer (GitHub user keithamoss) is asleep and reviews in the morning.
 
 ## Your task
-Implement **{ISSUES}** exactly as drafted in `docs/modernisation/18-part-a-issues-draft.md` (part A) or `docs/modernisation/20-nsw-implementation-plan.md` §6 (parts B and D). Part D also follows `docs/modernisation/19-aws-setup.md`. Read the whole issue section, the rules at the top of its doc, and the doc 15 sections it cites. {NOTES}
+Implement **{ISSUES}** exactly as drafted in `docs/modernisation/18-part-a-issues-draft.md` (part A) or `docs/modernisation/20-nsw-implementation-plan.md` §6 (parts B and D). Part D also follows `docs/modernisation/19-aws-account-setup.md`. Read the whole issue section, the rules at the top of its doc, and the doc 15 sections it cites. {NOTES}
 
 ## Rules
 - Read `AGENTS.md` first and follow it: reuse before writing, keep it lean, docstrings as described, no changes outside the issue.
