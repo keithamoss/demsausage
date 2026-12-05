@@ -529,6 +529,7 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Failure drill on staging** (round 103): deliberately block card files, stop the RQ worker and stop Django, and check the site and alerts behave.
 
 **Public site**
+- **Card-loading refinements** (round 133), each only if measured to help: margin prefetch outside the view, fetch priority hints, and pausing or cancelling background downloads on a click.
 - **Content-hashed card files with stable chunks** (rounds 83 and 131): only changed files written per publish; chunk by adaptive quadtree (or fixed Hilbert cut points) so membership stays stable.
 - **Generated file-shape contract** (round 127): Python models (for example pydantic) for the published files, generating the site's TypeScript types.
 - **Short-key points file** (round 127), as part of the load-speed work.
@@ -821,16 +822,15 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **The site's chunk loading is written by us,** about 60-90 lines (cache, retry, background loading). It doesn't use OpenLayers' loading strategies, since card files aren't map features.
   - **Voronoi and size-constrained k-means were considered and set aside:** every point already carries its chunk key, so no coordinate-to-chunk lookup is needed. Constrained k-means can cap sizes, but clusters reshuffle when booths change, need a seeded solver dependency inside every publish, and promise only a small, unmeasured cut in files per view.
   - **With content hashing (post-NSW), consider an adaptive quadtree** (split until a square holds 100 booths or fewer), or Hilbert with cut points fixed at first load. Then a booth change rewrites only its own chunk.
-  - **Newly visible chunks load after a pan or zoom** (round 132), once the map has been still for about 0.3 s, 2-3 files at a time.
-- **Round 132: chunk loading after pans and zooms.**
-  - Newly visible chunks load once the map has been still for about 0.3 s.
-  - **Chunks just outside the view also load,** at lower priority:
-    - only after every in-view chunk has arrived;
-    - a margin of about 25% of the view on each side (about 2.25 times the area);
-    - at most about 6 extra files per settle;
-    - skipped when the device asks to save data (`navigator.connection.saveData`) or reports a 2G-class connection;
-    - skipped when the view already covers more than about 10 chunks (zoomed out), where a margin would mean most of the country.
-  - **This is unmeasured.** Its cost is extra bytes competing with a click on slow links, which is why it waits for the in-view files and is capped. About 10-15 more lines.
+  - **Newly visible chunks load after a pan or zoom** (rounds 132-133), with no queue or concurrency limit.
+- **Round 132:** (superseded by round 133) margin prefetch with priority rules.
+- **Round 133: card loading kept simple for NSW,** about 40-50 lines in the site:
+  1. Load the points file and draw the map.
+  2. After the first draw, fetch the chunks covering the view (the measured bg-view).
+  3. After a pan or zoom settles, fetch any newly visible chunks.
+  4. On a click, use the cached chunk, or join its in-flight request, or fetch it. Retry twice, then show the "hit a snag" card (round 70).
+  
+  There's no download queue or concurrency limit: a view needs only a handful of small files, and HTTP/2 fetches them in parallel. **Moved to the post-NSW speed work, and added only if a measurement shows they help:** prefetching chunks just outside the view, fetch priority hints, and pausing or cancelling background downloads on a click.
 
 
 | Option | Per month | ~3 months |
