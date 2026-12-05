@@ -810,6 +810,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Local dev serves published files from an nginx container** in the dev compose stack, with production-like headers (including `Content-Encoding: br` for the brotli files).
   - **`publish_election()` writes one structured JSON log line per run:** election, version, booth count, files written, bytes, and timings per stage (query, build, upload, flip, prune). It feeds the freshness chart and the dashboard.
 - **Round 128:** **version folders are named by the published version number** (for example `/data/58/v143/`), matching `published_version`. **If a storage write fails, the whole publish is retried, 3 times with backoff.** `elections.json` flips only after every file is written, so a half-written version is never visible. After the retries, `last_publish_error` is recorded and the lag alarm fires.
+- **Round 129: no midnight job.**
+  - The site works out whether an election is open from its polling day and state time zone in `elections.json`, using the same rule as Django and the functions (5.3). Nothing is rewritten at midnight; the published flag is dropped.
+  - **Upcoming elections:** the upcoming file lists every future hidden election, not test elections, with its public details (id, name, date, jurisdiction). The site picks which to show, within 12 weeks.
+  - **Check before shipping:** that no hidden future election is sensitive to show early. Hidden elections become visible in the file as soon as they exist with a future date.
 
 
 | Option | Per month | ~3 months |
