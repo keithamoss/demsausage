@@ -240,21 +240,17 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - `remote_addr, rest = forwarded_for.split(", ")` handles exactly two entries.
 - `request.META["HTTP_X_FORWARDED_FOR"]` raises `KeyError` when the header is missing.
 
-After the switchover, writes go Cloudflare → CloudFront → Cloudflare (`backend.` hostname) → nginx → Django (doc 15 round 147). There will be several `X-Forwarded-For` entries, and on the second Cloudflare hop `CF-Connecting-IP` is CloudFront's address. With today's code, every stall create or edit (which records history through `HistoricalRecords`) would return a 500.
+After the switchover, the site posts writes straight to `backend.democracysausage.org` (Cloudflare → nginx → Django; doc 15 round 148), the same hop count as today. But any extra proxy hop or a missing header makes today's code 500 on every stall create or edit (which records history through `HistoricalRecords`), so make it robust.
 
 **Do:**
 - Add `get_client_ip(request)` in one shared module, for example `app/sausage/request_ip.py`.
-- When the request carries the secret origin header (setting name `ORIGIN_SECRET_HEADER`, value from the environment):
-  - trust `X-DS-Visitor-IP`, set by a Cloudflare transform rule on the public hostname;
-  - fall back to `CF-Connecting-IP` if that header is absent.
-- Without the secret header, use `REMOTE_ADDR` (as already decided). Check what that holds for admin traffic behind nginx and gunicorn today. If it's nginx's own address, configure nginx and gunicorn so it's the visitor's IP, using nginx's existing Cloudflare `set_real_ip_from` list, rather than trusting a header Django can't verify.
+- Use the visitor IP that nginx resolves from Cloudflare (its existing `set_real_ip_from` list and `CF-Connecting-IP`). Check what reaches Django today through nginx and gunicorn, and read that one value rather than parsing `X-Forwarded-For` by position. Don't trust a client-supplied header that nginx hasn't vetted.
 - Never raise; return `None` if no IP can be found.
 - Replace the code in `signals.py` and any other place that parses `X-Forwarded-For`; grep for it.
 
 **Acceptance:** tests cover:
 - 1-, 2- and 3-hop headers;
 - a missing header;
-- the secret header present and absent, with and without `X-DS-Visitor-IP`;
 - an IPv6 address.
 
 **Refs:** doc 16 §1 row 1; doc 07 §14.3 #8.

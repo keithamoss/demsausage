@@ -464,7 +464,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 
 **NSW baseline (round 42):** parts A, B and the read-side of D are the plan; C (write path) is a stretch goal, otherwise after NSW.
 - **Tabs open across the switchover** still run the old code, which calls retired routes and gets the 410 until the user reloads. Accepted (round 62): the switchover is before NSW opens, when traffic is low, and the 410 body says to reload.
-- **Writes in the baseline:** the CDN forwards `/api/0.1/stalls*` and the mail opt-out route to Django on the VM, on the same public hostname, so the frontend keeps today's URLs and no CORS changes are needed; the route swaps to the functions when part C lands. Edit and opt-out emails keep **today's link scheme** (with the constant-time check from part A); ULID links arrive with part C. **No Turnstile for NSW**: the CDN rate-limit rule protects the forwarded routes, and Turnstile comes with the write path.
+- **Writes in the baseline** (round 148, replacing "same hostname, no CORS"): the site posts `/api/0.1/stalls*` and the opt-out route straight to `backend.democracysausage.org`, which is proxied by Cloudflare to Django on the VM, using the existing CORS setup. Part C changes the API base URL to the functions. Edit and opt-out emails keep **today's link scheme** (with the constant-time check from part A); ULID links arrive with part C. **No Turnstile for NSW**: the CDN rate-limit rule protects the forwarded routes, and Turnstile comes with the write path.
 - **If January gets tight, these move to after NSW first:** shadow mode and the extended load-test scenarios (keep a basic load test: a read burst, and submissions through Django); content-hashed card files (write each version's files in full instead).
 - **Must stay for NSW:** the `/api/0.1` compatibility rewrites for external users; stats (Sausagelytics) published with each publish; the national map image. The per-election share card may slip.
 - **If the schedule slips, scope is cut first** (round 68, overriding the list above in that case): the switchover ships with the map, cards and the site's own data only, and the `/api/0.1` compatibility copies, stats and map images follow as soon as they're ready (until then those routes keep being served by Django through the CDN). NSW opening is not delayed for them.
@@ -922,17 +922,17 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Logpush captures every field** of the HTTP requests dataset (maintainer). How to query the logs is decided later.
     - Size: about 3.25 kB a record raw. Victoria-size months (about 2.2M requests) come to about 7 GB, inside the free 25 GB. A federal month (about 17M) is about 55 GB, roughly US$3 over if Cloudflare bills on raw size.
     - Stored gzipped, it's a few GB per federal month. That's cents a month in S3 kept forever.
-- **Round 147: how forwarded public writes reach the VM on DigitalOcean for NSW.** The VM stays on DigitalOcean, and the admin site never goes through AWS.
-  - **A dedicated backend hostname,** `backend.democracysausage.org` (and `staging-backend.` for staging), proxied by Cloudflare and pointing at the same VM. Name confirmed by the maintainer. CloudFront sends only the write paths (`/api/0.1/stalls*` and the opt-out route) to it as their origin. Cloudflare's certificate is publicly trusted, so CloudFront accepts it, and the VM stays hidden. The admin hostname isn't involved.
-  - **nginx gets one new server block** for that hostname. It allows only the write routes and returns 403 for anything else, or without the secret origin header.
-  - **Visitor IP:** the path is Cloudflare → CloudFront → Cloudflare → nginx, so on the second Cloudflare hop `CF-Connecting-IP` is CloudFront's address. A transform rule on the public hostname sets `X-DS-Visitor-IP` from the visitor's IP, overwriting anything the client sent. CloudFront forwards it and the secret header. Part A's `get_client_ip()` trusts it only alongside the secret header.
-  - **The rate-limit rule** stays on the public hostname's write paths, where the real visitor IP is known.
-  - **When part C's write functions land,** CloudFront's write behaviours switch from this origin to API Gateway, and the hostname is retired.
-  - **Why not have Cloudflare send the write paths straight to `backend.`, skipping CloudFront?** On Free it can't:
-    - Origin Rules' Host header and DNS-record overrides are Enterprise-only (round 143).
-    - URL rewrite rules change only the path and query, not the host.
-    - A 307/308 redirect rule would make the write cross-origin, which needs CORS in Django and an extra round trip.
-    The ways that would work are a small Worker on the write routes only (free at our write volume, but new code to build and deploy), or the site posting to `backend.` directly with CORS. CloudFront is kept because the route is Terraform config with no code, and part C's write functions sit behind CloudFront anyway.
+- **Round 147, superseded by round 148:** CloudFront was to forward the write paths to a `backend.` hostname, with a visitor-IP header for the double Cloudflare hop.
+- **Round 148: the public site sends writes straight to `backend.democracysausage.org`** (maintainer), with `staging-backend.` for staging. It's proxied by Cloudflare and points at the DigitalOcean VM. No CloudFront, no Worker and no rewrites in the write path, and the admin site is untouched.
+  - **Why it's small:**
+    - The site already takes its API base from `VITE_API_BASE_URL` (`public-redesign/src/app/services/api.ts`), so it becomes `https://backend.democracysausage.org/api` in production builds. Reads come from same-origin `/data` files, so only writes use it.
+    - Django already has `django-cors-headers` configured (`CORS_ALLOWED_ORIGINS` from `ALLOWED_HOSTS_AND_WHITELIST`). The public origin must be on that list, and `backend.` must be in `ALLOWED_HOSTS`.
+  - **Cost:** it's cross-origin, so each JSON POST gets a CORS preflight. Set `CORS_PREFLIGHT_MAX_AGE` (browsers cap it, for example Chrome at 2 hours) so repeat writes skip it.
+  - **Cookies:** fetch's default `credentials: 'same-origin'` sends no cookies cross-origin, so public writes carry no session and DRF's CSRF check (session-authenticated users only) doesn't apply. The `X-CSRFToken` header logic finds no cookie and does nothing.
+  - **Client IP:** the path is Cloudflare → nginx → Django, as today, so `CF-Connecting-IP` and nginx's Cloudflare `set_real_ip_from` list work unchanged. No visitor-IP header is needed.
+  - **nginx:** one server block for `backend.` that allows only the public write routes (`/api/0.1/stalls*` and the opt-out route) and 404s everything else.
+  - **Cloudflare:** the one rate-limit rule moves to `backend.`'s write paths. The old write URLs on the public hostname return 410 from the CloudFront Function (tabs open across the switchover reload). CloudFront has no write behaviours.
+  - **Part C:** where the write functions live (for example API Gateway on its own hostname) is decided then. The site only changes `VITE_API_BASE_URL` again.
 
 
 | Option | Per month | ~3 months |
