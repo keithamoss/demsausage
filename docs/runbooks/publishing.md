@@ -14,11 +14,13 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
 
 ## What a publish writes
 
-Each publish of a public election writes a new version folder, `data/{id}/v{n}-{yyyymmddHHMMSS}/`, holding `points.json` and `cards/{cf}.json` (about 100 booths per card file). They're stored brotli-only (`Content-Encoding: br`) and cached for a year, so they never change once written. Then `elections.json` is rewritten to point at the new folder.
+Each publish of a public election writes a new version folder, `data/{id}/v{n}-{yyyymmddHHMMSS}/`, holding `points.json`, `cards/{cf}.json` (about 100 booths per card file) and `stats.json` (Sausagelytics; none for elections 1 and 29, which the stats view refuses). They're stored brotli-only (`Content-Encoding: br`) and cached for a year, so they never change once written. Then `elections.json` is rewritten to point at the new folder.
+
+After that flip, the job writes the `/api/0.1` compatibility copies, uncompressed with the short cache: `api/0.1/map/{id}.json`, `api/0.1/export/{id}.json`, `api/0.1/elections/{id}/stats.json`, `api/0.1/elections/public.json` and `api/0.1/elections/upcoming.json`. They match today's API responses except: booths in id order, no `stall_source`, no test elections in `public`, and `upcoming` lists every future hidden election (no 12-week limit). If writing them (or pruning) fails, the error is recorded and the job's retry publishes again, even though the version is already listed.
 
 A folder is deleted once the folder after it is more than 24 hours old, so open tabs keep their card files for a day. To roll back, republish: there are no old versions to switch to.
 
-A federal-size publish takes about 7 s on a 4-core machine, most of it brotli compression. The `timings` in each publish's log line show where the time goes.
+A federal-size publish takes about 7 s to the `elections.json` flip on a 4-core machine, most of it brotli compression, then about 3 s more for the compat copies. The `timings` in each publish's log line show where the time goes.
 
 ## Map images
 
@@ -51,6 +53,17 @@ python manage.py backfill --sink s3 --force --json
 - Every public election ends with an image at `api/0.1/map_image/{id}.png` (the fallback card if it has none) and the primary's copy at `api/0.1/current_map_image.png`, even when its publish was skipped. Each publish also queues the usual screenshot job, which writes through the worker's own `PUBLISH_SINK`: expect a long render queue after a full backfill, and possibly `map_image_failures` alarms.
 - A failed election doesn't stop the rest; failures are listed at the end and the command exits non-zero. Re-running is safe: without `--force`, up-to-date elections are skipped.
 - Unlike `republish_all`, which queues jobs for the worker (and includes hidden elections, to delete their files), the backfill publishes in this process and reports as it goes.
+
+### Checking the compat copies (`--diff`)
+
+Before the switchover (it's on the go/no-go list), check the `/api/0.1` copies against Django's live views:
+```
+python manage.py backfill --sink s3 --diff
+```
+- Publishes nothing, so the worker can keep running, but the live map, export and election list views it calls write their responses into memcached as they always do (a federal-size run can evict other entries); run it after the backfill, with no publishes pending, or a newer change shows up as a difference. `--sink` must still match `PUBLISH_SINK`.
+- For each public election it reads `map/{id}.json`, `export/{id}.json` and `elections/{id}/stats.json` from the sink and compares each, byte for byte, with the live view's response; then `elections/public.json` and `elections/upcoming.json`. A hidden, test or deleted election's map, export or stats copy is reported as `unexpected` (deleting an election leaves its copies in the bucket). Map images aren't compared.
+- The documented differences are ignored: booths in id order, no `stall_source`, no test elections in `public`, and `upcoming` is compared only on hidden elections from today (Perth) to 12 weeks out (the view has no lower bound, the copy no upper one).
+- Prints a JSON report (indented; one line with `--json`): `files_compared` and `differences`, each with the `key` and `missing`, `unexpected` or `changed`. A changed file lists up to 20 changed paths (such as `features[id=12].properties.stall`) and the full count; it never prints values. A changed file with no paths has the same JSON rendered differently. The command exits non-zero if anything differs; explain each difference in the rehearsal notes.
 
 ## Settings
 
