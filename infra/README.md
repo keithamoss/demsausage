@@ -9,7 +9,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | `account/` | Account-wide settings and log buckets (D2) | CI, on push to `staging`, with `apply-staging` |
 | `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `cloudflare-apply` environment |
 | `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` |
-| `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` |
+| `envs/production/` | The production AWS stack (D8) | CI, on push to `production`, with `apply-production` |
 | `modules/` | Shared modules, not roots: `static_site` (buckets and CloudFront) and `vm_publisher_user` (the VM's publishing user), D4 | With the roots that use them |
 
 Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstate`), in the state bucket passed at init with `-backend-config="bucket=..."`.
