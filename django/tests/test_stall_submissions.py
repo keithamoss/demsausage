@@ -77,7 +77,7 @@ def patch_side_effects():
         patch("demsausage.app.views.stall_views.send_stall_submitted_email"),
         patch("demsausage.app.views.stall_views.send_stall_edited_email"),
         patch("demsausage.app.signals.send_discord_webhook_message"),
-        patch("demsausage.app.signals.task_regenerate_cached_election_data"),
+        patch("demsausage.rq.jobs.task_regenerate_cached_election_data.delay"),
     ):
         yield
 
