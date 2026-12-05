@@ -23,7 +23,7 @@ Resources here are tagged `project = "demsausage"` and `env = "production"` (doc
 ## Apply (once)
 **First, create the `cloudflare-apply` environment** (GitHub → Settings → Environments → New environment), with deployment branches set to **selected branches: `staging` only**. The secret can wait for doc 19 §9. `apply-staging` trusts any job that names this environment, and GitHub creates a missing environment with no branch rule the first time a workflow names it, so without this step a job on any branch could get `apply-staging`.
 
-Needs Terraform 1.10 or later and the AWS CLI. Replace `<bucket>` with the state bucket from doc 19 step 5, `<profile>` with your Identity Center profile, and `<staging site>`/`<production site>` with the site bucket names from D4's environments. If D4 hasn't named them yet, apply with the names it will use and apply again if they change; the roles only matter once D7 deploys.
+Needs Terraform 1.10 or later and the AWS CLI. Replace `<bucket>` with the state bucket from doc 19 step 5, `<profile>` with your Identity Center profile, and `<staging site>`/`<production site>` with the site bucket names from D4's module: `demsausage-site-staging` and `demsausage-site-production` ([envs/staging](../envs/staging/README.md)). The roles only matter once D7 deploys.
 
 ```sh
 aws sso login --profile <profile>
