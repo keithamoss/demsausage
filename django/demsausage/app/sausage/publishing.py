@@ -208,6 +208,17 @@ def queue_election_publish(election_id: int) -> None:
     transaction.on_commit(bump_and_enqueue)
 
 
+def _folder_parts(election_id: int, version: int, published_at: datetime) -> dict:
+    """Return the placeholders of a version folder's key templates."""
+    return {
+        "election_id": election_id,
+        "version": version,
+        "timestamp": published_at.astimezone(timezone.utc).strftime(
+            publish_keys.VERSION_FOLDER_TIMESTAMP_FORMAT
+        ),
+    }
+
+
 def version_folder(election_id: int, version: int, published_at: datetime) -> str:
     """
     Return an election version's folder key, `data/{id}/v{n}-{yyyymmddHHMMSS}/`.
@@ -221,11 +232,7 @@ def version_folder(election_id: int, version: int, published_at: datetime) -> st
         'data/58/v143-20270116093012/'
     """
     return publish_keys.VERSION_FOLDER.format(
-        election_id=election_id,
-        version=version,
-        timestamp=published_at.astimezone(timezone.utc).strftime(
-            publish_keys.VERSION_FOLDER_TIMESTAMP_FORMAT
-        ),
+        **_folder_parts(election_id, version, published_at)
     )
 
 
@@ -245,6 +252,7 @@ def _elections_json_entry(
     the site the time zone for the "open" rule. There's no submissions-open
     flag (round 129).
     """
+    parts = _folder_parts(election.id, version, published_at)
     return {
         "id": election.id,
         "name": election.name,
@@ -258,9 +266,18 @@ def _elections_json_entry(
         "polling_places_loaded": election.polling_places_loaded,
         "jurisdiction": election.jurisdiction,
         "published_version": version,
-        "published_at": published_at.astimezone(timezone.utc).isoformat(),
-        "folder": "/" + version_folder(election.id, version, published_at),
-        "map_image_url": "/" + publish_keys.MAP_IMAGE.format(election_id=election.id),
+        "published_at": published_at.astimezone(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        # The folder's name, for example v143-20270116093012 (round 158).
+        "version_folder": "v{version}-{timestamp}".format(**parts),
+        # Same-origin paths (round 51). A15 writes the points and card files.
+        "files": {
+            "points": "/" + publish_keys.POINTS.format(**parts),
+            "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
+        },
+        # The compat route, which serves the election's map image (A24, doc 15 §4.5).
+        "map_image_url": f"/api/0.1/map_image/{election.id}/",
     }
 
 

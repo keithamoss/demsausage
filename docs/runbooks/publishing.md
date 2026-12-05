@@ -23,5 +23,5 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
 
 ## Settings
 
-- `PUBLISH_TO_SINK=true` turns the publisher on. Off (production until the switchover), the job writes memcached as before.
-- `PUBLISH_SINK` is `local` (a folder, `PUBLISH_LOCAL_FOLDER`, served by the dev nginx at `/data/`) or `s3` (`PUBLISH_S3_BUCKET`, `PUBLISH_S3_PREFIX`; credentials from boto3's default chain).
+- `PUBLISH_TO_SINK=true` turns the publisher on (default off). Off, the job writes memcached as before; production stays off until the switchover. In dev, add it to `secrets/dev/sausage-web.dev.env` once the public site reads `/data/` (part B); before that, the current site still needs memcached.
+- `PUBLISH_SINK` is `local` (a folder, `PUBLISH_LOCAL_FOLDER`, served by the dev `data_nginx` service at `/data/`) or `s3` (`PUBLISH_S3_BUCKET`, `PUBLISH_S3_PREFIX`; credentials from boto3's default chain).

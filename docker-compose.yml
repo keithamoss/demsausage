@@ -113,6 +113,12 @@ services:
       - ./admin-redesign:/app:delegated
     env_file:
       - secrets/dev/sausage-admin-redesign-frontend.dev.env
+  data_nginx:
+    # A14: serves the local publish sink's folder at /data/ (Vite proxies to it)
+    image: nginx:1.30.7-alpine3.24
+    volumes:
+      - ./nginx/data_nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./publish/:/publish:ro
   nginx:
     build: nginx/
     volumes:
@@ -121,8 +127,6 @@ services:
       - ./keys/:/app/keys/:delegated
       - ./public-legacy/:/frontend/public-legacy/
       - ./admin-legacy/:/frontend/admin-legacy/
-      # A14: serves the local publish sink's folder at /data/
-      - ./publish/:/publish:ro
     depends_on:
       - django
       - frontend_public_redesign

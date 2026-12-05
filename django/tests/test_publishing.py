@@ -82,12 +82,16 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
             "polling_places_loaded": True,
             "jurisdiction": "nsw",
             "published_version": 3,
-            "published_at": "2027-01-16T09:30:12+00:00",
-            "folder": "/data/1/v3-20270116093012/",
-            "map_image_url": "/api/0.1/map_image/1.png",
+            "published_at": "2027-01-16T09:30:12Z",
+            "version_folder": "v3-20270116093012",
+            "files": {
+                "points": "/data/1/v3-20270116093012/points.json",
+                "cards": "/data/1/v3-20270116093012/cards/",
+            },
+            "map_image_url": "/api/0.1/map_image/1/",
         }
     ]
-    assert read_json(sink, "data/upcoming.json") == [
+    assert read_json(sink, "data/upcoming_elections.json") == [
         {
             "id": HIDDEN,
             "name": "Synthetic Hidden Election 2027",
@@ -115,9 +119,9 @@ def test_elections_json_lists_other_published_elections_in_id_order(
     publish_election(NSW, sink=sink, now=datetime(2027, 1, 17, tzinfo=timezone.utc))
 
     entries = read_json(sink, "data/elections.json")
-    assert [(e["id"], e["folder"]) for e in entries] == [
-        (NSW, "/data/1/v3-20270117000000/"),
-        (FEDERAL, "/data/2/v7-20270116093012/"),
+    assert [(e["id"], e["version_folder"]) for e in entries] == [
+        (NSW, "v3-20270117000000"),
+        (FEDERAL, "v7-20270116093012"),
     ]
 
 
@@ -193,7 +197,7 @@ def test_hiding_an_election_deletes_its_files(synthetic_small, sink):
     assert sink.list("data/") == [
         "data/2/v1-20270101000000/points.json",
         "data/elections.json",
-        "data/upcoming.json",
+        "data/upcoming_elections.json",
     ]
     assert Elections.objects.get(id=NSW).published_at is None
 
@@ -210,7 +214,7 @@ def test_every_put_sets_the_short_cache_class(synthetic_small, tmp_path):
     publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
 
     assert puts == [
-        ("data/upcoming.json", "application/json", CACHE_SHORT, None),
+        ("data/upcoming_elections.json", "application/json", CACHE_SHORT, None),
         ("data/elections.json", "application/json", CACHE_SHORT, None),
     ]
 

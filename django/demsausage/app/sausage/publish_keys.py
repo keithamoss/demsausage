@@ -18,13 +18,15 @@ import os
 
 # The site's files (doc 15 §4.1).
 ELECTIONS = "data/elections.json"
-UPCOMING = "data/upcoming.json"
+UPCOMING = "data/upcoming_elections.json"
 ELECTION_FOLDER = "data/{election_id}/"
 # v{n}-{yyyymmddHHMMSS}: version number and UTC publish time (round 158).
 VERSION_FOLDER = ELECTION_FOLDER + "v{version}-{timestamp}/"
 VERSION_FOLDER_TIMESTAMP_FORMAT = "%Y%m%d%H%M%S"
 POINTS = VERSION_FOLDER + "points.json"
-CARDS = VERSION_FOLDER + "cards/{chunk}.json"
+CARDS_FOLDER = VERSION_FOLDER + "cards/"
+# `cf` is the card file key a booth carries in the points file (A15).
+CARDS = CARDS_FOLDER + "{cf}.json"
 STATS = VERSION_FOLDER + "stats.json"
 
 # The /api/0.1 compatibility copies (doc 15 §4.3).
