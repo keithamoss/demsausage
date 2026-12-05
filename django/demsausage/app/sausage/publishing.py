@@ -504,25 +504,29 @@ def _delete_unlisted_versions(
     `previous_published_at` still names what `elections.json` lists, so a
     later failure can't make an unlisted folder look listed.
 
-    The sink's `elections.json` is checked too: if a run wrote it but failed
-    before recording that in Postgres, the folder it lists is newer than
-    `previous_published_at`, and must not be deleted.
+    The sink's `elections.json` decides what's listed when it has the
+    election: a run may have written it and died before recording that in
+    Postgres, and a staging refresh restores Postgres columns that don't match
+    the bucket. `previous_published_at` is used only when it doesn't.
 
     Args:
         sink: where the files are.
         election_id: the election.
         previous_published_at: `Elections.published_at` before this publish,
-            or None if nothing is listed (then every unlisted folder goes).
+            or None. If neither it nor `elections.json` names a version,
+            every folder goes.
     """
-    listed_at = [previous_published_at] if previous_published_at else []
+    # The sink's own elections.json says what's listed; Postgres is the
+    # fallback when it doesn't list the election.
+    listed_at = previous_published_at
     manifest = sink.get(publish_keys.ELECTIONS)
     for entry in json.loads(manifest) if manifest else []:
         if entry["id"] == election_id:
-            listed_at.append(_folder_published_at(entry["version_folder"]))
+            listed_at = _folder_published_at(entry["version_folder"])
 
     election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
     for published, name in _version_folders(sink, election_folder):
-        if not listed_at or published > max(listed_at):
+        if listed_at is None or published > listed_at:
             _delete_folder(sink, f"{election_folder}{name}/")
 
 

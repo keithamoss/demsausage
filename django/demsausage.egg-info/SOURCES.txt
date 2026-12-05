@@ -35,6 +35,8 @@ demsausage/app/management/__init__.py
 demsausage/app/management/commands/__init__.py
 demsausage/app/management/commands/diagnose_election_benchmark.py
 demsausage/app/management/commands/generate_synthetic_data.py
+demsausage/app/management/commands/publish_status.py
+demsausage/app/management/commands/republish_all.py
 demsausage/app/migrations/0001_initial.py
 demsausage/app/migrations/0002_pollingplaces_chance_of_sausage.py
 demsausage/app/migrations/0003_remove_pollingplacenoms_chance_of_sausage.py
@@ -108,6 +110,7 @@ demsausage/app/sausage/loader.py
 demsausage/app/sausage/loader_rules.py
 demsausage/app/sausage/mailgun.py
 demsausage/app/sausage/polling_places.py
+demsausage/app/sausage/publish_keys.py
 demsausage/app/sausage/publishing.py
 demsausage/app/sausage/sausagelytics.py
 demsausage/app/sausage/cron/cron.py
@@ -130,9 +133,12 @@ demsausage/rq/jobs.py
 demsausage/rq/jobs_loader.py
 demsausage/rq/rq_utils.py
 tests/test_election_benchmark.py
+tests/test_election_open.py
 tests/test_local_admin_session.py
 tests/test_pending_stalls.py
+tests/test_publish_points_cards.py
 tests/test_publish_queueing.py
+tests/test_publishing.py
 tests/test_runtime_helpers.py
 tests/test_standalone_scripts.py
 tests/test_submitter_email_analysis.py

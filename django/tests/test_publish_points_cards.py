@@ -279,3 +279,21 @@ def test_folder_listed_in_elections_json_is_kept_when_postgres_is_stale(sink):
 
     # v2 was listed, so it stays; v1 was replaced by it 30 hours ago.
     assert sink.list_folders("data/1/") == [f"v2-{stamp(30)}", "v3-20270116093012"]
+
+
+def test_elections_json_beats_a_newer_restored_published_at(sink):
+    # After a staging refresh, Postgres says 25 hours ago, but the bucket's
+    # elections.json lists v1 (72 hours); v2 (30 hours) was never listed.
+    make_version(sink, f"v1-{stamp(72)}")
+    make_version(sink, f"v2-{stamp(30)}")
+    sink.put(
+        "data/elections.json",
+        json.dumps([{"id": NSW, "version_folder": f"v1-{stamp(72)}"}]).encode(),
+        "application/json",
+        CACHE_IMMUTABLE,
+    )
+
+    publish_after(sink, previous_hours=25)
+
+    # v1 was replaced only now, so it stays a day; v2 goes.
+    assert sink.list_folders("data/1/") == [f"v1-{stamp(72)}", "v3-20270116093012"]
