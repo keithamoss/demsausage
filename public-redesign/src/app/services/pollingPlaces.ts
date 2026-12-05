@@ -56,14 +56,14 @@ export const pollingPlacesApi = api.injectEndpoints({
 		// The election comes from the loaded elections list, as the search page already has it.
 		getPollingPlaceByLatLonLookup: builder.query<IPollingPlace[], { electionId: number; lon: number; lat: number }>({
 			queryFn: async ({ electionId, lon, lat }, { getState }) => {
-				const election = selectElectionById(getState() as RootState, electionId);
-				const points = await loadPointsFile(election.files.points);
-				if ('error' in points) {
-					return points;
+				const loaded = await loadElectionPoints(getState() as RootState, electionId);
+				if ('error' in loaded) {
+					return loaded;
 				}
+				const { election, points } = loaded.data;
 
 				const results = await Promise.all(
-					findNearbyFeatures(points.data.features, lon, lat).map(({ feature }) =>
+					findNearbyFeatures(points.features, lon, lat).map(({ feature }) =>
 						fetchPollingPlaceFromCardFile(election, feature),
 					),
 				);
