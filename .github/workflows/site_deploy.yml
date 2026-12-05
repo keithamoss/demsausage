@@ -29,7 +29,23 @@ jobs:
     env:
       SITE_BUCKET: ${{ github.ref_name == 'production' && vars.SITE_BUCKET_PRODUCTION || vars.SITE_BUCKET_STAGING }}
       SITE_DEPLOY_ROLE_ARN: ${{ github.ref_name == 'production' && vars.SITE_DEPLOY_ROLE_ARN_PRODUCTION || vars.SITE_DEPLOY_ROLE_ARN_STAGING }}
+      FRONTEND_ENV: ${{ github.ref_name == 'production' && secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV || secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_STAGING_ENV }}
     steps:
+      # `a && b || c` falls through to c when b is empty, so an unset production setting would
+      # silently become the staging one. Fail instead of deploying with the wrong settings.
+      - name: Check settings
+        env:
+          PRODUCTION_SET: ${{ vars.SITE_BUCKET_PRODUCTION != '' && vars.SITE_DEPLOY_ROLE_ARN_PRODUCTION != '' && secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV != '' }}
+        run: |
+          if [ -z "$SITE_BUCKET" ] || [ -z "$SITE_DEPLOY_ROLE_ARN" ] || [ -z "$FRONTEND_ENV" ]; then
+            echo "::error::Set the site deploy variables and secret for ${GITHUB_REF_NAME} (see the D7 PR)."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" = production ] && [ "$PRODUCTION_SET" != true ]; then
+            echo "::error::Set SITE_BUCKET_PRODUCTION, SITE_DEPLOY_ROLE_ARN_PRODUCTION and SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
@@ -53,7 +69,6 @@ jobs:
       - name: Build
         working-directory: public-redesign
         env:
-          FRONTEND_ENV: ${{ github.ref_name == 'production' && secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV || secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_STAGING_ENV }}
           VITE_API_BASE_URL: ${{ github.ref_name == 'production' && 'https://backend.democracysausage.org/api' || 'https://staging-backend.democracysausage.org/api' }}
           # Avoid JavaScript heap out of memory errors from Vite (as in build.sh)
           NODE_OPTIONS: --max-old-space-size=8192
