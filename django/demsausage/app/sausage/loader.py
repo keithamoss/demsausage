@@ -31,11 +31,11 @@ from demsausage.app.sausage.chance_of_sausage import (
     calculate_chance_of_sausage_stats,
 )
 from demsausage.app.sausage.polling_places import find_by_distance
+from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.app.serializers import (
     PollingPlaceLoaderEventsSerializer,
     PollingPlacesManagementSerializer,
 )
-from demsausage.rq.jobs import task_regenerate_cached_election_data
 from demsausage.util import (
     get_env,
     make_logger,
@@ -1973,7 +1973,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
         new_polling_places_queryset.update(status=PollingPlaceStatus.ACTIVE)
 
         # Update GeoJSON et cetera
-        task_regenerate_cached_election_data.delay(election_id=self.election.id)
+        queue_election_publish(self.election.id)
 
         # Update election if necessary
         if self.election.polling_places_loaded is False:
@@ -2058,7 +2058,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
 
     def cleanup(self):
         # Update GeoJSON et cetera
-        task_regenerate_cached_election_data.delay(election_id=self.election.id)
+        queue_election_publish(self.election.id)
 
     def run(self):
         # Unofficial polling places are ACTIVE before the first official load, so don't infer this from ACTIVE rows
@@ -2096,10 +2096,6 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
                 self.invoke_and_bail_if_errors("migrate")
 
                 if self.is_dry_run() is True:
-                    # Regenerate GeoJSON et cetera because the loader does this and transactions don't help us here :)
-                    task_regenerate_cached_election_data.delay(
-                        election_id=self.election.id
-                    )
                     raise BadRequest(
                         {
                             "message": "Rollback",
@@ -2282,7 +2278,7 @@ class RollbackPollingPlaces(PollingPlacesIngestBase):
         archived_polling_places_queryset.update(status=PollingPlaceStatus.ACTIVE)
 
         # Update GeoJSON et cetera
-        task_regenerate_cached_election_data.delay(election_id=self.election.id)
+        queue_election_publish(self.election.id)
 
         # Update election if necessary
         if self.all_polling_places_are_unofficial() is True:

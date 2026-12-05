@@ -6,7 +6,7 @@ from django.db.models import Count
 from django.utils import timezone
 
 from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
-from demsausage.rq.jobs import task_regenerate_cached_election_data
+from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.util import make_logger
 
 logger = make_logger(__name__)
@@ -62,7 +62,7 @@ def is_it_election_day(electionId):
 def cache_rehydration_on_init_tasks():
     # Rehydrate the cache for all active elections (starting with the primary election)
     for election in get_active_elections().order_by("-is_primary").values("id"):
-        task_regenerate_cached_election_data.delay(election_id=election["id"])
+        queue_election_publish(election["id"])
 
 
 def getGamifiedElectionStats(electionId):

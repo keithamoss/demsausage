@@ -104,6 +104,16 @@ class Elections(models.Model):
     )
     analytics_stats_saved = models.BooleanField(default=False, blank=True, null=True)
 
+    # Publish state (A12, doc 15 §5.2). queue_election_publish() bumps data_version
+    # after each committed change; the publisher records what it last wrote.
+    data_version = models.IntegerField(default=0)
+    data_changed_at = models.DateTimeField(null=True, blank=True)
+    published_version = models.IntegerField(default=0)
+    published_at = models.DateTimeField(null=True, blank=True)
+    last_publish_error = models.TextField(blank=True)
+    map_image_key = models.TextField(blank=True)
+    map_image_failures = models.IntegerField(default=0)
+
     def is_active(self):
         return datetime.now(pytz.utc).date() <= self.election_day.date()
 

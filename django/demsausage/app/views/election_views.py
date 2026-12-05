@@ -34,7 +34,6 @@ from demsausage.app.serializers import (
 )
 from demsausage.rq.jobs import (
     task_generate_election_map_screenshot,
-    task_regenerate_cached_election_data,
 )
 from demsausage.rq.jobs_loader import task_refresh_polling_place_data
 from demsausage.rq.rq_utils import get_redis_connection
@@ -182,8 +181,6 @@ class ElectionsViewSet(viewsets.ModelViewSet):
         rollback.run()
 
         if rollback.is_dry_run() is True:
-            # Regenerate GeoJSON because the loader does this and transactions don't help us here :)
-            task_regenerate_cached_election_data.delay(election_id=election.id)
             raise BadRequest({"message": "Rollback", "logs": rollback.collects_logs()})
         rollback.collects_logs()
         return Response({})

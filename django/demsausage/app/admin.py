@@ -4,10 +4,24 @@ from django.db import connection
 
 from demsausage.util import get_env
 
-from .models import Profile
+from .models import Elections, Profile
 
 # Register your models here.
 admin.register(Profile)(admin.ModelAdmin)
+
+
+@admin.register(Elections)
+class ElectionsAdmin(admin.ModelAdmin):
+    # A12: the publish-state columns are written by the publisher, not by hand.
+    readonly_fields = (
+        "data_version",
+        "data_changed_at",
+        "published_version",
+        "published_at",
+        "last_publish_error",
+        "map_image_key",
+        "map_image_failures",
+    )
 
 
 def get_super_admins():
