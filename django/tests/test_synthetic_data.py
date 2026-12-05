@@ -161,3 +161,22 @@ def test_federal_fixture_noms_match_federal_2025():
     assert sum("bbq" in n for n in noms) / len(noms) == pytest.approx(
         2698 / 3628, abs=0.02
     )
+
+
+@pytest.mark.parametrize(
+    "field, documented_p99", [("description", 603), ("free_text", 214)]
+)
+def test_federal_fixture_text_lengths_match_federal_2025(field, documented_p99):
+    """Doc 15 §4.4: card text sizes follow Federal 2025 (p99 of non-empty values)."""
+    rows = [
+        r["fields"]
+        for r in load_fixture("synthetic_federal.json.gz")
+        if r["model"] == "app.pollingplacenoms"
+    ]
+    values = [
+        r["noms"].get("free_text") if field == "free_text" else r[field] for r in rows
+    ]
+    lengths = sorted(len(v) for v in values if v)
+
+    p99 = lengths[int(len(lengths) * 0.99)]
+    assert p99 == pytest.approx(documented_p99, rel=0.1)

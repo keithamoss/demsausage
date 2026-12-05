@@ -165,12 +165,53 @@ FREE_TEXT = [
     "Second-hand book sale in the library",
     "Sausage rolls and pies, plus hot chocolate for the kids",
 ]
+# Text length percentiles, (share, characters), from booth_stats_federal_2025.csv:
+# p10 to p99 and the max as documented; the 0 point is a guess below p10.
+DESCRIPTION_LENGTHS = [
+    (0, 10),
+    (0.1, 27),
+    (0.25, 51),
+    (0.5, 82),
+    (0.75, 125),
+    (0.9, 197),
+    (0.99, 603),
+    (1, 910),
+]
+FREE_TEXT_LENGTHS = [
+    (0, 4),
+    (0.1, 11),
+    (0.25, 11),
+    (0.5, 24),
+    (0.75, 48),
+    (0.9, 90),
+    (0.99, 214),
+    (1, 437),
+]
 OPENING_HOURS = ["8am-2pm", "8am - 1pm", "From 8am", "8:00-12:00", "9am until sold out"]
 
 
 def _weighted(rng: random.Random, weights: dict):
     """Pick one key from {value: weight}, e.g. _weighted(rng, {"a": 3, "b": 1})."""
     return rng.choices(list(weights), weights=list(weights.values()))[0]
+
+
+def _text(rng: random.Random, lengths: list, phrases: list[str]) -> str:
+    """
+    Made-up text whose length follows `lengths` (percentile points), built
+    from `phrases` and cut at the drawn length, e.g. "Lemonade Plant st".
+    """
+    share = rng.random()
+    for (share1, length1), (share2, length2) in zip(lengths, lengths[1:]):
+        if share <= share2:
+            target = round(
+                length1 + (length2 - length1) * (share - share1) / (share2 - share1)
+            )
+            break
+
+    text = ""
+    while len(text) < target:
+        text = f"{text} {rng.choice(phrases)}".strip()
+    return text[:target].strip()
 
 
 def _date(day: datetime, days_before: int, minutes: int = 0) -> datetime:
@@ -326,7 +367,9 @@ class Generator:
             keys.add(_weighted(rng, OTHER_NOMS_KEY_WEIGHTS))
 
         return {
-            key: (rng.choice(FREE_TEXT) if key == "free_text" else True)
+            key: (
+                _text(rng, FREE_TEXT_LENGTHS, FREE_TEXT) if key == "free_text" else True
+            )
             for key in sorted(keys)
         }
 
@@ -337,7 +380,7 @@ class Generator:
         return {
             "name": group if rng.random() < 0.37 else "",
             "description": (
-                " ".join(rng.sample(DESCRIPTION_SENTENCES, rng.randint(1, 4)))
+                _text(rng, DESCRIPTION_LENGTHS, DESCRIPTION_SENTENCES)
                 if rng.random() < 0.38
                 else ""
             ),
