@@ -153,3 +153,173 @@ def test_generator_refuses_to_run_in_production(monkeypatch):
 
     with pytest.raises(CommandError, match="production"):
         call_command("generate_synthetic_data", "--small")
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_booths_are_unique_within_each_election(fixture):
+    """The public lookup finds a booth by name, premises and state, and 404s on two."""
+    booths = [
+        (f["election"], f["name"], f["premises"], f["state"])
+        for f in (r["fields"] for r in load_fixture(fixture))
+        if "premises" in f and "election" in f
+    ]
+
+    assert booths and len(booths) == len(set(booths))
+
+
+def test_federal_fixture_noms_match_federal_2025():
+    """Doc 15 §4.4: 1,494 of 3,628 stalls have one noms key; 2,698 have bbq."""
+    noms = [
+        r["fields"]["noms"]
+        for r in load_fixture("synthetic_federal.json.gz")
+        if r["model"] == "app.pollingplacenoms"
+    ]
+
+    assert sum(len(n) == 1 for n in noms) / len(noms) == pytest.approx(
+        1494 / 3628, abs=0.02
+    )
+    assert sum("bbq" in n for n in noms) / len(noms) == pytest.approx(
+        2698 / 3628, abs=0.02
+    )
+
+
+@pytest.mark.parametrize(
+    "model, field, documented_p99",
+    [
+        ("app.pollingplacenoms", "description", 603),
+        ("app.pollingplacenoms", "free_text", 214),
+        ("app.pollingplacenoms", "name", 74),
+        ("app.pollingplacenoms", "opening_hours", 38),
+        ("app.pollingplaces", "entrance_desc", 191),
+        ("app.pollingplaces", "booth_info", 187),
+    ],
+)
+def test_federal_fixture_text_lengths_match_federal_2025(model, field, documented_p99):
+    """Doc 15 §4.4: card text sizes follow Federal 2025 (p99 of non-empty values)."""
+    rows = [
+        r["fields"]
+        for r in load_fixture("synthetic_federal.json.gz")
+        if r["model"] == model
+    ]
+    values = [
+        r["noms"].get("free_text") if field == "free_text" else r[field] for r in rows
+    ]
+    lengths = sorted(len(v) for v in values if v)
+
+    p99 = lengths[int(len(lengths) * 0.99)]
+    assert p99 == pytest.approx(documented_p99, rel=0.1)
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_noms_pass_the_serializer_rules(fixture):
+    """Admins must be able to edit every synthetic booth's noms and stalls."""
+    from demsausage.app.serializers import PollingPlaceNomsSerializer
+
+    serializer = PollingPlaceNomsSerializer()
+    for row in load_fixture(fixture):
+        if row["model"] in ("app.pollingplacenoms", "app.stalls"):
+            serializer._check_noms_validity({"noms": row["fields"]["noms"]})
+
+
+def _check_stalls_pass_the_view_serializers(fixture: str):
+    """
+    Load `fixture` and validate each stall with the serializers the public
+    create view and update_and_resubmit use for its submitter type, and check
+    run-out and red-cross reports were made on polling day, as create requires.
+    """
+    from unittest.mock import patch
+
+    from django.utils.dateparse import parse_datetime
+
+    from demsausage.app.enums import StallSubmitterType
+    from demsausage.app.models import Stalls
+    from demsausage.app.sausage.elections import is_it_election_day
+    from demsausage.app.serializers import (
+        StallsOwnerSubmissionSerializer,
+        StallsOwnerUserEditSerializer,
+        StallsTipOffSubmissionSerializer,
+        StallsTipOffUserEditSerializer,
+    )
+
+    call_command("loaddata", fixture, verbosity=0)
+
+    for row in load_fixture(fixture):
+        if row["model"] != "app.stalls":
+            continue
+        data = {k: v for k, v in row["fields"].items() if v is not None}
+        is_owner = data["submitter_type"] == StallSubmitterType.OWNER
+
+        create = (
+            StallsOwnerSubmissionSerializer
+            if is_owner
+            else StallsTipOffSubmissionSerializer
+        )(data=data)
+        assert create.is_valid(), (row["pk"], create.errors)
+
+        if data["submitter_type"] in (
+            StallSubmitterType.TIPOFF_RUN_OUT,
+            StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
+        ):
+            # Their public forms only offer "Other", with a required explanation.
+            assert data["tipoff_source"] == "other", row["pk"]
+            assert data["tipoff_source_other"], row["pk"]
+
+            reported = parse_datetime(data["reported_timestamp"])
+            with patch("django.utils.timezone.now", return_value=reported):
+                assert is_it_election_day(data["election"]), row["pk"]
+
+        # Run-out and red-cross tip-offs can't be edited at all.
+        if is_owner or data["submitter_type"] == StallSubmitterType.TIPOFF:
+            edit = (
+                StallsOwnerUserEditSerializer
+                if is_owner
+                else StallsTipOffUserEditSerializer
+            )(Stalls.objects.get(pk=row["pk"]), data, partial=True)
+            assert edit.is_valid(), (row["pk"], edit.errors)
+
+
+def test_small_fixture_stalls_pass_the_view_serializers(db):
+    _check_stalls_pass_the_view_serializers("synthetic_small.json")
+
+
+@pytest.mark.slow
+def test_federal_fixture_stalls_pass_the_view_serializers(db):
+    _check_stalls_pass_the_view_serializers("synthetic_federal.json.gz")
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_booths_are_inside_their_election(fixture):
+    """The public address search is bounded by the election's geometry."""
+    from django.contrib.gis.geos import GEOSGeometry
+
+    rows = load_fixture(fixture)
+    elections = {
+        r["pk"]: GEOSGeometry(r["fields"]["geom"])
+        for r in rows
+        if r["model"] == "app.elections"
+    }
+    for r in rows:
+        f = r["fields"]
+        if r["model"] == "app.pollingplaces" and f["state"] != "Overseas":
+            assert elections[f["election"]].covers(GEOSGeometry(f["geom"])), r["pk"]
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_noms_history_has_a_known_change_reason(fixture):
+    """Booth history and election stats read the reason; none may be unknown."""
+    from demsausage.app.enums import PollingPlaceNomsChangeReason
+
+    known = {r.value for r in PollingPlaceNomsChangeReason} - {
+        PollingPlaceNomsChangeReason.UNKNOWN.value
+    }
+    for r in load_fixture(fixture):
+        if r["model"] == "app.historicalpollingplacenoms":
+            assert r["fields"]["history_change_reason"] in known, r["pk"]
