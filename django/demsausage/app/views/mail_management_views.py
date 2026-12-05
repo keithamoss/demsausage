@@ -87,7 +87,8 @@ class MailManagementViewSet(viewsets.ViewSet):
 
         event_data = request.data.get("event-data", None)
         if isinstance(event_data, dict) and isinstance(event_data.get("event"), str):
-            event_type = event_data["event"] or None
+            # Blank or whitespace-only events would fail the serializer (it trims).
+            event_type = event_data["event"] if event_data["event"].strip() else None
 
         if (
             timestamp is None

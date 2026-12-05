@@ -107,7 +107,12 @@ def test_webhook_with_valid_signature_is_recorded(mailgun_key):
                 },
                 id=f"bad-event-{name}",
             )
-            for name, event in [("empty", ""), ("object", {}), ("list", [])]
+            for name, event in [
+                ("empty", ""),
+                ("whitespace", "   "),
+                ("object", {}),
+                ("list", []),
+            ]
         ],
         pytest.param({}, id="empty"),
         pytest.param([], id="list-body"),
