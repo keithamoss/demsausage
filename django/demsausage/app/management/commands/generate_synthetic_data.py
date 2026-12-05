@@ -202,6 +202,67 @@ FREE_TEXT_LENGTHS = [
     (0.99, 214),
     (1, 437),
 ]
+ENTRANCE_LENGTHS = [
+    (0, 8),
+    (0.1, 22),
+    (0.25, 35),
+    (0.5, 59),
+    (0.75, 87),
+    (0.9, 112),
+    (0.99, 191),
+    (1, 300),
+]
+BOOTH_INFO_LENGTHS = [
+    (0, 100),
+    (0.1, 119),
+    (0.25, 127),
+    (0.5, 132),
+    (0.75, 138),
+    (0.9, 148),
+    (0.99, 187),
+    (1, 187),
+]
+STALL_NAME_LENGTHS = [
+    (0, 8),
+    (0.1, 20),
+    (0.25, 26),
+    (0.5, 36),
+    (0.75, 45),
+    (0.9, 55),
+    (0.99, 74),
+    (1, 117),
+]
+OPENING_HOURS_LENGTHS = [
+    (0, 4),
+    (0.1, 7),
+    (0.25, 8),
+    (0.5, 9),
+    (0.75, 13),
+    (0.9, 22),
+    (0.99, 38),
+    (1, 111),
+]
+SHARE_WITH_ENTRANCE_DESC = 6622 / 6744
+SHARE_WITH_BOOTH_INFO = 84 / 6744
+ENTRANCE_PHRASES = [
+    "Entrance to polling place: Main door.",
+    "Ramp available at the side entrance.",
+    "Follow the signs from the car park.",
+    "Wheelchair access via the rear gate.",
+    "Enter through the main hall doors.",
+]
+BOOTH_INFO_PHRASES = [
+    "Hall at the rear of the site.",
+    "Polling is in the library.",
+    "Use the gate on the side street.",
+    "Parking is limited, so walk if you can.",
+]
+STALL_NAME_SUFFIXES = [
+    "Sausage Sizzle",
+    "Cake Stall",
+    "Fundraiser",
+    "BBQ and Bake Sale",
+]
 TIPOFF_EXPLANATIONS = [
     "I voted here this morning",
     "Walked past on the way to the shops",
@@ -361,8 +422,20 @@ class Generator:
             divisions=divisions,
             state=state,
             wheelchair_access=_weighted(rng, WHEELCHAIR_WEIGHTS),
-            entrance_desc=f"Entrance to polling place: Main door. Entrance to grounds: {street}",
-            booth_info="" if rng.random() > 0.0125 else "Hall at the rear of the site",
+            entrance_desc=(
+                _text(
+                    rng,
+                    ENTRANCE_LENGTHS,
+                    ENTRANCE_PHRASES + [f"Entrance to grounds: {street}."],
+                )
+                if rng.random() < SHARE_WITH_ENTRANCE_DESC
+                else ""
+            ),
+            booth_info=(
+                _text(rng, BOOTH_INFO_LENGTHS, BOOTH_INFO_PHRASES)
+                if rng.random() < SHARE_WITH_BOOTH_INFO
+                else ""
+            ),
             status=PollingPlaceStatus.ACTIVE,
             chance_of_sausage=_weighted(rng, CHANCE_OF_SAUSAGE_WEIGHTS),
             extras={
@@ -423,13 +496,21 @@ class Generator:
         rng = self.rng
         group = f"{self.place_name()} {rng.choice(STALL_GROUPS)}"
         return {
-            "name": group if rng.random() < 0.37 else "",
+            "name": (
+                _text(rng, STALL_NAME_LENGTHS, [group] + STALL_NAME_SUFFIXES)
+                if rng.random() < 0.37
+                else ""
+            ),
             "description": (
                 _text(rng, DESCRIPTION_LENGTHS, DESCRIPTION_SENTENCES)
                 if rng.random() < 0.38
                 else ""
             ),
-            "opening_hours": rng.choice(OPENING_HOURS) if rng.random() < 0.37 else "",
+            "opening_hours": (
+                _text(rng, OPENING_HOURS_LENGTHS, OPENING_HOURS)
+                if rng.random() < 0.37
+                else ""
+            ),
             "website": (
                 f"https://{group.lower().replace(' ', '-').replace('&', 'and')}.example.com"
                 if rng.random() < 0.14

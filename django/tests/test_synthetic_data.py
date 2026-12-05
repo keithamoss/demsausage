@@ -164,14 +164,22 @@ def test_federal_fixture_noms_match_federal_2025():
 
 
 @pytest.mark.parametrize(
-    "field, documented_p99", [("description", 603), ("free_text", 214)]
+    "model, field, documented_p99",
+    [
+        ("app.pollingplacenoms", "description", 603),
+        ("app.pollingplacenoms", "free_text", 214),
+        ("app.pollingplacenoms", "name", 74),
+        ("app.pollingplacenoms", "opening_hours", 38),
+        ("app.pollingplaces", "entrance_desc", 191),
+        ("app.pollingplaces", "booth_info", 187),
+    ],
 )
-def test_federal_fixture_text_lengths_match_federal_2025(field, documented_p99):
+def test_federal_fixture_text_lengths_match_federal_2025(model, field, documented_p99):
     """Doc 15 §4.4: card text sizes follow Federal 2025 (p99 of non-empty values)."""
     rows = [
         r["fields"]
         for r in load_fixture("synthetic_federal.json.gz")
-        if r["model"] == "app.pollingplacenoms"
+        if r["model"] == model
     ]
     values = [
         r["noms"].get("free_text") if field == "free_text" else r[field] for r in rows
