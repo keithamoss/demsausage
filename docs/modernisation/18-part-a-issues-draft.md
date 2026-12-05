@@ -972,7 +972,7 @@ Review a pull request you didn't write, against the issue it closes. Report only
 Skip style and naming; the linters handle style. Don't suggest new abstractions or extra tests for cases that can't happen. A short list, or none, is a good review.
 ```
 
-Each finding is **addressed** before the PR is marked ready: fixed, or declined in a one-line reply saying why (doc 20 §7). Authors request Copilot's review on every PR and, after fixing its comments, request it again, until a review has nothing new to act on (at most 3 rounds).
+Each finding is **addressed** before the PR is marked ready: fixed, or declined in a one-line reply saying why (doc 20 §7). Authors request Copilot's review on every PR and, after fixing its comments, request it again, until a review has nothing new to act on (at most 4 rounds).
 
 ### `.github/pull_request_template.md`
 
