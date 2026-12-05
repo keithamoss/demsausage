@@ -1,0 +1,118 @@
+name: Site deploy
+
+# Deploys public-redesign to the environment's S3 site bucket on merge (doc 15 §7.4, doc 20 D7).
+# Separate from the Django and Terraform workflows (round 145). CloudFront and Cloudflare follow
+# the uploaded Cache-Control headers, so there's no cache purge (round 158).
+on:
+  push:
+    branches: [staging, production]
+    paths:
+      - 'public-redesign/**'
+      - '.github/workflows/site_deploy.yml'
+      - '.github/scripts/site_deploy.sh'
+
+# One deploy per branch at a time; never cancel one halfway through its uploads.
+concurrency:
+  group: site-deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Settings are repository variables and secrets picked by branch.
+env:
+  SITE_BUCKET: ${{ github.ref_name == 'production' && vars.SITE_BUCKET_PRODUCTION || vars.SITE_BUCKET_STAGING }}
+  SITE_DEPLOY_ROLE_ARN: ${{ github.ref_name == 'production' && vars.SITE_DEPLOY_ROLE_ARN_PRODUCTION || vars.SITE_DEPLOY_ROLE_ARN_STAGING }}
+
+jobs:
+  # Installs and builds with no AWS access: no id-token, so no dependency or build step can
+  # assume the deploy role. The dist goes to the upload job as an artifact.
+  build:
+    runs-on: ubuntu-latest
+    env:
+      FRONTEND_ENV: ${{ github.ref_name == 'production' && secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV || secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_STAGING_ENV }}
+    steps:
+      # `a && b || c` falls through to c when b is empty, so an unset production setting would
+      # silently become the staging one. Fail instead of deploying with the wrong settings.
+      - name: Check settings
+        env:
+          PRODUCTION_SET: ${{ vars.SITE_BUCKET_PRODUCTION != '' && vars.SITE_DEPLOY_ROLE_ARN_PRODUCTION != '' && secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV != '' }}
+        run: |
+          if [ -z "$SITE_BUCKET" ] || [ -z "$SITE_DEPLOY_ROLE_ARN" ] || [ -z "$FRONTEND_ENV" ]; then
+            echo "::error::Set the site deploy variables and secret for ${GITHUB_REF_NAME} (see the D7 PR)."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" = production ] && [ "$PRODUCTION_SET" != true ]; then
+            echo "::error::Set SITE_BUCKET_PRODUCTION, SITE_DEPLOY_ROLE_ARN_PRODUCTION and SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: public-redesign/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '20.x'
+          cache: pnpm
+          cache-dependency-path: public-redesign/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: public-redesign
+        run: pnpm install --frozen-lockfile
+
+      # The existing frontend env secrets carry the Sentry, Mapbox and site settings, as in the
+      # Docker builds; the Sentry Vite plugin uploads the release's sourcemaps during the build.
+      # VITE_API_BASE_URL is set here because it's the write base on backend. (B1, round 148);
+      # process env takes priority over .env files in Vite.
+      - name: Build
+        working-directory: public-redesign
+        env:
+          VITE_API_BASE_URL: ${{ github.ref_name == 'production' && 'https://backend.democracysausage.org/api' || 'https://staging-backend.democracysausage.org/api' }}
+          # Avoid JavaScript heap out of memory errors from Vite (as in build.sh)
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          printf '%s\n' "$FRONTEND_ENV" > .env.production.local
+          pnpm run build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: public-redesign/build
+          if-no-files-found: error
+          # Long enough for a production run waiting on its required reviewer.
+          retention-days: 7
+
+  # The only job with id-token: it runs no build code, just syncs the artifact to the bucket.
+  # The environment sets the OIDC subject the site-deploy roles trust (D1).
+  upload:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: site-${{ github.ref_name }}
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC: no long-lived AWS keys (doc 15 §7.4)
+    steps:
+      # Only the upload script, from this commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/site_deploy.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ env.SITE_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: Upload to the site bucket
+        run: bash .github/scripts/site_deploy.sh site "$SITE_BUCKET"
