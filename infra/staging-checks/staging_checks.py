@@ -67,7 +67,9 @@ def fetch(base_url: str, path: str, accept_encoding: str | None = None) -> dict:
 
     Returns:
         {"path", "status", the RECORDED_HEADERS that came back, "bytes", "body"};
-        "body" is the raw body, which callers drop before printing.
+        "body" is the raw body, which callers drop before printing. If the
+        request fails (a timeout, a reset), "status" is None and "error" says
+        why, so one failed path doesn't lose the other results.
     """
     url = urlsplit(base_url)
     connection_class = (
@@ -92,6 +94,11 @@ def fetch(base_url: str, path: str, accept_encoding: str | None = None) -> dict:
 
         response = connection.getresponse()
         body = response.read()
+    except (OSError, http.client.HTTPException) as err:
+        result = {"path": path, "status": None, "error": f"{type(err).__name__}: {err}"}
+        result.update(dict.fromkeys(RECORDED_HEADERS))
+        result.update(bytes=0, body=b"")
+        return result
     finally:
         connection.close()
 
@@ -239,6 +246,7 @@ def print_text(results: list[dict]) -> None:
             print(
                 f"     {f['status']} cf-cache-status={f['cf-cache-status']} age={f['age']} "
                 f"content-encoding={f['content-encoding']} bytes={f['bytes']} cache-control={f['cache-control']!r}"
+                + (f" error={f['error']}" if "error" in f else "")
             )
 
 

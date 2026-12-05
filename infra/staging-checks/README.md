@@ -58,6 +58,13 @@ python3 staging_checks.py revalidate --json --base-url "$B" / /_d9/index.html > 
 python3 staging_checks.py brotli --json --base-url "$B" "$P" > d9-brotli.json
 ```
 
+The standard library can't decode brotli, so the script only checks that a `br` body is compressed. Check it decodes (needs the `brotli` command, e.g. `brew install brotli`):
+
+```sh
+curl -s "$B$P" -H 'Accept-Encoding: br' -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" | brotli -d | python3 -m json.tool > /dev/null && echo "br decodes"
+```
+
 ## Check 1: the origin returns 503
 A temporary rule in the staging CloudFront Function returns 503 for `/_d9/...`. It's edited in place with the AWS CLI and put back the same way, so Terraform's state never changes.
 
