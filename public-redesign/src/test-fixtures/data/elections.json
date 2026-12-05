@@ -1,0 +1,34 @@
+[
+	{
+		"files": {
+			"cards": "/data/901/v3-20270320093000/cards/",
+			"points": "/data/901/v3-20270320093000/points.json"
+		},
+		"geom": {
+			"coordinates": [
+				[
+					[140.999, -37.505],
+					[153.639, -37.505],
+					[153.639, -28.157],
+					[140.999, -28.157],
+					[140.999, -37.505]
+				]
+			],
+			"type": "Polygon"
+		},
+		"id": 901,
+		"is_federal": false,
+		"is_primary": true,
+		"is_state": true,
+		"jurisdiction": "nsw",
+		"map_image_url": "/api/0.1/map_image/901/",
+		"name": "New South Wales Election 2027",
+		"name_url_safe": "new_south_wales_election_2027",
+		"polling_day": "2027-03-27",
+		"polling_places_loaded": true,
+		"published_at": "2027-03-20T09:30:00Z",
+		"published_version": 3,
+		"short_name": "NSW 2027",
+		"version_folder": "v3-20270320093000"
+	}
+]

@@ -25,6 +25,10 @@ export function getMapboxAPIKey(): string {
 		: import.meta.env.VITE_MAPBOX_API_KEY_PROD;
 }
 
+/**
+ * The base URL for writes: Django on `backend.`, for example `https://backend.democracysausage.org/api` (round 148).
+ * Only the stall endpoints use it once part B is done; reads come from same-origin `/data/` files.
+ */
 export function getAPIBaseURL(): string {
 	return import.meta.env.VITE_API_BASE_URL;
 }
@@ -32,6 +36,24 @@ export function getAPIBaseURL(): string {
 export function getBaseURL(): string {
 	return import.meta.env.VITE_SITE_BASE_URL;
 }
+
+// Map images stay on the public hostname, where the CloudFront Function rewrites them to the published
+// images (doc 15 §4.5, A24). They're absolute because crawlers need an absolute og:image.
+
+/**
+ * The absolute URL of an election's national map image.
+ *
+ * @param electionId - The election's id.
+ * @returns For example `https://democracysausage.org/api/0.1/map_image/58/`.
+ */
+export const getMapImageURL = (electionId: number) => `${getBaseURL()}/api/0.1/map_image/${electionId}/`;
+
+/**
+ * The absolute URL of the primary election's map image.
+ *
+ * @returns For example `https://democracysausage.org/api/0.1/current_map_image/`.
+ */
+export const getCurrentMapImageURL = () => `${getBaseURL()}/api/0.1/current_map_image/`;
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore-next-line

@@ -1,9 +1,9 @@
 import type { Election } from '../../app/services/elections';
-import { getAPIBaseURL, getBaseURL } from '../../app/utils';
+import { getBaseURL, getMapImageURL } from '../../app/utils';
 
 export const isEmbedModeActive = () => navigator.userAgent.includes('Demsausage-Webdriver-Screenshot-Service');
 
-export const getEmbedStaticMapImageURL = (election: Election) => `${getAPIBaseURL()}/0.1/map_image/${election.id}/`;
+export const getEmbedStaticMapImageURL = (election: Election) => getMapImageURL(election.id);
 
 // export const embedPrecannedMapBboxes = [
 // 	{ name: 'Australia', extent: [112.568664550781, -10.1135419412474, 154.092864990234, -44.2422476272383] },

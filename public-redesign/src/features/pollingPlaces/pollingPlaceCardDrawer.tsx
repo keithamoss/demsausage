@@ -144,7 +144,7 @@ function PollingPlaceCardDrawer(props: Props) {
 								)}`}
 							/>
 							<meta property="og:title" content={`${election.name} | ${pollingPlace.name} | Democracy Sausage`} />
-							<meta property="og:image" content={`${getAPIBaseURL()}/0.1/map_image/${election.id}/`} /> */}
+							<meta property="og:image" content={getMapImageURL(election.id)} /> */}
 						</Helmet>
 
 						<PollingPlaceCard pollingPlace={pollingPlace} election={election} />

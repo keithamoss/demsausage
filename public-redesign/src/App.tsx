@@ -7,7 +7,7 @@ import { Link, Outlet, useNavigate } from 'react-router-dom';
 import './App.css';
 import NavigationDrawer from './app/routing/navigationDrawer';
 import { mapaThemePrimaryPurple } from './app/ui/theme';
-import { getAPIBaseURL, getBaseURL } from './app/utils';
+import { getBaseURL, getCurrentMapImageURL } from './app/utils';
 import DemSausageBannerRaw from './assets/banner/banner.svg?raw';
 import DemSausageWhiteCrestGrillRaw from './assets/crest/white_crest_grill.svg?raw';
 import { createInlinedSVGImage } from './features/icons/svgHelpers';
@@ -41,7 +41,7 @@ export default function App() {
 				{/* Open Graph: Facebook / Twitter */}
 				<meta property="og:url" content={getBaseURL()} />
 				<meta property="og:title" content="Democracy Sausage" />
-				<meta property="og:image" content={`${getAPIBaseURL()}/0.1/current_map_image/`} />
+				<meta property="og:image" content={getCurrentMapImageURL()} />
 			</Helmet>
 
 			<AppBar
