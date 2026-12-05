@@ -853,6 +853,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Part C stays a stretch goal for NSW.**
   - **Cloud agent sessions never see production data, even scrubbed:** synthetic data only. Real data stays on the maintainer's laptop, staging and production.
 - **Round 140:** **the sizing load test uses synthetic data** from doc 10's generator, at federal-size volumes of booths and stalls, so no scrub command is built. Agents can build and run it end to end without real data. This replaces round 104's "synthetic or scrubbed dump".
+- **Round 141:** **a minimal synthetic-data issue (A21) in the week of 14 December:** patch migrations 0028 (hard-coded schema) and 0052 (live model in a data migration) so a fresh database migrates, plus a `generate_synthetic_data` command. The command is federal-size by default with a `--small` flag, seeded, uses reserved-range fake emails and IPs, and refuses to run in production. The rest of doc 10 waits until after NSW. **Staging goes behind Cloudflare Access with part D's Terraform,** not by hand sooner.
 
 
 | Option | Per month | ~3 months |

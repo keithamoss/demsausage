@@ -68,7 +68,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | Week | Part A | Parts B and D (parallel) |
 |---|---|---|
 | 7 Dec | A0, A1, Redis swap (from A18), A19 (once the Azure query is in), A7, A20 | Terraform bootstrap and account baseline, after the doc 19 steps |
-| 14 Dec | A4+A5, A9, A6+A10, A3 | Staging buckets and CloudFront |
+| 14 Dec | A4+A5, A9, A6+A10, A3, A21 | Staging buckets and CloudFront |
 | 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, write forwarding |
 | 4 Jan | Buffer | Basic load test, a switchover dry run on staging, go/no-go |
 | 16-17 Jan | **Switchover** | |
@@ -145,6 +145,32 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - CI and the app still work.
 
 **Week:** 7 Dec (small; Copilot).
+
+---
+
+## A21. Minimal synthetic data and a migratable fresh database (round 141)
+
+**Goal:** agents (synthetic data only, round 139) and the sizing load test (round 140) get a realistic database without production data.
+
+**Context:** doc 10 found a fresh database can't migrate. Migration 0028 hard-codes the `demsausage` schema, and 0052 is a data migration that imports the live model.
+
+**Do:**
+- **Patch the two migrations:** make 0028 schema-agnostic, and make 0052 use the historical model (`apps.get_model`). Production has already run both, so this changes nothing there. Check by running `migrate` from empty against PostGIS.
+- **Add a `generate_synthetic_data` management command:**
+  - Federal-size by default: about 7,000 booths across all states, about 3,600 stalls with history rows, plus realistic noms, divisions and opening hours.
+  - A `--small` flag (a few hundred booths) for quick dev.
+  - Deterministic with `--seed`.
+  - Fake names, emails and IPs from reserved ranges (`example.com`, `192.0.2.0/24`, `2001:db8::/32`).
+  - Refuses to run when `ENVIRONMENT` is `PRODUCTION`.
+- Document the two commands (migrate, generate) in `AGENTS.md`.
+
+**Out of scope:** the rest of doc 10 (the one-command stack and its other fixes), after NSW.
+
+**Acceptance:**
+- In CI, `migrate` from an empty PostGIS database succeeds.
+- The generator runs at both sizes, and the publisher (once A14/A15 exist) publishes its output.
+
+**Week:** 14 Dec.
 
 ---
 
