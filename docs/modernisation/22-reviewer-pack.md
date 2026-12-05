@@ -53,7 +53,7 @@ For NSW the public map becomes a **static site reading published files** from Am
 | 6 | **All new infrastructure is Terraform,** applied automatically on merge | Reviewable, repeatable, and the maintainer can't fat-finger the console on polling day | Console set-up; manual apply |
 | 7 | **Old `/api/0.1` reads are kept as published copies;** query-style reads return 410 Gone | Third parties keep working without the API server | Retiring the old API |
 | 8 | **Every Cloudflare request log is kept forever** in S3 (Logpush) | Replaces today's nginx logs, which the maintainer relies on | Shorter retention; no logs |
-| 9 | **No new alerting for NSW:** the existing Discord channel, Cronitor checks and budget emails | Time; new alarms are on the post-NSW list | Building alarms now (see §4.4 for the gap this leaves) |
+| 9 | **No new alerting for NSW:** the existing Discord channel, Cronitor checks and budget emails, plus one new Cronitor health check on `backend.` so a VM outage alerts (§4.4) | Time; other new alarms are on the post-NSW list | Building alarms now |
 | 10 | **A full dress rehearsal** of polling day on staging, 20-21 February, then a code freeze | Find problems while there's time to fix them | Testing in production |
 
 ### 1.5 Out of scope for NSW
@@ -299,7 +299,7 @@ Every boundary box is a place where something is checked. The red dotted box is 
 
 ### 4.4 Known gaps
 
-- **Nothing alerts if the VM goes down during NSW** (doc 21 §6.3; open question 9 in doc 20 §10). Both uptime checks are served from S3 and keep passing.
+- **VM outage alerting is new and untested** (doc 21 §6.3; doc 20 §10 question 9). Both S3-served uptime checks keep passing when the VM is down, so a third Cronitor check on a database-touching health route on `backend.` was added (D13, A23). It's tested once on staging before submissions open.
 - **Security fixes waiting for the switchover:** A4+A5 (holes in creating and resubmitting stalls), A6 (HTML injection in emails) and A19 (Microsoft login) stay on production until 16 January unless hotfixed (doc 20 §10 question 2).
 - **The VM's firewall rules** aren't written down (§4.3).
 
@@ -395,7 +395,7 @@ Why it's built this way:
 |---|---|---|
 | A publish job errors | The previous version; the whole publish retries 3 times | The error is recorded and shown by the runbook's publish-lag command; no alarm for NSW |
 | The worker is stuck | The previous version | The runbook's publish-lag command; no alarm for NSW |
-| The VM or database is down | The previous version; submissions fail | Nobody is alerted (§4.4) |
+| The VM or database is down | The previous version; submissions fail | Cronitor's health check on `backend.`, to Discord |
 | S3 or CloudFront has errors | Cloudflare keeps serving cached copies for up to a day (`stale-if-error`) | Cronitor, if it lasts |
 | Cloudflare is down | Nothing; the site is unreachable | Cronitor |
 

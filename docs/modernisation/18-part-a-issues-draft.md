@@ -762,14 +762,16 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - **`PUBLIC_API_BASE_URL`** (round 157): set to `https://backend.democracysausage.org/api` for production and `https://staging-backend.democracysausage.org/api` for staging in the env templates and `ENVIRONMENTS.md`. The values change on each server's env file (staging now, production in the switchover window). Old opt-out links break after the switchover (accepted).
 - **nginx:** commit the server block as `nginx-prod/nginx/backend_server.conf` (outside `conf.d/`, so the image doesn't load it by itself). It:
   - serves the `backend.` hostnames, includes `cloudflare_real_ip.conf`, and uses the VM's existing TLS setup (say in the PR which certificate it expects; the runbook checks it covers `backend.`);
-  - proxies only `/api/0.1/stalls` and below (submit, the token-checked `GET` for the edit page, `update_and_resubmit`) and `/api/0.1/mail/opt_out/` to Django through `django_proxy.conf`;
+  - proxies only `/api/0.1/stalls` and below (submit, the token-checked `GET` for the edit page, `update_and_resubmit`), `/api/0.1/mail/opt_out/` and `/api/0.1/health/` to Django through `django_proxy.conf`;
   - returns 404 for everything else.
 - **Test in CI:** a small job (or a step in A1's workflow) runs `nginx -t` in the `nginx-prod` image with the block included, a stub `demsausage-backend` upstream, and a self-signed certificate generated in the job.
+- **Health route** (round 160, doc 20 question 9): `GET`/`HEAD /api/0.1/health/`, anonymous, runs `SELECT 1` and returns 200 `{"ok": true}`, or 503 if the database can't be reached. No details in the body. Cronitor checks it (D13). Keep it out of the rate-limit rule.
 - **Runbook:** installing the block on the VM and the Pi is a manual step (copy into the server-block folder, set the certificate paths, `nginx -t`, reload). Staging's goes in now; production's in the switchover window (doc 20 §5).
 
 **Acceptance:**
 - Tests: a CORS preflight and a POST from the public origin to the stall create route succeed; a request from another origin gets no CORS headers.
 - The CI `nginx -t` check passes.
+- Tests: the health route returns 200, and 503 when the database query fails.
 - A manual check on staging once D6's `staging-backend.` exists: submit and edit a stall, and follow an opt-out link from an allowlisted test email.
 
 **Ready when:** A1 merged.

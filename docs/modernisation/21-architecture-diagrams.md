@@ -517,7 +517,7 @@ sequenceDiagram
   Note over P,SE: Admin and submissions stay down until the VM is back. Nothing new is published, so the map stays at the last version.
 ```
 
-Nothing alerts on a VM outage during NSW: both Cronitor checks are served from S3, and the map image alarm runs on the VM itself. The only signal is the Sentry reports of failed submissions. This is question 9 in doc 20 §10.
+Both S3-served Cronitor checks keep passing during a VM outage, and the map image alarm runs on the VM itself. So a third Cronitor check hits a health route on `backend.` that touches the database, and alerts Discord within about 5 minutes (doc 20 §10 question 9, D13 and A23).
 
 ---
 

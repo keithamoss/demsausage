@@ -438,3 +438,9 @@ The log was moved out of doc 15 (where it was §15) on 2026-12-05, verbatim. The
   - **Rate-limit rule:** Free still allows only one rule, matching by path only, but admin triage uses different paths (`stalls/pending/`, `stalls/{id}/approve/`, `/decline/`, `/approve_and_add/`, `/match_to_polling_place/`, `pending_unofficial/`). So the rule matches only the public write paths: path equals `/api/0.1/stalls/`, contains `update_and_resubmit`, or equals `/api/0.1/mail/opt_out/`. **5 requests per 10 seconds per IP**, then a 10-second block, **on all year.** This replaces round 158's 30-per-10-seconds proposal.
   - **Real-device check: BrowserStack.**
   - **Production deploys:** confirmed as images pulled by hand on the VM; the window order stands.
+
+## Round 160: the last two open questions (doc 20 §10, questions 8-9)
+
+- **VM outage alerting: add a health check.** A third Cronitor check, every 5 minutes, on `GET /api/0.1/health/` through `backend.`. The route runs `SELECT 1` and returns 200, or 503 if the database is unreachable. It alerts the same Discord channel. Built in A23 (doc 18), configured in D13 (doc 20). Doc 15 §8, doc 21 §6.3 and doc 22 §1, §4.4 and §6 updated.
+- **Status endpoint for the ops dashboard: not for NSW.** The laptop dashboard reads A12's publish columns from Postgres. Consider an endpoint after NSW, once it's settled where the dashboard lives.
+- All nine questions in doc 20 §10 are now answered.
