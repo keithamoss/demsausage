@@ -27,7 +27,7 @@ In `secrets/sausage-web.env`, keep the existing entries and add:
 
 | Variable | Production | Staging |
 |---|---|---|
-| `ALLOWED_HOSTS_AND_WHITELIST` | add `https://backend.democracysausage.org`, `https://democracysausage.org` and `https://preview.democracysausage.org` | add `https://staging-backend.democracysausage.org` and `https://staging.democracysausage.org` |
+| `ALLOWED_HOSTS_AND_WHITELIST` | add `https://backend.democracysausage.org`, `https://democracysausage.org` and `https://preview.democracysausage.org` | add `https://staging-backend.democracysausage.org`, `https://staging.democracysausage.org` and the dev origin `https://public.test.democracysausage.org` (to test a local build against `staging-backend.`, B8) |
 | `PUBLIC_API_BASE_URL` | `https://backend.democracysausage.org/api` | `https://staging-backend.democracysausage.org/api` |
 
 Opt-out links in emails sent before this change stop working (accepted, round 157).
