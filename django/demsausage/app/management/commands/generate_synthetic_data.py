@@ -107,8 +107,14 @@ FACILITY_TYPE_WEIGHTS = {
     "Courthouse": 6,
     "Hospital": 1,
 }
-NOMS_KEY_WEIGHTS = {
-    "bbq": 2698,
+# Stalls with food (not a red cross): keys per stall. The CSV's counts include
+# the 792 red crosses, which all have one key, so 1494 - 792 = 702 here.
+NOMS_KEY_COUNT_WEIGHTS = {1: 702, 2: 915, 3: 580, 4: 386, 5: 150, 6: 77, 7: 22, 8: 4}
+# bbq is on 2,698 of those 2,836 stalls: every stall with 2+ keys (2,134) and
+# the rest of the one-key ones. The other keys fill the remaining slots in
+# proportion to their counts, which add up to exactly those slots.
+SHARE_ONE_KEY_IS_BBQ = (2698 - (2836 - 702)) / 702
+OTHER_NOMS_KEY_WEIGHTS = {
     "cake": 1542,
     "free_text": 1119,
     "bacon_and_eggs": 670,
@@ -117,7 +123,6 @@ NOMS_KEY_WEIGHTS = {
     "run_out": 210,
     "halal": 183,
 }
-NOMS_KEY_COUNT_WEIGHTS = {1: 1494, 2: 915, 3: 580, 4: 386, 5: 150, 6: 77, 7: 22, 8: 4}
 SHARE_WITH_STALL = 3628 / 6744
 SHARE_NOTHING = 792 / 3628
 SHARE_WITH_APPROVED_SUBMISSION = 2906 / 3628
@@ -229,6 +234,7 @@ class Generator:
         self.division_names = iter(names)
         self.stall_count = 0
         self.ec_id = 10000
+        self.booth_names: set[tuple[str, str]] = set()
 
     def place_name(self) -> str:
         """A made-up suburb or street name, e.g. "Wattlebrook"."""
@@ -265,6 +271,14 @@ class Generator:
         rng = self.rng
         lon, lat, state = position
         suburb = self.place_name()
+
+        # Unique per election: the public lookup finds a booth by name,
+        # premises and state, and returns nothing when two match.
+        name, number = suburb, 1
+        while (election.short_name, name) in self.booth_names:
+            number += 1
+            name = f"{suburb} {number}"
+        self.booth_names.add((election.short_name, name))
         facility = _weighted(rng, FACILITY_TYPE_WEIGHTS)
         street = f"{self.place_name()} {rng.choice(STREET_SUFFIXES)}"
         self.ec_id += 1
@@ -278,8 +292,8 @@ class Generator:
         return PollingPlaces(
             election=election,
             geom=Point(lon, lat, srid=4326),
-            name=suburb,
-            premises=f"{suburb} {facility or 'Hall'}",
+            name=name,
+            premises=f"{name} {facility or 'Hall'}",
             facility_type=facility_types.get(facility),
             address=address,
             divisions=divisions,
@@ -295,7 +309,7 @@ class Generator:
                 "DecVoteEst": rng.randint(0, 100),
                 "NoOrdIssuingOff": rng.randint(1, 12),
                 "NoOfDecIssuingOff": rng.randint(0, 3),
-                "AdvBoothLocation": f"{suburb} {facility or 'Hall'}".upper(),
+                "AdvBoothLocation": f"{name} {facility or 'Hall'}".upper(),
             },
             ec_id=self.ec_id,
         )
@@ -307,9 +321,9 @@ class Generator:
             return {"nothing": True}
 
         count = _weighted(rng, NOMS_KEY_COUNT_WEIGHTS)
-        keys: set[str] = set()
+        keys = {"bbq"} if count > 1 or rng.random() < SHARE_ONE_KEY_IS_BBQ else set()
         while len(keys) < count:
-            keys.add(_weighted(rng, NOMS_KEY_WEIGHTS))
+            keys.add(_weighted(rng, OTHER_NOMS_KEY_WEIGHTS))
 
         return {
             key: (rng.choice(FREE_TEXT) if key == "free_text" else True)

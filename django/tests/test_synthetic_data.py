@@ -131,3 +131,33 @@ def test_generator_refuses_to_run_in_production(monkeypatch):
 
     with pytest.raises(CommandError, match="production"):
         call_command("generate_synthetic_data", "--small")
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_booths_are_unique_within_each_election(fixture):
+    """The public lookup finds a booth by name, premises and state, and 404s on two."""
+    booths = [
+        (f["election"], f["name"], f["premises"], f["state"])
+        for f in (r["fields"] for r in load_fixture(fixture))
+        if "premises" in f and "election" in f
+    ]
+
+    assert booths and len(booths) == len(set(booths))
+
+
+def test_federal_fixture_noms_match_federal_2025():
+    """Doc 15 §4.4: 1,494 of 3,628 stalls have one noms key; 2,698 have bbq."""
+    noms = [
+        r["fields"]["noms"]
+        for r in load_fixture("synthetic_federal.json.gz")
+        if r["model"] == "app.pollingplacenoms"
+    ]
+
+    assert sum(len(n) == 1 for n in noms) / len(noms) == pytest.approx(
+        1494 / 3628, abs=0.02
+    )
+    assert sum("bbq" in n for n in noms) / len(noms) == pytest.approx(
+        2698 / 3628, abs=0.02
+    )
