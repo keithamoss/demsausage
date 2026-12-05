@@ -1,5 +1,5 @@
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
-import type { PublishedElection } from './publishedDataTypes';
+import type { PublishedElection, PublishedPointsFile } from './publishedDataTypes';
 
 // Same-origin paths of the files that aren't in a version folder (doc 15 §4.1, round 51).
 export const ELECTIONS_FILE_URL = '/data/elections.json';
@@ -58,4 +58,31 @@ export async function fetchPublishedJSON<T>(
 	} catch (err) {
 		return { error: { status: 'PARSING_ERROR', originalStatus: response.status, data: text, error: String(err) } };
 	}
+}
+
+// Each points file's request, in flight or done, so the map and the booth lookups share one fetch (B5).
+// A failed one is dropped so the next attempt fetches it afresh.
+const pointsFiles = new Map<string, Promise<{ data: PublishedPointsFile } | { error: FetchBaseQueryError }>>();
+
+/**
+ * Load an election's points file: the cached file, the request already in flight, or a new fetch.
+ *
+ * Version folders are immutable, so a file never needs fetching twice in a page's life.
+ *
+ * @param url - The points file's same-origin path, `election.files.points`.
+ * @returns `{ data }` on success, otherwise `{ error }`, as `fetchPublishedJSON()`.
+ */
+export function loadPointsFile(url: string) {
+	let request = pointsFiles.get(url);
+	if (request === undefined) {
+		const newRequest = fetchPublishedJSON<PublishedPointsFile>(url);
+		newRequest.then((result) => {
+			if ('error' in result && pointsFiles.get(url) === newRequest) {
+				pointsFiles.delete(url);
+			}
+		});
+		pointsFiles.set(url, newRequest);
+		request = newRequest;
+	}
+	return request;
 }
