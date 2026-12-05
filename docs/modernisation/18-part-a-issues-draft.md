@@ -476,7 +476,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - `stall` with `noms`, `name`, `description`, `opening_hours` and `website`.
   - Leave out `extras`, `facility_type`, `stall.source` and other unread fields.
 - **Naming and versions:** card files are content-hashed and shared between versions; each version is an index of the files it uses.
-- **Pruning:** delete a version only when it's over 24 hours old and not among the last 5. Delete a file only when no kept version uses it.
+- **Pruning (round 134):** after each publish, delete version folders older than 24 hours, except the current one.
 - **Compression:** precompress with brotli-11 and gzip, if the sink supports content-encoding.
 - The approved-stall ULID lookup (round 66).
 

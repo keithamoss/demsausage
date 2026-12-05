@@ -831,6 +831,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   4. On a click, use the cached chunk, or join its in-flight request, or fetch it. Retry twice, then show the "hit a snag" card (round 70).
   
   There's no download queue or concurrency limit: a view needs only a handful of small files, and HTTP/2 fetches them in parallel. **Moved to the post-NSW speed work, and added only if a measurement shows they help:** prefetching chunks just outside the view, fetch priority hints, and pausing or cancelling background downloads on a click.
+- **Round 134:** **pruning is simplified:** after each publish, delete version folders older than 24 hours except the current one, with no "last 5" bookkeeping. Rollback means republishing. **All the `/api/0.1` compatibility routes in 4.3 stay for NSW.** **Stats are republished with every publish,** if A16 measures the query as fast. A13's design is being discussed.
 
 
 | Option | Per month | ~3 months |
