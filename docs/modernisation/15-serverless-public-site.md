@@ -780,6 +780,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **NSW success means all four:** no outage on polling day; freshness held (approved stalls visible within 5-15 s); AWS cost within the US$20 budget; and less of the maintainer's time on polling day (no firefighting, no manual resizing).
   - **A post-NSW review the week after,** drafted by Claude from logs, alarms, Sentry and the maintainer's notes, measured against those four. It feeds the federal plan.
   - **No "updated N minutes ago" text on the site** (the `published_at` field is still published).
+- **Round 123:**
+  - **The maintainer's polling-day time is judged afterwards,** with no log kept.
+  - **Freshness is measured from the publish columns:** `data_changed_at` to `published_at` for every publish, plus the CDN cache time, charted in the post-NSW review.
+  - **A hosted dashboard collector for NSW is nice to have, not essential:** the laptop script is the fallback. It goes after bucket 2 work, only if there's room in February.
+  - **Election-month costs are checked by hand** by the maintainer, on top of the anomaly alert.
 
 
 | Option | Per month | ~3 months |
