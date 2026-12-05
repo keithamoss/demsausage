@@ -7,10 +7,11 @@ from django.core.management.base import BaseCommand, CommandError
 from django.test import RequestFactory
 from django.urls import resolve
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage import publish_keys
-from demsausage.app.sausage.elections import PERTH, get_polling_date
+from demsausage.app.sausage.elections import PERTH
 from demsausage.app.sausage.publishing import (
     Sink,
     _api_json_bytes,
@@ -255,22 +256,25 @@ def diff_compat_copies(sink: Sink) -> dict:
 
     # The view lists hidden elections up to 12 weeks out with no lower bound;
     # the copy lists them from its publish day on with no upper bound. Compare
-    # the elections both should list: from today (Perth) to 12 weeks out.
+    # both on the entries in the window they share, from today (Perth) to 12
+    # weeks out, read from each entry: any other stale entry still shows.
     bound = now + timedelta(weeks=12)
     today = now.astimezone(PERTH).date()
-    both = {
-        e.id
-        for e in Elections.objects.filter(is_hidden=True, is_test=False)
-        if e.election_day <= bound and get_polling_date(e) >= today
-    }
-    upcoming = [
-        e for e in _live_json("/api/0.1/elections/upcoming/") if e["id"] in both
-    ]
+
+    def in_window(entries: list[dict]) -> list[dict]:
+        days = [parse_datetime(e["election_day"]) for e in entries]
+        return [
+            e
+            for e, day in zip(entries, days)
+            if day <= bound and day.astimezone(PERTH).date() >= today
+        ]
+
     key = publish_keys.COMPAT_ELECTIONS_UPCOMING
     copy = sink.get(key)
     if copy is not None:
-        # Filtered and re-rendered, so it's compared on the same elections.
-        copy = _api_json_bytes([e for e in json.loads(copy) if e["id"] in both])
+        # Filtered and re-rendered, so it's compared on the same window.
+        copy = _api_json_bytes(in_window(json.loads(copy)))
+    upcoming = in_window(_live_json("/api/0.1/elections/upcoming/"))
     compare(key, _api_json_bytes(upcoming), copy)
 
     return {"files_compared": compared, "differences": differences}
@@ -336,4 +340,8 @@ def _changed_paths(published, live, path: str = "") -> list[str]:
                 paths.append(child)
         return sorted(paths)
 
-    return [] if published == live else [path]
+    # By type too: in Python True == 1, but a bool turning into a number is a
+    # change.
+    if type(published) is type(live) and published == live:
+        return []
+    return [path]

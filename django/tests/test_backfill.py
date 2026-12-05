@@ -10,6 +10,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
 
+from demsausage.app.management.commands.backfill import _changed_paths
 from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
 from demsausage.app.sausage.publishing import LocalFolderSink, publish_election
 
@@ -200,3 +201,25 @@ def test_diff_expects_no_stats_copy_where_stats_fail(sink):
     ):
         backfill()
         assert diff()["differences"] == []
+
+
+def test_diff_reports_a_stale_upcoming_entry(sink):
+    Elections.objects.filter(id=HIDDEN).update(
+        election_day=timezone.now() + timedelta(weeks=4)
+    )
+    backfill()
+    # Made a test election without a publish: the copy still lists it.
+    Elections.objects.filter(id=HIDDEN).update(is_test=True)
+
+    assert diff()["differences"] == [
+        {
+            "key": "api/0.1/elections/upcoming.json",
+            "difference": "changed",
+            "paths_count": 1,
+            "paths": [f"[id={HIDDEN}]"],
+        }
+    ]
+
+
+def test_changed_paths_tells_booleans_from_numbers():
+    assert _changed_paths({"bbq": True}, {"bbq": 1}) == ["bbq"]
