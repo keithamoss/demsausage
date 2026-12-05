@@ -144,7 +144,8 @@ resource "aws_s3_bucket_public_access_block" "logpush" {
 }
 
 # The files are gzipped already. Glacier Instant Retrieval after 90 days keeps
-# them readable without a restore; there's no expiry.
+# them readable without a restore; there's no expiry. S3 skips objects under
+# 128 KB by default, so the size filter makes it move every file, as D2 asks.
 resource "aws_s3_bucket_lifecycle_configuration" "logpush" {
   bucket = aws_s3_bucket.logpush.id
 
@@ -152,7 +153,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "logpush" {
     id     = "glacier-ir-after-90-days"
     status = "Enabled"
 
-    filter {}
+    filter {
+      object_size_greater_than = 0
+    }
 
     transition {
       days          = 90
