@@ -4,11 +4,12 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import User
+from django.contrib.gis.geos import Point
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from demsausage.app.enums import StallStatus, StallSubmitterType
-from demsausage.app.models import Stalls
+from demsausage.app.enums import PollingPlaceStatus, StallStatus, StallSubmitterType
+from demsausage.app.models import PollingPlaces, Stalls
 from demsausage.app.sausage.mailgun import make_confirmation_hash
 
 LOCATION_INFO = {
@@ -21,7 +22,9 @@ LOCATION_INFO = {
 # The payload each public-redesign form sends (stallOwnerForm.tsx,
 # stallTipOffForm.tsx, stallTipOffFormRunOut.tsx,
 # stallTipOffRedCrossOfShameForm.tsx, via addStallStallCreatorForm.tsx) for an
-# election without polling places loaded. `election` is added per test.
+# election without polling places loaded. `election` is added per test, and
+# for an election with polling places loaded `location_info` is swapped for
+# `polling_place`.
 FORM_PAYLOADS = {
     StallSubmitterType.OWNER: {
         "name": "Test Primary School P&C",
@@ -90,9 +93,10 @@ def live_election(test_election):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("polling_places_loaded", [False, True])
 @pytest.mark.parametrize("submitter_type", list(FORM_PAYLOADS))
 def test_create_accepts_the_form_payload_and_ignores_moderation_fields(
-    live_election, submitter_type
+    live_election, submitter_type, polling_places_loaded
 ):
     moderator = User.objects.create_user(username="moderator", first_name="Mod")
     payload = {
@@ -104,6 +108,22 @@ def test_create_accepts_the_form_payload_and_ignores_moderation_fields(
         "triaged_by": moderator.id,
     }
 
+    polling_place = None
+    if polling_places_loaded:
+        live_election.polling_places_loaded = True
+        live_election.save()
+        polling_place = PollingPlaces.objects.create(
+            election=live_election,
+            name="Test Hall",
+            address="1 Test St, Testville NSW 2000",
+            state="NSW",
+            wheelchair_access="Full",
+            geom=Point(151.2093, -33.8688, srid=4326),
+            status=PollingPlaceStatus.ACTIVE,
+        )
+        del payload["location_info"]
+        payload["polling_place"] = polling_place.id
+
     response = _client().post("/api/0.1/stalls/", payload, format="json", secure=True)
 
     assert response.status_code == 201, response.content
@@ -113,18 +133,25 @@ def test_create_accepts_the_form_payload_and_ignores_moderation_fields(
     assert stall.previous_status is None
     assert stall.triaged_on is None
     assert stall.triaged_by is None
+    assert stall.polling_place == polling_place
 
-    # The staff pending list must still load after this (doc 07 #2).
+    # The staff pending list and booth history must still load (doc 07 #2).
     client = _client()
     client.force_authenticate(user=moderator)
     pending = client.get(
         "/api/0.1/stalls/pending/", {"election_id": live_election.id}, secure=True
     )
     assert pending.status_code == 200
+    if polling_place is not None:
+        history = client.get(
+            f"/api/0.1/polling_places/{polling_place.id}/history/", secure=True
+        )
+        assert history.status_code == 200
 
 
-def _make_stall(election, status: str) -> Stalls:
-    """Create an owner stall with the given status, as if already submitted."""
+def _make_stall(election, status: str, submitter_type: str) -> Stalls:
+    """Create a stall with the given status and submitter type, as if already
+    submitted."""
     return Stalls.objects.create(
         election=election,
         name="Test stall",
@@ -132,7 +159,7 @@ def _make_stall(election, status: str) -> Stalls:
         noms={"bbq": True},
         email="owner@example.com",
         location_info=LOCATION_INFO,
-        submitter_type=StallSubmitterType.OWNER,
+        submitter_type=submitter_type,
         status=status,
     )
 
@@ -143,7 +170,7 @@ def _resubmit(stall: Stalls, **changes):
     payload = {
         "token": token,
         "signature": make_confirmation_hash(stall.id, token),
-        "name": "Edited stall",
+        "email": "edited@example.com",
         **changes,
     }
     return _client().patch(
@@ -154,33 +181,41 @@ def _resubmit(stall: Stalls, **changes):
     )
 
 
+# Run-out and red cross tip-offs can't be edited, so only these two types resubmit.
+EDITABLE_TYPES = [StallSubmitterType.OWNER, StallSubmitterType.TIPOFF]
+
+
 @pytest.mark.django_db
-def test_resubmit_cannot_approve_a_pending_stall(live_election):
-    stall = _make_stall(live_election, StallStatus.PENDING)
+@pytest.mark.parametrize("submitter_type", EDITABLE_TYPES)
+def test_resubmit_cannot_approve_a_pending_stall(live_election, submitter_type):
+    stall = _make_stall(live_election, StallStatus.PENDING, submitter_type)
 
     response = _resubmit(
         stall,
         status=StallStatus.APPROVED,
-        submitter_type=StallSubmitterType.TIPOFF,
+        submitter_type=StallSubmitterType.TIPOFF_RUN_OUT,
     )
 
     assert response.status_code == 200, response.content
     stall.refresh_from_db()
-    assert stall.name == "Edited stall"
+    assert stall.email == "edited@example.com"
     assert stall.status == StallStatus.PENDING
-    assert stall.submitter_type == StallSubmitterType.OWNER
+    assert stall.submitter_type == submitter_type
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("submitter_type", EDITABLE_TYPES)
 @pytest.mark.parametrize("status", [StallStatus.APPROVED, StallStatus.DECLINED])
-def test_resubmit_moves_a_triaged_stall_back_to_pending(live_election, status):
-    stall = _make_stall(live_election, status)
+def test_resubmit_moves_a_triaged_stall_back_to_pending(
+    live_election, status, submitter_type
+):
+    stall = _make_stall(live_election, status, submitter_type)
 
     response = _resubmit(stall)
 
     assert response.status_code == 200, response.content
     stall.refresh_from_db()
-    assert stall.name == "Edited stall"
+    assert stall.email == "edited@example.com"
     assert stall.status == StallStatus.PENDING
     assert stall.previous_status == status
     assert stall.owner_edit_timestamp is not None
