@@ -951,7 +951,9 @@ def publish_map_screenshot(election_id: int, sink: Sink | None = None) -> None:
 
     key = publish_keys.MAP_IMAGE.format(election_id=election_id)
     sink.put(key, image, PNG_CONTENT_TYPE, CACHE_SHORT)
-    if election.is_primary:
+    # Re-read: the primary may have changed during the render, and the old
+    # primary's image mustn't overwrite the new primary's current copy.
+    if Elections.objects.filter(id=election_id, is_primary=True).exists():
         sink.put(publish_keys.CURRENT_MAP_IMAGE, image, PNG_CONTENT_TYPE, CACHE_SHORT)
     Elections.objects.filter(id=election_id).update(
         map_image_key=key, map_image_failures=0

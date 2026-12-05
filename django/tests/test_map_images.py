@@ -154,6 +154,22 @@ def test_screenshot_of_another_election_leaves_the_current_copy(
     assert sink.get(CURRENT) == b"nsw"
 
 
+def test_screenshot_does_not_overwrite_a_new_primarys_current_copy(
+    synthetic_small, sink, screenshot
+):
+    sink.put(CURRENT, b"federal", "image/png", "")
+
+    def primary_changes_during_render(election):
+        Elections.objects.filter(id=NSW).update(is_primary=False)
+        Elections.objects.filter(id=FEDERAL).update(is_primary=True)
+        return b"nsw"
+
+    screenshot.side_effect = primary_changes_during_render
+    publish_map_screenshot(NSW, sink=sink)
+
+    assert sink.get(CURRENT) == b"federal"
+
+
 def test_three_failed_renders_post_one_discord_message(
     synthetic_small, sink, screenshot, discord
 ):
