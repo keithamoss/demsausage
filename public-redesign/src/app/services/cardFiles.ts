@@ -143,3 +143,14 @@ export const isCardFileVersionPruned = (error: FetchBaseQueryError | SerializedE
 	error.status === 'CUSTOM_ERROR' &&
 	error.error === CARD_FILE_ERROR &&
 	(error.data as { isVersionPruned: boolean }).isVersionPruned;
+
+/**
+ * Whether a booth lookup's error means the tab's data version was pruned (doc 15 §4.2, round 134): a card
+ * file 404, or a 404 on the points file. The lookups fetch only the tab's own version files, so any 404 means
+ * the version is gone and only a reload will help.
+ *
+ * @param error - A booth lookup query's `error`.
+ * @returns True if the user needs to reload.
+ */
+export const isDataVersionPruned = (error: FetchBaseQueryError | SerializedError | undefined) =>
+	isCardFileVersionPruned(error) || (error !== undefined && 'status' in error && error.status === 404);
