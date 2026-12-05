@@ -68,8 +68,21 @@ resource "aws_s3_bucket_versioning" "cloudtrail" {
   }
 }
 
-# The policy CloudTrail needs to write, limited to this trail.
+# The policy CloudTrail needs to write, limited to this trail, and the lock:
+# nobody may delete the logs or the bucket (doc 19 §7 "locked").
 data "aws_iam_policy_document" "cloudtrail_bucket" {
+  statement {
+    sid       = "DenyDeletes"
+    effect    = "Deny"
+    actions   = ["s3:DeleteObject*", "s3:DeleteBucket"]
+    resources = [aws_s3_bucket.cloudtrail.arn, "${aws_s3_bucket.cloudtrail.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
   statement {
     sid       = "CloudTrailAclCheck"
     actions   = ["s3:GetBucketAcl"]

@@ -4,7 +4,7 @@ Account-wide guard rails and log buckets (doc 20 D2, doc 19 §7). CI applies it 
 
 | What | Resource |
 |---|---|
-| CloudTrail: management events, every region, log file validation | `aws_cloudtrail.management` into `demsausage-logs-cloudtrail-<account id>` (Block Public Access, versioning, `prevent_destroy`) |
+| CloudTrail: management events, every region, log file validation | `aws_cloudtrail.management` into `demsausage-logs-cloudtrail-<account id>` (Block Public Access, versioning, `prevent_destroy`, and a bucket policy denying everyone `s3:DeleteObject*` and `s3:DeleteBucket`) |
 | Cloudflare Logpush access logs, kept forever | `demsausage-logs-logpush-<account id>` (Block Public Access, Glacier Instant Retrieval after 90 days, no expiry, `prevent_destroy`); its bucket policy lets Cloudflare's Logpush user `s3:PutObject` |
 | Account-level S3 Block Public Access | `aws_s3_account_public_access_block.this` |
 | Default EBS encryption (`ap-southeast-2`) | `aws_ebs_encryption_by_default.this` |
@@ -17,7 +17,8 @@ Both bucket names start with `demsausage-logs-`, so the `plan` role can't read t
 New buckets get S3's defaults, SSE-S3 and bucket owner enforced (ACLs off), so neither is restated here. Both suit Logpush: Cloudflare's user can't use KMS keys in this account, and its `bucket-owner-full-control` ACL is accepted with ACLs off.
 
 ## Not here
-- **Region lock:** the apply roles carry it (`region-lock` inline policy in infra/bootstrap: deny outside `ap-southeast-2` and `us-east-1`), and the `plan` role is read-only. An SCP can only be attached from an Organization's management account, so if the account is a member account, the maintainer can add the same deny as an SCP there by hand.
+- **Region lock:** every role CI assumes carries it: `apply-staging`, `apply-production`, `plan` and both `site-deploy` roles (`region-lock` inline policy in infra/bootstrap, where the roles are defined: deny outside `ap-southeast-2` and `us-east-1`). An SCP can only be attached from an Organization's management account, so if the account is a member account, the maintainer can add the same deny as an SCP there by hand.
+- **The CloudTrail bucket is locked by policy, not Object Lock.** Object Lock can only be turned on when a bucket is created, so it would mean a new bucket; versioning plus the deny-deletes policy covers it. To remove the bucket deliberately, an admin first deletes or edits its bucket policy (that action isn't denied).
 - **Budget and cost anomaly alerts:** hand-made in the console (doc 19 step 4).
 - **CloudFront standard-log buckets:** each environment's own, created by `modules/static_site` (D4), also named `demsausage-logs-...`.
 
