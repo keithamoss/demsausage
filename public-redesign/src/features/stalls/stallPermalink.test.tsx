@@ -29,4 +29,8 @@ describe('StallPermalinkEntrypoint', () => {
 			expect(html).toContain('href="/nsw_2027/"');
 		},
 	);
+
+	it('keeps the map link on this site when the election name decodes to a path', () => {
+		expect(renderAt('/%2Fattacker.example/stalls/123/')).toContain('href="/%2Fattacker.example/"');
+	});
 });
