@@ -62,4 +62,4 @@ Review a pull request you didn't write, against the issue it closes. Report only
 - anything added that the issue didn't ask for: options, abstractions, refactors, files.
 Skip style and naming; the linters handle style. Don't suggest new abstractions or extra tests for cases that can't happen. A short list, or none, is a good review.
 
-**For authors:** request GitHub Copilot's review on every PR. Fix each comment or decline it with a one-line reason, and resolve the thread. If you changed code, request Copilot's review again, until a review has nothing new to act on (at most 3 rounds). Only then mark the PR ready.
+**For authors:** request GitHub Copilot's review on every PR. Fix each comment or decline it with a one-line reason, and resolve the thread. If you changed code, request Copilot's review again, until a review has nothing new to act on (at most 4 rounds). Only then mark the PR ready.
