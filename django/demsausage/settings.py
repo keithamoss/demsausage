@@ -39,8 +39,16 @@ CSRF_COOKIE_SECURE = True
 X_FRAME_OPTIONS = "DENY"
 CORS_ALLOW_CREDENTIALS = True
 
-CORS_ALLOWED_ORIGINS = list(get_env("ALLOWED_HOSTS_AND_WHITELIST").split(","))
-CSRF_TRUSTED_ORIGINS = get_env("ALLOWED_HOSTS_AND_WHITELIST").split(",")
+# A23: the public site's origins get CORS only on the public write paths, without credentials,
+# and are never CSRF-trusted (demsausage/app/public_cors.py). They stay out of both lists even
+# if ALLOWED_HOSTS_AND_WHITELIST names them.
+PUBLIC_SITE_ORIGINS = [o for o in get_env("PUBLIC_SITE_ORIGINS", "").split(",") if o]
+CORS_ALLOWED_ORIGINS = [
+    o
+    for o in get_env("ALLOWED_HOSTS_AND_WHITELIST").split(",")
+    if o not in PUBLIC_SITE_ORIGINS
+]
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 ALLOWED_HOSTS = (
     get_env("ALLOWED_HOSTS_AND_WHITELIST").replace("https://", "").split(",")
 )
@@ -49,6 +57,9 @@ SESSION_COOKIE_DOMAIN = get_env("SESSION_COOKIE_DOMAIN")
 CSRF_COOKIE_DOMAIN = get_env("CSRF_COOKIE_DOMAIN")
 
 CORS_ALLOW_HEADERS = default_headers + ("Content-Disposition",)
+# A23: the public site posts JSON to the `backend.` host cross-origin, so each write
+# gets a preflight. Let browsers cache it (Chrome caps this at 2 hours).
+CORS_PREFLIGHT_MAX_AGE = 7200
 
 CONN_MAX_AGE = 10
 
@@ -113,7 +124,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
+    "demsausage.app.public_cors.PublicSiteCorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
