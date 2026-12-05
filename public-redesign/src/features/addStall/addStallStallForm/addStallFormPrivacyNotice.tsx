@@ -81,6 +81,14 @@ export default function AddStallFormPrivacyNotice() {
 				Got questions or concerns about any of this? Just get in touch with us at{' '}
 				<a href="mailto:ausdemocracysausage@gmail.com">ausdemocracysausage@gmail.com</a> - we&apos;re very happy to
 				discuss.
+				<br />
+				<br />
+				{/* A new tab, so following the link doesn't lose what's typed into the form. */}
+				More on what we collect and keep:{' '}
+				<a href="/about#privacy" target="_blank" rel="noreferrer">
+					Privacy, on our About page
+				</a>
+				.
 			</PrivacyMessage>
 		</PrivacyNoticeContainer>
 	);
