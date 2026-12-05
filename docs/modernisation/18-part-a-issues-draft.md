@@ -129,6 +129,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
   - doc 15 is the design reference.
 
   Make `CLAUDE.md` and `.github/copilot-instructions.md` point to it, folding the existing Copilot instructions into `AGENTS.md`.
+- **Coding guidance:** add the "How we write code" section to `AGENTS.md`, plus `django/AGENTS.md`, `public-redesign/AGENTS.md`, the `CLAUDE.md` imports and the Copilot path instructions, as drafted in the appendix at the end of this doc. Paste them as written; fix only paths that have moved.
 - **`ARCHITECTURE.md` at the repo root (round 72):** a short (2-3 page) current-state summary, distilled from doc 15: what runs where today, how a stall gets from the form to the map, the hosts, and where the docs are. Every later PR updates it where behaviour changes (round 119), so it has to exist first. Also create `docs/runbooks/README.md`, an index for the phone-friendly runbooks later issues add (round 120).
 - **`linkage_diff_tests.yml`:** change the push trigger from `main` to `staging`.
 
@@ -138,6 +139,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 - The repository's security tab shows alerts for the live lockfiles.
 - `browserslist.yml` is gone.
 - `ARCHITECTURE.md` and `docs/runbooks/README.md` exist.
+- `AGENTS.md` has the coding section; Claude Code shows the folder `AGENTS.md` files in context when working in `django/` or `public-redesign/`.
 
 **Ready when:** PR #4646 is merged and the maintainer has made `staging` the default branch.
 
@@ -161,6 +163,8 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
   - **`django`** (on `django/**`): PostGIS (matching production's major version; check the compose files and the prod image) and `redis:6.2` service containers; `uv sync --frozen`; `pytest`; `ruff check`; `ruff format --check`; **`python manage.py makemigrations --check --dry-run`**, so a model change without a migration fails.
   - **`public-redesign`** (on `public-redesign/**`): `pnpm install --frozen-lockfile`, typecheck, build and Biome. Cache the pnpm store.
 - Cache uv. Give the workflow read-only `permissions:`.
+- **Wider Ruff rules, in their own commit:** add `B`, `UP`, `SIM` and `C4` to `[tool.ruff.lint] select` in `django/pyproject.toml`. Counted on 2026-12-05: 151 violations (UP 107, SIM 20, B 19, C4 5), 109 fixed by `ruff check --fix`, about 40 by hand; 67 are in `app/sausage/loader.py`, mostly f-strings. Fix them all with no behaviour change; the fast suite plus the slow loader tests (`-m slow`) must pass before and after. Fix the real bug risks properly: mutable default arguments (B006, B008) and `raise ... from err` (B904). Ignore a rule in `pyproject.toml` only if fixing it would change behaviour, with a comment saying why.
+- **`ruff format`:** two files fail `ruff format --check` today (including `app/management/commands/diagnose_election_benchmark.py`); format them so the check starts green.
 - Add `.github/workflows/copilot-setup-steps.yml` with the same Postgres/PostGIS and Redis services, `uv sync` and `pnpm install`, so GitHub Copilot's agent can run the tests (round 119).
 
 **Acceptance:**
@@ -903,3 +907,75 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - Functions, store, queue and ingest (part C).
 - Terraform, the new AWS account and the switchover (part D, doc 20 §5-§6).
 - The shared package location (`shared/demsausage_core/`, round 78) is set up when part C starts. `shared/test-vectors/` (A26) comes first.
+
+---
+
+## Appendix: agent coding guidance (drafted for A0)
+
+A0 pastes these into the repo as written. They replace `.github/copilot-instructions.md`'s current rules, which are folded in with the docstring rule tightened (the old "parameters, return values and examples on every function" produced long docstrings on trivial code).
+
+### `AGENTS.md`: "How we write code"
+
+```markdown
+## How we write code
+
+The aim is small, plain, well-named code that a part-time maintainer can review in minutes.
+
+**Reuse before you write.** Search for an existing helper first and extend it rather than adding a near-copy. In particular:
+- election rules: `app/sausage/elections.py` (`is_election_open` once A26 lands);
+- publishing: `app/sausage/publishing.py` and `queue_election_publish()` (A11, A14);
+- emails: `app/sausage/mailgun.py`; Discord: `app/sausage/discord.py`;
+- jobs: `rq/jobs.py`, enqueued through the existing deduplicating queue in `rq/custom_classes.py`;
+- site data fetching: RTK Query in `public-redesign/src/app/services/`; shared UI in `src/app/ui/`.
+
+**Put code where its neighbours are** (see `django/AGENTS.md` and `public-redesign/AGENTS.md`). Match the surrounding style and patterns, even where you'd do it differently.
+
+**Keep it lean.**
+- Write only what the issue needs. No options, settings, abstractions or fallbacks "for later".
+- Don't refactor code the issue doesn't touch. If something nearby is wrong, say so in the PR.
+- Delete code you make unused, including imports, settings and tests. Don't comment it out.
+- Small functions with names that say what they do. Prefer a clear name to a comment.
+
+**Comments and docstrings.**
+- Comments explain *why* (a constraint, a decision, a non-obvious cause), not what the next line does. Cite the decision round or issue where it helps: `# Round 129: open until the end of polling day in the state's time zone.`
+- Docstrings: one line saying what the function does. Add parameters, return value or an example only when they aren't obvious from the signature.
+- In longer functions, separate logical steps with a blank line.
+- Update docstrings, `ARCHITECTURE.md` and the runbook when behaviour changes.
+
+**Types and errors.**
+- Type hints on new and changed Python functions. No `any` in TypeScript; narrow `unknown` instead.
+- Don't swallow exceptions. Catch the specific error you can handle; otherwise let it reach Sentry. Chain with `raise ... from err`.
+
+**Tests.** Test behaviour that matters and regressions, not every line. Don't add tests that restate the implementation, or that assert a removed thing is absent unless that's a lasting security, privacy or accessibility requirement. Write the failing test first when it clarifies a bug.
+
+**Before you open the PR:** re-read your diff as the reviewer. Remove anything the issue didn't ask for, check each new function's name and docstring, and run the lint and test commands above.
+```
+
+### `django/AGENTS.md`
+
+```markdown
+# Django: where code goes
+
+- HTTP: a viewset or view in `demsausage/app/views/<area>_views.py`, routed in `app/urls.py`. Keep views thin: validate with a serializer, call a helper, return.
+- Validation and field allow-lists: `app/serializers.py`. Public endpoints get their own serializer with explicit `fields`; never reuse an admin serializer.
+- Business rules: plain functions in `app/sausage/<topic>.py`, with no request objects, so jobs, commands and views share them.
+- Background work: a job in `rq/jobs.py`, enqueued with `transaction.on_commit` (A11).
+- Operational tasks: a non-interactive management command in `app/management/commands/` with `--json` output, calling the same helper as any admin button.
+- Settings come from the environment in `demsausage/settings.py`; add new ones to the env templates and `ENVIRONMENTS.md`.
+- Tests in `django/tests/<area>/`, with synthetic fixtures only.
+- Stay on Django 4.2 and Python 3.10 syntax; add no dependency unless the issue says so.
+```
+
+### `public-redesign/AGENTS.md`
+
+```markdown
+# Public site: where code goes
+
+- Feature code lives in `src/features/<feature>/` (components, helpers and hooks for that feature). Code used by two or more features moves to `src/app/` (`ui/`, `hooks/`, `utils.ts`).
+- Data: RTK Query endpoints in `src/app/services/`. Reads come from the published files with `queryFn`s (part B); don't add another data library.
+- Use the libraries already here (MUI, lodash-es, the date library the module already uses) rather than adding new ones or hand-rolling them.
+- Components: function components and hooks. Keep files to one main component; move pure logic into a helper so it can be tested.
+- `pnpm biome check`, the typecheck and the build must be clean.
+```
+
+`CLAUDE.md` at the root, and in each of the two folders, is one line: `@AGENTS.md`. `.github/copilot-instructions.md` says "Follow `AGENTS.md`" and adds path instructions `.github/instructions/django.instructions.md` (`applyTo: "django/**"`) and `public-redesign.instructions.md` (`applyTo: "public-redesign/**"`) that each say "Follow `django/AGENTS.md`" (or the site's), so Copilot's code review picks them up by path.
