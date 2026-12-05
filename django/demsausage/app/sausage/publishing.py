@@ -665,9 +665,10 @@ def publish_election(
     election's files and drops it from `elections.json` (round 161). Either
     way the upcoming file is rewritten.
 
-    Only the publish worker calls this: `elections.json` is rebuilt from
+    Only one publisher may run at a time: `elections.json` is rebuilt from
     Postgres each time, so a second writer with an older read could roll it
-    back. There's one worker on the publish queue.
+    back. There's one worker on the publish queue, and the runbook stops it
+    while the backfill (A17) calls this directly.
 
     Version rule: `data_version` is read first, then every query runs in one
     REPEATABLE READ transaction, and that number names the folder and becomes

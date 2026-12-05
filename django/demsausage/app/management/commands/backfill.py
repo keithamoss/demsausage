@@ -62,8 +62,8 @@ class Command(BaseCommand):
                 if record is None:
                     ensure_map_images(election, sink)
                     record = {"event": "publish_skipped", "election_id": election.id}
-            # Carry on with the rest; publish_election() has already logged the
-            # error and recorded it in last_publish_error.
+            # Carry on with the rest. A failed publish is also logged and kept
+            # in last_publish_error by publish_election().
             except Exception as err:
                 record = {
                     "event": "publish_failed",
