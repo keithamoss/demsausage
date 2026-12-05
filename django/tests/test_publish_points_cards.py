@@ -1,0 +1,203 @@
+"""
+A15: the points file and card files in each version folder, and pruning.
+
+The golden files in `shared/test-vectors/published/` are what publishing the
+small synthetic fixture's NSW election gives (round 124); part B's tests load
+the same files (round 127). After an intended change to the files, rewrite
+them with:
+
+    UPDATE_PUBLISHED_GOLDEN_FILES=1 python -m pytest tests/test_publish_points_cards.py
+"""
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import brotli
+import pytest
+from django.core.management import call_command
+
+from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
+from demsausage.app.sausage.publishing import (
+    CACHE_IMMUTABLE,
+    CARD_FILE_SIZE,
+    LocalFolderSink,
+    publish_election,
+)
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+NSW = 1  # The open NSW election in synthetic_small; the federal fixture's is 1 too.
+NOW = datetime(2027, 1, 16, 9, 30, 12, tzinfo=timezone.utc)
+FOLDER = "data/1/v3-20270116093012/"
+
+GOLDEN_DIR = Path(__file__).parents[2] / "shared" / "test-vectors" / "published"
+
+CARD_FIELDS = {
+    "name",
+    "premises",
+    "state",
+    "geom",
+    "address",
+    "divisions",
+    "entrance_desc",
+    "booth_info",
+    "wheelchair_access",
+    "wheelchair_access_description",
+    "chance_of_sausage",
+    "has_approved_subs",
+    "stall",
+}
+STALL_FIELDS = {"noms", "name", "description", "opening_hours", "website"}
+
+
+@pytest.fixture
+def sink(tmp_path):
+    return LocalFolderSink(str(tmp_path))
+
+
+def publish(fixture: str, sink: LocalFolderSink, now: datetime = NOW) -> dict:
+    """Load a synthetic fixture and publish its election 1 as version 3."""
+    call_command("loaddata", fixture, verbosity=0)
+    Elections.objects.filter(id=NSW).update(data_version=3)
+    return publish_election(NSW, sink=sink, now=now)
+
+
+def read_file(sink: LocalFolderSink, key: str) -> bytes:
+    """Return a published file's JSON bytes, decompressing the brotli ones."""
+    body = sink.get(key)
+    return brotli.decompress(body) if key.startswith(FOLDER) else body
+
+
+def published_files(sink: LocalFolderSink) -> dict[str, dict]:
+    """Return the points file and every card file of version 3, parsed."""
+    return {
+        key[len(FOLDER) :]: json.loads(read_file(sink, key))
+        for key in sink.list(FOLDER)
+    }
+
+
+def test_published_files_match_the_golden_files(sink):
+    publish("synthetic_small", sink)
+    keys = sink.list("data/")
+
+    if os.environ.get("UPDATE_PUBLISHED_GOLDEN_FILES"):
+        for key in keys:
+            path = GOLDEN_DIR / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(read_file(sink, key))
+
+    golden = sorted(
+        str(path.relative_to(GOLDEN_DIR))
+        for path in GOLDEN_DIR.rglob("*.json")
+        if path.is_file()
+    )
+    assert keys == golden
+    for key in keys:
+        assert read_file(sink, key) == (GOLDEN_DIR / key).read_bytes(), key
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    ["synthetic_small", pytest.param("synthetic_federal", marks=pytest.mark.slow)],
+)
+def test_every_booth_is_in_exactly_one_card_file(sink, fixture):
+    record = publish(fixture, sink)
+    # A15 acceptance: a federal publish takes about 6 s or less on staging.
+    print(f"\n{fixture}: {record['booths']} booths in {record['total']} s")
+
+    files = published_files(sink)
+    points = files.pop("points.json")
+    booth_ids = list(
+        PollingPlaces.objects.filter(election_id=NSW, status="Active")
+        .order_by("id")
+        .values_list("id", flat=True)
+    )
+    assert [feature["id"] for feature in points["features"]] == booth_ids
+
+    # Every booth's card is in the file its `cf` names, and nowhere else.
+    card_ids = [int(booth_id) for cards in files.values() for booth_id in cards]
+    assert sorted(card_ids) == booth_ids
+    for feature in points["features"]:
+        assert str(feature["id"]) in files[f"cards/{feature['properties']['cf']}.json"]
+
+    # About 100 booths per file: all full but the last.
+    sizes = [len(files[f"cards/{i}.json"]) for i in range(len(files))]
+    assert all(size == CARD_FILE_SIZE for size in sizes[:-1])
+    assert 0 < sizes[-1] <= CARD_FILE_SIZE
+
+    # Sensible stored sizes: brotli-11 card files are a few KB, and a federal
+    # points file is about 165 KB (doc 15 §4.1).
+    stored = {key: len(sink.get(key)) for key in sink.list(FOLDER)}
+    assert max(size for key, size in stored.items() if "/cards/" in key) < 20_000
+    assert stored[FOLDER + "points.json"] < 250_000
+
+
+def test_files_carry_only_the_fields_the_site_reads(sink):
+    publish("synthetic_small", sink)
+    files = published_files(sink)
+    points = files.pop("points.json")
+
+    for feature in points["features"]:
+        assert set(feature["properties"]) == {
+            "noms",
+            "name",
+            "premises",
+            "state",
+            "ec_id",
+            "cf",
+        }
+        # Round 127: coordinates rounded to 6 decimal places.
+        for value in feature["geometry"]["coordinates"]:
+            assert round(value, 6) == value
+
+    stalls = 0
+    for cards in files.values():
+        for card in cards.values():
+            assert set(card) == CARD_FIELDS
+            if card["stall"] is not None:
+                # Never stall.source (round 54), extras or other unread fields.
+                assert set(card["stall"]) == STALL_FIELDS
+                stalls += 1
+    assert stalls > 0
+
+
+def test_deleted_stall_is_not_published(sink):
+    call_command("loaddata", "synthetic_small", verbosity=0)
+    booth = PollingPlaces.objects.filter(election_id=NSW).exclude(noms=None).first()
+    PollingPlaceNoms.objects.filter(id=booth.noms_id).update(deleted=True)
+    Elections.objects.filter(id=NSW).update(data_version=3)
+
+    publish_election(NSW, sink=sink, now=NOW)
+
+    files = published_files(sink)
+    feature = next(f for f in files["points.json"]["features"] if f["id"] == booth.id)
+    assert feature["properties"]["noms"] is None
+    card = files[f"cards/{feature['properties']['cf']}.json"][str(booth.id)]
+    assert card["stall"] is None
+
+
+def test_versions_superseded_over_24_hours_ago_are_pruned(sink):
+    def make_version(name: str) -> None:
+        sink.put(f"data/1/{name}/points.json", b"{}", "", CACHE_IMMUTABLE)
+        sink.put(f"data/1/{name}/cards/0.json", b"{}", "", CACHE_IMMUTABLE)
+
+    def stamp(hours_ago: int) -> str:
+        return (NOW - timedelta(hours=hours_ago)).strftime("%Y%m%d%H%M%S")
+
+    # v0 was replaced 30 hours ago: it goes.
+    make_version(f"v0-{stamp(72)}")
+    # v1 is 30 hours old but was current until 2 hours ago: it stays a day
+    # longer for the tabs still on it.
+    make_version(f"v1-{stamp(30)}")
+    # v2 was current until this publish.
+    make_version(f"v2-{stamp(2)}")
+
+    publish("synthetic_small", sink)
+
+    assert sink.list_folders("data/1/") == [
+        f"v1-{stamp(30)}",
+        f"v2-{stamp(2)}",
+        "v3-20270116093012",
+    ]
