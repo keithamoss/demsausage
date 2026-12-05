@@ -838,6 +838,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **The publishing code stays in one module,** `app/sausage/publishing.py`.
   - **Golden-file tests use a slice of real public data:** about 200 booths from the Federal 2025 points (ids, positions, names, premises, state, ec_id, noms flags; all public), with synthetic card text. No stall `source`, emails or other personal data. This fixture is committed, unlike the measurement's full real map file, which never was.
   - **Admin's "clear cache" action becomes a "Republish" button** on the election, calling `queue_election_publish()`. A "republish all" management command covers the backfill and emergencies.
+- **Round 137:**
+  - **Card-file fetch failures go to Sentry twice:** on the first failure, and again if the request still fails after the two retries (when the "hit a snag" card shows). Each event carries the URL, status and attempt number.
+  - **The `/api/0.1` compatibility copies keep today's CORS behaviour:** only the origins Django allows today (`ALLOWED_HOSTS_AND_WHITELIST`), set at the edge. Loosen later if anyone asks.
+  - **Site caching:** `index.html` with `no-cache`, so it's always revalidated and deploys show immediately. Hashed JS and CSS are immutable for a year.
 
 
 | Option | Per month | ~3 months |
