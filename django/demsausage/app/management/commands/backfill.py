@@ -1,22 +1,36 @@
 import json
 import time
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.test import RequestFactory
+from django.urls import resolve
+from django.utils import timezone
 
+from demsausage.app.models import Elections
+from demsausage.app.sausage import publish_keys
+from demsausage.app.sausage.elections import PERTH, get_polling_date
 from demsausage.app.sausage.publishing import (
+    Sink,
+    _api_json_bytes,
     elections_in_publish_order,
     ensure_map_images,
     get_sink,
     publish_election,
 )
 
+# The most changed paths a --diff report lists per file; the count is exact.
+MAX_DIFF_PATHS = 20
+
 
 class Command(BaseCommand):
     help = (
         "Publish every public election once, synchronously, through the sink "
         "named on the command line, current elections first (A17). Elections "
-        "already up to date are skipped unless --force is given."
+        "already up to date are skipped unless --force is given. With --diff, "
+        "publishes nothing and compares the /api/0.1 compat copies with the "
+        "live views instead (A27)."
     )
 
     def add_arguments(self, parser):
@@ -29,10 +43,19 @@ class Command(BaseCommand):
                 "Must match PUBLISH_SINK."
             ),
         )
-        parser.add_argument(
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument(
             "--force",
             action="store_true",
             help="Publish even when published_version >= data_version.",
+        )
+        mode.add_argument(
+            "--diff",
+            action="store_true",
+            help=(
+                "Publish nothing; compare each compat copy in the sink with "
+                "the live view's response and print a JSON report."
+            ),
         )
         parser.add_argument("--json", action="store_true", help="Output JSON lines.")
 
@@ -61,6 +84,10 @@ class Command(BaseCommand):
                 f"{settings.PUBLISH_SINK!r}; publish state is shared by both."
             )
         sink = get_sink(options["sink"])
+        if options["diff"]:
+            self._diff(sink, options)
+            return
+
         elections = elections_in_publish_order().filter(is_hidden=False, is_test=False)
         started = time.monotonic()
         results = []
@@ -109,6 +136,20 @@ class Command(BaseCommand):
                 "Backfill failed for elections " + ", ".join(str(i) for i in failed)
             )
 
+    def _diff(self, sink: Sink, options: dict) -> None:
+        """
+        Print the --diff report (diff_compat_copies()) as one JSON line with
+        --json, or indented without. Exits non-zero if anything differs.
+        """
+        report = {"event": "backfill_diff", "sink": options["sink"]}
+        report.update(diff_compat_copies(sink))
+        self.stdout.write(json.dumps(report, indent=None if options["json"] else 2))
+
+        if report["differences"]:
+            raise CommandError(
+                f"{len(report['differences'])} compat copies differ from the live views"
+            )
+
     def _write(self, as_json: bool, record: dict) -> None:
         """Print a record as one JSON line, or as a short line of text."""
         if as_json:
@@ -124,3 +165,170 @@ class Command(BaseCommand):
                 f"Election {record['election_id']}: {record['event']} in "
                 f"{record['total']}s{detail}"
             )
+
+
+def diff_compat_copies(sink: Sink) -> dict:
+    """
+    Compare every compat copy in `sink` with the live view's response for the
+    same request (A27), so the switchover can check them against Django.
+
+    Each live response is put through the differences documented in
+    build_compat_copies() (booths in id order, no `stall_source`, no test
+    elections in `elections/public/`, `elections/upcoming/`'s date bounds),
+    rendered as the copy was (_api_json_bytes()) and compared byte for byte.
+
+    Public, non-test elections are compared on their map, export and stats
+    copies; any of those copies left for a hidden or test election is
+    reported as unexpected. Map images aren't compared: the views render
+    them on request.
+
+    Args:
+        sink: where the copies were published.
+
+    Returns:
+        {"files_compared": n, "differences": [...]}. Each difference has the
+        storage `key`, a `difference` ("missing", "unexpected" or "changed")
+        and, for a changed file, `paths_count` and up to MAX_DIFF_PATHS
+        changed `paths` (e.g. "features[id=12].properties.stall"). Values are
+        never reported, only where they differ.
+    """
+    # The upcoming view reads the real clock too.
+    now = timezone.now()
+    compared = 0
+    differences = []
+
+    def compare(key: str, live: bytes | None, published: bytes | None) -> None:
+        # live is the expected body, or None where no copy should exist.
+        nonlocal compared
+        compared += 1
+        if published == live:
+            return
+        if live is None:
+            differences.append({"key": key, "difference": "unexpected"})
+        elif published is None:
+            differences.append({"key": key, "difference": "missing"})
+        else:
+            paths = _changed_paths(json.loads(published), json.loads(live))
+            differences.append(
+                {
+                    "key": key,
+                    "difference": "changed",
+                    "paths_count": len(paths),
+                    "paths": paths[:MAX_DIFF_PATHS],
+                }
+            )
+
+    for election in Elections.objects.order_by("id"):
+        map_key = publish_keys.COMPAT_MAP.format(election_id=election.id)
+        export_key = publish_keys.COMPAT_EXPORT.format(election_id=election.id)
+        stats_key = publish_keys.COMPAT_STATS.format(election_id=election.id)
+        if election.is_hidden or election.is_test:
+            for key in (map_key, export_key, stats_key):
+                compare(key, None, sink.get(key))
+            continue
+
+        geojson = _live_json(f"/api/0.1/map/?election_id={election.id}")
+        geojson["features"].sort(key=lambda feature: feature["id"])
+        compare(map_key, _api_json_bytes(geojson), sink.get(map_key))
+
+        rows = _live_json(f"/api/0.1/export/?election_id={election.id}")
+        rows.sort(key=lambda row: row["id"])
+        for row in rows:
+            row.pop("stall_source", None)
+        compare(export_key, _api_json_bytes(rows), sink.get(export_key))
+
+        # The stats view's response is copied as it is; a 404 means no copy.
+        response = _live_response(f"/api/0.1/elections/{election.id}/stats/")
+        stats = response.content if response.status_code == 200 else None
+        compare(stats_key, stats, sink.get(stats_key))
+
+    key = publish_keys.COMPAT_ELECTIONS_PUBLIC
+    public = _live_json("/api/0.1/elections/public/")
+    compare(
+        key, _api_json_bytes([e for e in public if not e["is_test"]]), sink.get(key)
+    )
+
+    # The view lists hidden elections up to 12 weeks out with no lower bound;
+    # the copy lists them from its publish day on with no upper bound. Compare
+    # the elections both should list: from today (Perth) to 12 weeks out.
+    bound = now + timedelta(weeks=12)
+    today = now.astimezone(PERTH).date()
+    both = {
+        e.id
+        for e in Elections.objects.filter(is_hidden=True, is_test=False)
+        if e.election_day <= bound and get_polling_date(e) >= today
+    }
+    upcoming = [
+        e for e in _live_json("/api/0.1/elections/upcoming/") if e["id"] in both
+    ]
+    key = publish_keys.COMPAT_ELECTIONS_UPCOMING
+    copy = sink.get(key)
+    if copy is not None:
+        # Filtered and re-rendered, so it's compared on the same elections.
+        copy = _api_json_bytes([e for e in json.loads(copy) if e["id"] in both])
+    compare(key, _api_json_bytes(upcoming), copy)
+
+    return {"files_compared": compared, "differences": differences}
+
+
+def _live_response(path: str):
+    """
+    Return the live view's rendered response to an anonymous GET of `path`,
+    as the old API serves it (the view itself, without middleware).
+    """
+    request = RequestFactory().get(path, secure=True)
+    match = resolve(request.path_info)
+    response = match.func(request, *match.args, **match.kwargs)
+    return response.render() if hasattr(response, "render") else response
+
+
+def _live_json(path: str):
+    """Return the live view's parsed JSON response to a GET of `path`."""
+    response = _live_response(path)
+    if response.status_code != 200:
+        raise CommandError(f"GET {path} returned {response.status_code}")
+    return json.loads(response.content)
+
+
+def _changed_paths(published, live, path: str = "") -> list[str]:
+    """
+    Return where two parsed JSON documents differ, as paths.
+
+    Lists of objects that all have an `id` are matched by id (`[id=12]`), so
+    a missing or extra booth is one path rather than a shift of every index;
+    other lists are matched by index.
+
+    >>> _changed_paths({"a": [{"id": 1, "b": 2}]}, {"a": [{"id": 1, "b": 3}]})
+    ['a[id=1].b']
+    """
+    if isinstance(published, dict) and isinstance(live, dict):
+        paths = []
+        for key in sorted(published.keys() | live.keys()):
+            child = f"{path}.{key}" if path else key
+            if key in published and key in live:
+                paths += _changed_paths(published[key], live[key], child)
+            else:
+                paths.append(child)
+        return paths
+
+    if isinstance(published, list) and isinstance(live, list):
+
+        def by_id(items: list) -> dict | None:
+            if all(isinstance(item, dict) and "id" in item for item in items):
+                return {f"id={item['id']}": item for item in items}
+            return None
+
+        published_items, live_items = by_id(published), by_id(live)
+        if published_items is None or live_items is None:
+            published_items = {str(i): item for i, item in enumerate(published)}
+            live_items = {str(i): item for i, item in enumerate(live)}
+        paths = []
+        for key in published_items.keys() | live_items.keys():
+            child = f"{path}[{key}]"
+            if key in published_items and key in live_items:
+                paths += _changed_paths(published_items[key], live_items[key], child)
+            else:
+                paths.append(child)
+        return sorted(paths)
+
+    return [] if published == live else [path]

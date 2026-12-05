@@ -2,13 +2,15 @@
 
 import io
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
-from demsausage.app.models import Elections
+from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
 from demsausage.app.sausage.publishing import LocalFolderSink, publish_election
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -108,3 +110,84 @@ def test_sink_other_than_publish_sink_is_refused(sink, settings):
         backfill()
 
     assert Elections.objects.get(id=NSW).published_at is None
+
+
+def diff():
+    """Run backfill --diff and return its report, whether or not it fails."""
+    out = io.StringIO()
+    try:
+        call_command("backfill", "--sink", "local", "--diff", "--json", stdout=out)
+    except CommandError:
+        pass
+    return json.loads(out.getvalue())
+
+
+def test_diff_of_fresh_copies_is_empty(sink):
+    # A stall with a source: dropped from the copy, and never in the report.
+    PollingPlaceNoms.objects.filter(deleted=False).update(source="someone@example.com")
+    backfill()
+
+    out = io.StringIO()
+    call_command("backfill", "--sink", "local", "--diff", "--json", stdout=out)
+
+    report = json.loads(out.getvalue())
+    assert report["differences"] == []
+    # Map, export and stats per election, and the two election lists.
+    assert report["files_compared"] == 3 * Elections.objects.count() + 2
+    assert "someone@example.com" not in out.getvalue()
+
+
+def test_diff_reports_changed_missing_and_unexpected_copies(sink):
+    backfill()
+    booth = PollingPlaces.objects.filter(election_id=NSW).order_by("id").first()
+    # .update(): no signal, so nothing republishes.
+    PollingPlaces.objects.filter(id=booth.id).update(premises="Synthetic Changed Hall")
+    sink.delete("api/0.1/export/2.json")
+    sink.put("api/0.1/map/3.json", b"{}", "application/json", "")
+
+    with pytest.raises(CommandError, match="4 compat copies differ"):
+        call_command("backfill", "--sink", "local", "--diff", stdout=io.StringIO())
+    differences = {d["key"]: d for d in diff()["differences"]}
+
+    assert differences["api/0.1/map/1.json"]["paths"] == [
+        f"features[id={booth.id}].properties.premises"
+    ]
+    assert differences["api/0.1/export/1.json"]["paths"] == [
+        f"[id={booth.id}].premises"
+    ]
+    assert differences["api/0.1/export/2.json"]["difference"] == "missing"
+    assert differences["api/0.1/map/3.json"]["difference"] == "unexpected"
+
+
+def test_diff_ignores_test_elections_in_the_public_list(sink):
+    backfill()
+    Elections.objects.filter(id=HIDDEN).update(is_hidden=False, is_test=True)
+
+    assert diff()["differences"] == []
+
+
+def test_diff_compares_upcoming_on_the_elections_both_list(sink):
+    # The view lists this past hidden election (no lower bound); the copy
+    # doesn't. The upcoming view reads the real clock, so dates are from now.
+    now = timezone.now()
+    Elections.objects.filter(id=HIDDEN).update(election_day=now + timedelta(weeks=4))
+    past = Elections.objects.get(id=HIDDEN)
+    past.pk = None
+    past.name = "Synthetic Past Hidden Election"
+    past.short_name = "synthetic_past_hidden"
+    past.election_day = now - timedelta(weeks=1)
+    Elections.objects.bulk_create([past])
+    backfill()
+
+    assert diff()["differences"] == []
+
+    Elections.objects.filter(id=HIDDEN).update(name="Synthetic Renamed Election")
+
+    assert diff()["differences"] == [
+        {
+            "key": "api/0.1/elections/upcoming.json",
+            "difference": "changed",
+            "paths_count": 2,
+            "paths": [f"[id={HIDDEN}].name", f"[id={HIDDEN}].name_url_safe"],
+        }
+    ]
