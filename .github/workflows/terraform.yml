@@ -133,6 +133,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ matrix.root == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN_PLAN || '' }}
       # Personal data, so a secret; the variable is sensitive, so plans redact it.
       TF_VAR_access_allowed_emails: ${{ matrix.root == 'cloudflare' && secrets.ACCESS_ALLOWED_EMAILS || '[]' }}
+      # The VM's address stays out of the repo; the variable is sensitive (D6 PR 3).
+      TF_VAR_backend_vm_ip: ${{ matrix.root == 'cloudflare' && secrets.BACKEND_VM_IP || '' }}
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -259,6 +261,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
+      TF_VAR_backend_vm_ip: ${{ secrets.BACKEND_VM_IP }}
     steps:
       - name: Is the Cloudflare token set?
         id: check

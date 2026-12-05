@@ -8,6 +8,8 @@ The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush
 |---|---|---|
 | ACM certificates (`us-east-1`), validation records, `aws_acm_certificate_validation` | `aws_acm_certificate.staging`, `.production`, `cloudflare_dns_record.acm_validation` | `staging.`; the apex and `preview.` |
 | `staging-backend.` CNAME to the Pi's tunnel, proxied, no Access | `cloudflare_dns_record.staging_backend` | |
+| `preview.` CNAME to production CloudFront, proxied, behind Access (D6 PR 3; removed by PR 5) | `cloudflare_dns_record.preview` | |
+| `backend.` A record to the production VM, proxied, no Access (D6 PR 3) | `cloudflare_dns_record.backend` | |
 | Cache rule: use Cache-Control if present, bypass if not | `cloudflare_ruleset.cache` | `staging.`, `preview.` |
 | Secret origin header `X-Origin-Verify` (`random_password`) | `cloudflare_ruleset.transform` | `staging.`, `preview.` |
 | Rate limit: 5 requests per 10 s per IP, then a 10 s block, JSON 429, all year | `cloudflare_ruleset.rate_limit` | Every hostname (Free can't filter by host): path equals `/api/0.1/stalls/`, contains `update_and_resubmit`, or equals `/api/0.1/mail/opt_out/` |
@@ -30,6 +32,7 @@ CI sets them from GitHub (infra/README.md). None is committed.
 | `access_service_token_id` | `ACCESS_SERVICE_TOKEN_ID` | repository variable: the hand-made service token's id, not its secret (doc 19 §9) |
 | `access_allowed_emails` | `ACCESS_ALLOWED_EMAILS` | **repository secret**, a JSON list such as `["someone@example.org"]` |
 | `logpush_ownership_challenge` | `LOGPUSH_OWNERSHIP_CHALLENGE` | repository variable, set after the first apply (below) |
+| `backend_vm_ip` | `BACKEND_VM_IP` | **repository secret**: the production VM's IPv4 address. Sensitive, so plans show `(sensitive value)` |
 | `existing_ratelimit_ruleset_id` | `CLOUDFLARE_RATELIMIT_RULESET_ID` | repository variable, only if the zone already has a rate-limiting rule (below) |
 
 ## Token permissions
@@ -58,6 +61,18 @@ What this root needs, for doc 19 §9's two tokens (Read on the plan token, Edit 
    ```
    It should print the cookie. Then check that a browser session carrying that cookie loads the site and its `/data/` files. Record the result in the PR. If no cookie comes back, add an Access bypass for the Pi's egress address, only if it's stable.
 6. **Direct hits:** once D5 is live, a request to staging's `*.cloudfront.net` name without Cloudflare gets 403.
+
+## The switchover window, step 3: `preview.` and `backend.` (D6 PR 3)
+This PR reads `infra/envs/production`'s state for the CloudFront domain, so **it can't plan until the release has applied production** (doc 20 §5.2, step 1). Its CI plan fails with a missing-state error until then; that's expected.
+
+Before the window:
+1. Set the repository secret `BACKEND_VM_IP` to the VM's IPv4 address.
+2. Check DNS → Records has no `preview` or `backend` record. If one exists, delete it just before the merge.
+
+In the window, after step 1's production apply has finished:
+1. Re-run the PR's Terraform plan. It should show only `cloudflare_dns_record.preview` and `cloudflare_dns_record.backend` to add (2 to add, 0 to change, 0 to destroy).
+2. Merge into `staging`; `apply-cloudflare` creates both.
+3. Check: `https://preview.democracysausage.org` shows the Access login, then the new site; `curl -sI https://backend.democracysausage.org/` gets an answer from the VM's nginx (`backend_server.conf`, step 2), not a Cloudflare 52x error or the Access login. Step 7 checks the writes themselves.
 
 ## Runbook: the Pi's tunnel route for `staging-backend.`
 Inputs §10 (remote or local tunnel) is unanswered, so Terraform adds only the CNAME.
