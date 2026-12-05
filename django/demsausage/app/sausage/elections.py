@@ -42,8 +42,9 @@ def get_election_stats_cache_key(electionId):
     return f"election_{electionId}_stats"
 
 
-def get_default_election():
-    return Elections.objects.filter(is_primary=True).get()
+def get_default_election() -> Elections | None:
+    """Return the primary election, or None if no election is primary (A24)."""
+    return Elections.objects.filter(is_primary=True).first()
 
 
 def get_active_elections():

@@ -1,6 +1,8 @@
 from pathlib import Path
 from time import sleep
 
+import requests
+from django.conf import settings
 from selenium import webdriver
 from selenium.common.exceptions import NoSuchElementException
 from selenium.webdriver.common.by import By
@@ -8,6 +10,47 @@ from selenium.webdriver.firefox.options import Options as FirefoxOptions
 from selenium.webdriver.firefox.service import Service
 
 from demsausage.util import get_env, get_url_safe_election_name
+
+
+def _add_cloudflare_access_cookie(driver: webdriver.Firefox, site_url: str) -> None:
+    """
+    Let the browser through Cloudflare Access, which guards staging's site (A24, D6).
+
+    Requests the site with the Access service token headers, takes the
+    `CF_Authorization` cookie Access sets, and adds it to the browser. Selenium
+    only adds a cookie for the page it's on, so the browser first opens
+    `/cdn-cgi/trace`, which Cloudflare serves on the site's own hostname.
+
+    Args:
+        driver: the browser, before it loads the map.
+        site_url: the public site's URL, for example "https://staging.example.org".
+    """
+    session = requests.Session()
+    try:
+        # The headers are passed inline, never kept in a local: Sentry records
+        # frame locals, and the client secret must never reach it or the logs.
+        session.get(
+            site_url,
+            headers={
+                "CF-Access-Client-Id": settings.CF_ACCESS_CLIENT_ID,
+                "CF-Access-Client-Secret": settings.CF_ACCESS_CLIENT_SECRET,
+            },
+            timeout=10,
+        )
+    except requests.RequestException as err:
+        # `from None`: requests' own frames hold the headers.
+        raise RuntimeError(
+            f"Couldn't reach the site through Cloudflare Access ({type(err).__name__})"
+        ) from None
+
+    token = session.cookies.get("CF_Authorization")
+    if token is None:
+        raise RuntimeError("Cloudflare Access set no CF_Authorization cookie")
+
+    driver.get(f"{site_url}/cdn-cgi/trace")
+    driver.add_cookie(
+        {"name": "CF_Authorization", "value": token, "path": "/", "secure": True}
+    )
 
 
 def get_map_screenshot(election):
@@ -46,9 +89,13 @@ def get_map_screenshot(election):
         # driver.set_window_size(2560, 1440)
         # driver.set_window_size(1920, 1080)
         driver.set_window_size(1200, 630)
-        driver.get(
-            f"{get_env('PUBLIC_SITE_URL')}/{get_url_safe_election_name(election.name)}?embed=1"
-        )
+
+        # Set only on staging, whose site is behind Cloudflare Access (D6).
+        site_url = get_env("PUBLIC_SITE_URL")
+        if settings.CF_ACCESS_CLIENT_ID and settings.CF_ACCESS_CLIENT_SECRET:
+            _add_cloudflare_access_cookie(driver, site_url)
+
+        driver.get(f"{site_url}/{get_url_safe_election_name(election.name)}?embed=1")
 
         # Give the map and basemap tiles time to load
         sleep(8)
