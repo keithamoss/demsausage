@@ -20,8 +20,9 @@ import VectorSource from 'ol/source/Vector';
 import XYZ from 'ol/source/XYZ';
 import type { StyleFunction } from 'ol/style/Style';
 import * as React from 'react';
+import { prefetchCardFiles } from '../../../app/services/cardFiles';
 import type { Election } from '../../../app/services/elections';
-import { fetchPublishedJSON } from '../../../app/services/publishedData';
+import { fetchPublishedJSON, getCardFileURL } from '../../../app/services/publishedData';
 import type { PublishedPointsFile } from '../../../app/services/publishedDataTypes';
 import { getMapboxAPIKey } from '../../../app/utils';
 import type { OLMapView } from '../../app/appSlice';
@@ -266,6 +267,7 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 			const timeoutId = window.setTimeout(
 				function (this: DemSausageOpenLayersMap) {
 					onMapLoaded();
+					this.prefetchCardFilesInView();
 				}.bind(this),
 				750,
 			);
@@ -275,9 +277,26 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 	}
 
 	private onMoveEnd(event: MapBrowserEvent<UIEvent>) {
+		this.prefetchCardFilesInView();
+
 		if (this.props.onMoveEnd !== undefined) {
 			this.props.onMoveEnd(event);
 		}
+	}
+
+	/**
+	 * Start loading the card files for the booths in view, after the first draw and after each pan or zoom
+	 * (doc 15 §4.2). Files already loaded or loading are skipped by the loader.
+	 */
+	private prefetchCardFilesInView() {
+		const source = this.map !== null ? this.getLayerByProperties(this.map, 'isSausageLayer', true)?.getSource() : null;
+		if (this.map === null || source === null || source === undefined) {
+			return;
+		}
+
+		const extent = this.map.getView().calculateExtent(this.map.getSize());
+		const cardFileKeys = new Set(source.getFeaturesInExtent(extent).map((feature) => feature.get('cf') as string));
+		prefetchCardFiles([...cardFileKeys].map((cf) => getCardFileURL(this.props.election, cf)));
 	}
 
 	private onWheel() {
