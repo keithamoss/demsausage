@@ -51,7 +51,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 | A17 backfill | 1 | Past elections, permalinks and embeds need files. Runs on production inside the switchover window |
 | A27 backfill `--diff` | 1 | Checks the compat copies against Django before the switchover; needs A16 |
 | A25 switchover Django PR | 1 | Removes memcached and the public-only reads; deployed with the DNS flip |
-| A26 one "open" rule in Django | 2 | Pins the rule part B ports (B2) with shared test vectors; lands early in the holiday block so B2 can share them |
+| A26 one "open" rule in Django | 1 | Pins the rule part B ports (B2) with shared test vectors; lands early in the holiday block so B2 can share them |
 | A4 stall create allow-list | 1 (early, with A5) | Fixes a live hole; changes serializers the publisher reuses, so it lands before A15/A16 |
 | A5 resubmit status | 1 (early, with A4) | Same serializers as A4; one PR |
 | A6 email escaping | 1 (early, with A10) | A live phishing risk; same send path as A10; one PR |
@@ -79,7 +79,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 | Week | Part A | Parts B and D (parallel; doc 20 §4) |
 |---|---|---|
 | 7 Dec | A0; A1 + Copilot setup + Redis swap (one PR); A19 (once the Azure query is in); A7+A20 (one PR) | D1 bootstrap, D3 Terraform CI |
-| 14 Dec | A4+A5; A9; A6+A10; A3+A21 (one PR each pair) | D2 account baseline, D4 staging stack; the maintainer creates the Cloudflare tokens |
+| 14 Dec | A4+A5; A9; A6+A10 (one PR each pair); A3 and A21 (separate PRs) | D2 account baseline, D4 staging stack; the maintainer creates the Cloudflare tokens |
 | 21 Dec to 3 Jan (holiday block) | A26 (first), A12+A11, A14, A15, A24, A17, A22, A23 | B1-B8 (core read path); D5 function, D6 Cloudflare root (first PR), D7 site deploys |
 | 4 Jan | A16, A27; A25 merged to `staging` during the rehearsal | B9 stats, B10 embeds, B13 privacy wording; D8 production root (plan only), D12 staging flip as the timed rehearsal, D9 checks, D10 load test |
 | 11 Jan | Buffer: fixes from the rehearsal | Final go/no-go by Fri 15 Jan |
@@ -246,16 +246,18 @@ After the switchover the site posts writes to `backend.democracysausage.org` (Cl
 **Goal:** close the mass-assignment hole in anonymous stall creation.
 
 **Where:**
-- `StallEditingPermissions` allows `create` (`app/views/stall_views.py`). It uses `StallsOwnerManagementSerializer` (`app/serializers.py:1053`), an empty subclass of the admin `StallsManagementSerializer` (line 1030).
-- So the client can set `status`, `previous_status`, `triaged_on`, `triaged_by` and `polling_place`, bypassing moderation and forging a moderator id.
+- `StallEditingPermissions` allows `create` (`app/views/stall_views.py`). `create` picks one of **two** serializers by `submitter_type` (`stall_views.py:80-87`):
+  - owners: `StallsOwnerManagementSerializer` (`app/serializers.py:1053`), an empty subclass of the admin `StallsManagementSerializer` (line 1030), so the client can set `status`, `previous_status`, `triaged_on`, `triaged_by` and `polling_place`;
+  - all three tip-off types: `StallsTipOffManagementSerializer` (`serializers.py:1057`), whose fields include `status`, `triaged_on` and `polling_place`.
+- Either way a client can bypass moderation, and the owner path can forge a moderator id.
 
 **Do:**
-- Give anonymous create its own serializer with an explicit allow-list of the fields the public form sends. Check `public-redesign`'s add-stall forms (`stallOwnerForm.tsx`, `stallTipOffForm.tsx`, `stallTipOffFormRunOut.tsx`, `stallTipOffRedCrossOfShameForm.tsx`) for the list.
+- Give anonymous create its own serializer, for owners and for tip-offs (both paths), with an explicit allow-list of the fields the public form sends. Check `public-redesign`'s add-stall forms (`stallOwnerForm.tsx`, `stallTipOffForm.tsx`, `stallTipOffFormRunOut.tsx`, `stallTipOffRedCrossOfShameForm.tsx`) for the list.
 - Force `status=PENDING` server-side, and make the triage fields read-only.
 - Check the staff pending list and history pages, which crashed on forged values (doc 07 #2).
 
 **Acceptance:**
-- Tests show forbidden fields are ignored or rejected and the status is always Pending.
+- Tests show forbidden fields are ignored or rejected and the status is always Pending, for the owner and for each tip-off `submitter_type`.
 - The public form still submits successfully. Add a test using each form's real payload shape.
 
 **Ready when:** A1 merged. One PR with A5.
@@ -372,14 +374,14 @@ These fields are inserted unescaped:
 **Goal:** `source` (which holds emails and URLs) appears only to logged-in admins (rounds 54-55).
 
 **Do:**
-- The base stall serializer leaves `source` out.
-- An admin subclass adds it back. It's used by the admin viewset, the CSV download, the management serializers and the admin save path (`_update_or_create_stall`).
+- `source` lives on `PollingPlaceNoms` (`models.py:285`). The base `PollingPlaceNomsSerializer` (`serializers.py:424`) leaves it out.
+- An admin subclass adds it back. It's used by the admin viewset, the CSV download, the management serializers, the admin save path (`_update_or_create_stall`) and **`approve`**, which writes noms through the base serializer (`stall_views.py:204`) with `source` in the payload from admin-redesign (`PendingStallsPollingPlace.tsx:180`). Without the switch, every approval would silently drop `source`.
 - The public `by_ids` and search routes get public serializers.
 - Grep for every serializer that nests stall or noms data (`PollingPlaceNomsSerializer`, around `serializers.py:434-455`) and check each public route.
 
 **Acceptance:**
 - Tests: an anonymous request to each public route (map, search, lookup, by_ids, nearby, export) has no `source` key.
-- Admin routes and the CSV still include it.
+- Admin routes and the CSV still include it, and approving a stall keeps its `source`.
 
 **Ready when:** A1 merged.
 
@@ -422,12 +424,13 @@ These fields are inserted unescaped:
 - `app/signals.py:26, 35, 47, 61`;
 - `app/sausage/loader.py:1976, 2061, 2100, 2285`;
 - `app/views/election_views.py:186`;
-- `app/views/pollingplace_views.py:515`.
+- `app/views/pollingplace_views.py:515`;
+- `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`, run from `apps.py:19` and `rq/init.py:15` on every start). A25 removes it.
 
 The loader-start call (`election_views.py:139`) stays as it is.
 
 **Do:**
-- Add `queue_election_publish(election_id)`. Inside the caller's transaction, it increments `Elections.data_version` with an `F()` update and sets `data_changed_at`. It then calls `transaction.on_commit` to enqueue the job.
+- Add `queue_election_publish(election_id)`. It registers one `transaction.on_commit` callback that increments `Elections.data_version` with an `F()` update, sets `data_changed_at`, then enqueues the job. **The bump happens after commit, not inside the caller's transaction:** a bump inside would row-lock the election for the rest of that transaction. `approve` sends email inside its transaction (`stall_views.py:182, 238`) and the loader migrates in one transaction (`loader.py:2091-2096`), so every other approval for that election would wait, including during the NSW load (~20 Feb, submissions open). The cost is at most one extra publish.
 - Replace every call site above with it.
 - Add a regression test for `approve` (`stall_views.py:181-241`): the job must see the approved data.
 
@@ -513,7 +516,9 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - hidden and test elections are left out; output is deterministic (sorted keys, ordered by id).
 - **Version folders** are `v{n}-{yyyymmddHHMMSS}` (UTC publish time), for example `data/58/v143-20270116093012/` (round 158).
 - Every `put` sets the file class's `Cache-Control` from doc 15 §4.1 (round 144). Never `no-cache`, `must-revalidate`, `s-maxage` or `no-transform`.
-- Republish `elections.json` on every election save.
+- **Only the publish worker writes `elections.json`.** An election save calls `queue_election_publish()` (deduplicated) rather than building the file in the web process, so two writers with different Postgres reads can't roll each other back.
+- **Write the publish and map-image columns with a queryset `.update()`,** never `.save()`, so they don't re-fire `clear_elections_json` (`signals.py:64`) and loop.
+- **Version rule:** read `data_version` first, then run the publish's queries in one `REPEATABLE READ` transaction, and use that number for both the folder name and `published_version`. A change committed while the job runs then has a higher version, so the waiting job publishes it.
 - Set `published_version` and `published_at`; record failures in `last_publish_error`. If `published_version >= data_version`, do nothing, unless forced.
 - On a storage error, fail the job and let RQ retry the whole publish 3 times with backoff. `elections.json` is written last, so a partial version stays invisible (round 128).
 - One structured JSON log line per run: election, version, booth count, files written, bytes, and timings per stage (query, build, upload, flip, prune) (round 127).
@@ -550,7 +555,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - `stall` with `noms`, `name`, `description`, `opening_hours` and `website`.
   - Leave out `extras`, `facility_type`, `stall.source` and other unread fields.
 - **Naming:** every file goes into the version folder (`data/{id}/v{n}-{yyyymmddHHMMSS}/`), using A14's key module. Content hashing is deferred to after NSW.
-- **Pruning (round 134):** after each publish, delete version folders older than 24 hours, except the current one.
+- **Pruning (round 134):** after each publish, delete a version folder once it has been **superseded for more than 24 hours**: its successor's timestamp (in the next folder's name) is over 24 hours old. Never the current folder. Measuring from the folder's own timestamp would delete a version that was current for days on the next publish, and break every open tab.
 - **Compression (round 125):** store the points and card files as brotli-11 only, with `Content-Encoding: br`. Never set `Cache-Control: no-transform`. The `/api/0.1` copies (A16) are stored uncompressed. Add the `brotli` package.
 
 **Reference implementation:** `build_layouts.py` in git history at commit `0fd881b2` (`docs/modernisation/experiments/layout_measurement/`) shows the shapes, the Hilbert ordering and the card fields.
@@ -601,7 +606,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Do:**
 - Add a `backfill` management command that publishes every non-hidden, non-test election once, synchronously, through a sink given on the command line (doc 16 row 9), and prints one JSON line per election (its A14 log line) plus a summary with the total time.
 - **`--force`** publishes even when `published_version >= data_version` (round 158).
-- Write the branded fallback card (A24) for any election with an empty `map_image_key`.
+- Write the branded fallback card (A24) for any election with an empty `map_image_key`, and write `api/0.1/current_map_image.png` for the primary election, so the home page's `og:image` and the `current_map_image/` Cronitor check work even if the first screenshot after the flip fails.
 - Safe to re-run; it carries on past a failed election and lists failures at the end, with a non-zero exit code.
 - Order: current elections first, then the rest, newest first.
 
@@ -762,7 +767,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Do:**
 - **Django settings** (`django/demsausage/settings.py`):
   - add the `backend.` hostnames to `ALLOWED_HOSTS` through the environment;
-  - make sure the public site's origins (production, staging, dev) are in `ALLOWED_HOSTS_AND_WHITELIST`, which feeds `CORS_ALLOWED_ORIGINS`;
+  - make sure the public site's origins (production, `preview.`, staging, dev) are in `ALLOWED_HOSTS_AND_WHITELIST`. It's the one variable behind `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` and the CSRF origins (`settings.py:42-46`); there's no separate `ALLOWED_HOSTS` variable. `preview.` is needed for the switchover's test submission (doc 20 §5.2 step 7);
   - set `CORS_PREFLIGHT_MAX_AGE` (for example 7200);
   - check whether `CORS_ALLOW_CREDENTIALS = True` is still needed (public writes send no cookies; admin is same-origin) and say what you find in the PR.
 - **`PUBLIC_API_BASE_URL`** (round 157): set to `https://backend.democracysausage.org/api` for production and `https://staging-backend.democracysausage.org/api` for staging in the env templates and `ENVIRONMENTS.md`. The values change on each server's env file (staging now, production in the switchover window). Old opt-out links break after the switchover (accepted).
@@ -868,7 +873,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 **Do:**
 - Add `is_election_open(election, state=None, now=None)` in `sausage/elections.py`: open until the end of polling day in the state's time zone. Federal elections use the booth's state, or the stall's location state for an unofficial stall; with no state, use the latest time zone (Perth), so nothing closes early.
-- Use it for every decision about accepting submissions and edits (`stall_views.py:128, 145`, `stall_unofficial_views.py:226` and the create path). Leave the stats benchmark (`is_election_active`) alone unless it decides submissions.
+- **Polling date:** `election_day` is a `DateTimeField` saved by admin as midnight Perth. Read it in `Australia/Perth` to get the polling date. Today's `is_active()` takes the UTC date, which is the day before, so stall edit links return 418 from 11:00 AEDT on polling day; this fixes that. `elections.json` publishes the polling date as a plain `YYYY-MM-DD`.
+- Use it for every decision about accepting submissions and edits (`stall_views.py:128, 145`, `stall_unofficial_views.py:226` and the create path's `get_active_elections()` at `stall_views.py:76`). Leave the stats benchmark (`is_election_active`) alone unless it decides submissions.
 - **Shared test vectors:** `shared/test-vectors/election_open.json`, a list of `{polling_day, jurisdiction, state, now, open}` cases covering each state's time zone, daylight saving on both sides, one minute before and after midnight, and federal with and without a state. Pytest reads it here; B2's Vitest reads the same file. Whichever of A26 and B2 lands first creates the file.
 
 **Acceptance:** all vectors pass; existing stall tests pass; a submission one minute after midnight in the state's time zone is rejected and one minute before is accepted.

@@ -56,7 +56,7 @@ Issue drafts use doc 18's format and rules ("Rules for every issue" in doc 18 ap
 
 ## 3. Critical path and dependencies
 
-**Critical path:** doc 19 steps → D1 → D3 → D2/D4 (staging stack) → D6 first PR (certificates) → A12+A11 → A14 → A15 → A24 → A17 → (B core, D5, D7 on staging) → A16 → A27 → D12 rehearsal (staging flip, with A25) → go/no-go part 1 → the switchover window (release, D8 apply, backfill, preview checks, DNS flip).
+**Critical path:** doc 19 steps → D1 → D3 → D2/D4 (staging stack) → D6 first PR (certificates) → A21 (fixtures) → A12+A11 → A14 → A15 → A24 → A17 → (B core, D5, D7 on staging) → A16 → A27 → D12 rehearsal (staging flip, with A25) → go/no-go part 1 → the switchover window (release, D8 apply, backfill, preview checks, DNS flip).
 
 ```
 Maintainer: merge #4646, doc 19 steps 1-5, Cloudflare tokens (14 Dec)
@@ -145,12 +145,13 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
   - the record ids of the hand-made `staging.`, apex and `www` records, for D6's `import` blocks (ids aren't secret).
 - **Holiday block:**
   - if the tunnel is locally managed: add the `staging-backend.` route to the Pi's `config.yml` and restart `cloudflared`;
+  - **in `keithamoss/digitalocean-stack`** (the deployed compose files live there, not in this repo, `ENVIRONMENTS.md:22`): A18's Redis image and data path for the Pi, and later the VM; A25's removal of memcached. Agents can't make these changes;
   - on the Pi: `PUBLISH_TO_SINK=true`, the S3 bucket settings, `PUBLIC_API_BASE_URL` (A23) and the Access token settings (A24); install `backend_server.conf` (A23);
   - after D6's first apply, read the Logpush ownership-challenge file and set the repository variable (D6).
 - **Week of 4 Jan:**
   - refresh staging from production, run `migrate`, then `republish_all --force` (runbook);
   - run A17's `backfill --force` on the Pi, timed, and A27's `--diff`; send both summaries (no data);
-  - run the rehearsal (D12), including the Pi's server-block edit before A25's nginx image starts;
+  - run the rehearsal (D12), including the Pi's server-block edit before A25's nginx image starts. `staging_cicd.yml` builds no nginx image, so also pull A25's production nginx image onto the VM and run `nginx -t` against the VM's server blocks in a throwaway container, so window step 10 isn't untested;
   - repoint the Mailgun webhook to the admin host (round 63);
   - check the VM's TLS certificate covers `backend.democracysausage.org`, and if it doesn't, issue one that does (for example a Cloudflare origin certificate for `*.democracysausage.org`) and install it in nginx before the window (question 4: not sure);
   - the real-device check through BrowserStack (question 5; apply for its free open-source plan in December); approve B13's wording;
@@ -229,7 +230,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 **Do:**
 - Create `infra/bootstrap/` (its own state key in the hand-made state bucket) with:
   - the GitHub OIDC provider (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`), unless the maintainer already created it (import it then);
-  - a **`plan`** role any PR or branch in `keithamoss/demsausage` can assume: read-only (`ReadOnlyAccess`, or a narrower custom policy), read on all Terraform state, read/write on the lock files, and an **explicit deny on `s3:GetObject`** for the access-log and CloudTrail buckets (by name pattern, since `infra/account` creates them later) (round 158);
+  - a **`plan`** role any PR or branch in `keithamoss/demsausage` can assume: read-only (`ReadOnlyAccess`, or a narrower custom policy), read on all Terraform state, read/write on the lock files, and an **explicit deny on `s3:GetObject`** for the Logpush, CloudFront log and CloudTrail buckets, which hold visitor IPs (by name pattern, since `infra/account` creates them later) (round 158);
   - **`apply-staging`**, trusted from `repo:keithamoss/demsausage:ref:refs/heads/staging` **and** `repo:keithamoss/demsausage:environment:cloudflare-apply` (the subject a job gets when it names that environment; round 158), and **`apply-production`**, trusted only from `refs/heads/production`. Start with admin-level permissions limited to `ap-southeast-2` and `us-east-1`, and note in the PR what a tighter policy would need;
   - the **site-deploy** roles used by D7 (one per environment, write access to that environment's site bucket only, trusted from that branch). They can be added in D7 instead if the bucket names aren't known yet; say which in the PR.
 - A `README.md` in `infra/bootstrap/` with the exact commands for the maintainer: `terraform init` with the backend, `plan`, `apply`.
@@ -903,7 +904,7 @@ Details are in doc 15 §8a and §9.2, and in doc 18. In short:
 | Risk | Signal | Fallback |
 |---|---|---|
 | Bucket 1 slips | M4 or M5 not met by 3 Jan | Move the switchover to 30-31 Jan rather than cut more (doc 18) |
-| A16 slips | Not merged by about 11 Jan | A temporary CloudFront behaviour sends those GETs to `backend.`, whose nginx block allows them, until A16 lands (round 153) |
+| A16 slips | Not merged by about 11 Jan | Move the switchover to 30-31 January. (The earlier fallback, sending those GETs to `backend.`, can't work: A23's nginx block refuses them and A25 deletes the views.) |
 | **The backfill is long** | The rehearsal's T_backfill over 60 minutes | §5.3: parallel elections, stats after the flip, or an earlier start |
 | **Something fails in the window before the DNS flip** | A step in §5.2 fails | Restart the containers on the recorded digests; the old site carries on; retry the next day or on 30-31 Jan. A12's migration only adds columns |
 | **The production apply fails in the window** | Step 1's Terraform job fails | Fix on `staging`, release again; the old site is untouched until step 6 |

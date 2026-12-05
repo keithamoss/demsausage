@@ -54,7 +54,7 @@ CI needs a role before it can run Terraform. This one role is made by hand (or b
   - a `plan` role that any PR in `keithamoss/demsausage` can assume, read-only plus state access;
   - `apply-staging` and `apply-production` roles trusted only from the `staging` and `production` branches (`repo:keithamoss/demsausage:ref:refs/heads/staging`, and the same for `production`);
   - `apply-staging` also trusts `repo:keithamoss/demsausage:environment:cloudflare-apply`. A job that names a GitHub Environment gets that subject instead of the branch ref, and the job applying `infra/cloudflare` names `cloudflare-apply` to reach the Cloudflare edit token. The environment's "`staging` only" branch rule keeps the branch restriction (doc 15 round 158);
-  - the `plan` role is read-only, with an explicit deny on `s3:GetObject` for the access-log and CloudTrail buckets, so PR plans can't read logs.
+  - the `plan` role is read-only, with an explicit deny on `s3:GetObject` for the Logpush, CloudFront log and CloudTrail buckets, so PR plans can't read logs (they hold visitor IPs).
 
   Then nothing else is clicked by hand.
 

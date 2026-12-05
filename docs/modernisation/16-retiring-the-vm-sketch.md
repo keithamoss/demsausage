@@ -1,5 +1,7 @@
 # 16. Retiring the Django VM after NSW 2027: a sketch
 
+> **Partly superseded by doc 15** (December 2026): writes no longer go through CloudFront (they use `backend.`), row 4 and open questions 1-2 are settled in doc 15 §5.1 and §6.5, and row 9's midnight `elections.json` rewrite was dropped (round 129). Don't adopt row 1's advice to trust `CF-Connecting-IP` only with the secret origin header: `backend.` requests never carry it.
+
 Status: an advisory sketch from the delivery-architect agent, 2026-12-03. **Nothing here is decided.** It builds on doc 15 (§13, "Fully serverless admin, using Mapa's pattern") and translates Mapa's CDK (`keithamoss/mapa/cdk/lib/`) into concepts, since this project uses Terraform (round 76). Items marked **(verify)** couldn't be confirmed from the repo.
 
 ## 1. Does this change what we build now?
