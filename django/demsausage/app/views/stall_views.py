@@ -21,7 +21,9 @@ from demsausage.app.models import PollingPlaces, Stalls
 from demsausage.app.permissions import StallEditingPermissions
 from demsausage.app.sausage.elections import (
     get_active_elections,
+    get_stall_state,
     getGamifiedElectionStats,
+    is_election_open,
     is_it_election_day,
 )
 from demsausage.app.sausage.mailgun import (
@@ -73,9 +75,6 @@ class StallsViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def create(self, request, format=None):
         if "election" in request.data:
-            if get_active_elections().filter(id=request.data["election"]).count() == 0:
-                raise BadRequest("This election is no longer active")
-
             if "submitter_type" in request.data:
                 if request.data["submitter_type"] in [
                     StallSubmitterType.TIPOFF,
@@ -107,6 +106,16 @@ class StallsViewSet(viewsets.ModelViewSet):
 
             if serializer is not None:
                 if serializer.is_valid() is True:
+                    # Checked after validation so the booth and location are known (A26).
+                    data = serializer.validated_data
+                    state = get_stall_state(
+                        data.get("polling_place"), data.get("location_info")
+                    )
+                    if data["election"].is_hidden or not is_election_open(
+                        data["election"], state
+                    ):
+                        raise BadRequest("This election is no longer active")
+
                     serializer.save()
 
                     send_stall_submitted_email(
@@ -125,7 +134,9 @@ class StallsViewSet(viewsets.ModelViewSet):
     def retrieve(self, request, *args, **kwargs):
         stall = self.get_object()
 
-        if stall.election.is_active() is False:
+        if not is_election_open(
+            stall.election, get_stall_state(stall.polling_place, stall.location_info)
+        ):
             return Response(
                 {
                     "error": "The {election_name} election has finished.".format(
@@ -142,7 +153,9 @@ class StallsViewSet(viewsets.ModelViewSet):
     def update_and_resubmit(self, request, pk=None, format=None):
         stall = self.get_object()
 
-        if stall.election.is_active() is False:
+        if not is_election_open(
+            stall.election, get_stall_state(stall.polling_place, stall.location_info)
+        ):
             return Response(
                 {
                     "error": "The {election_name} election has finished.".format(
@@ -190,7 +203,9 @@ class StallsViewSet(viewsets.ModelViewSet):
 
             return PollingPlaceNomsChangeReason.UNKNOWN
 
-        stall = self.get_object()
+        # Lock the row, as decline does, so two simultaneous approvals can't both
+        # succeed and send two emails (A11)
+        stall = Stalls.objects.select_for_update().get(pk=self.get_object().pk)
 
         if stall.status != StallStatus.PENDING:
             return Response(
@@ -223,7 +238,7 @@ class StallsViewSet(viewsets.ModelViewSet):
 
         # Approve the Stall itself
         serializer = StallsManagementSerializer(
-            self.get_object(),
+            stall,
             data={
                 "status": StallStatus.APPROVED,
                 "triaged_on": datetime.now(pytz.utc),

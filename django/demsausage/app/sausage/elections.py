@@ -1,10 +1,12 @@
-from datetime import timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db.models import Count
 from django.utils import timezone
 
+from demsausage.app.enums import PollingPlaceJurisdiction
 from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
 from demsausage.rq.jobs import task_regenerate_cached_election_data
 from demsausage.util import make_logger
@@ -50,6 +52,76 @@ def get_active_elections():
     )
 
 
+# Admin saves election_day as midnight Perth, so the polling date is read in Perth.
+# Perth is also the latest time zone, used when we don't know a federal stall's state.
+PERTH = ZoneInfo("Australia/Perth")
+
+STATE_TIME_ZONES = {
+    "NSW": ZoneInfo("Australia/Sydney"),
+    "VIC": ZoneInfo("Australia/Melbourne"),
+    "QLD": ZoneInfo("Australia/Brisbane"),
+    "WA": PERTH,
+    "SA": ZoneInfo("Australia/Adelaide"),
+    "TAS": ZoneInfo("Australia/Hobart"),
+    "ACT": ZoneInfo("Australia/Sydney"),
+    "NT": ZoneInfo("Australia/Darwin"),
+}
+
+
+def get_polling_date(election: Elections) -> date:
+    """
+    Return the election's polling day as a plain date.
+
+    `election_day` is a datetime saved as midnight Perth, so its UTC date is the day before.
+    Example: 2027-03-26T16:00Z gives date(2027, 3, 27).
+    """
+    return election.election_day.astimezone(PERTH).date()
+
+
+def get_stall_state(
+    polling_place: PollingPlaces | None, location_info: dict | None
+) -> str | None:
+    """
+    Return the state a stall is in: its booth's state, else the state in an unofficial stall's location.
+
+    Returns None when neither is known. The location's state is free text and may not be a
+    real state; is_election_open() treats anything it doesn't recognise as unknown.
+    """
+    if polling_place is not None:
+        return polling_place.state
+    if location_info is not None:
+        return location_info.get("state")
+    return None
+
+
+def is_election_open(
+    election: Elections, state: str | None = None, now: datetime | None = None
+) -> bool:
+    """
+    Return whether an election still accepts submissions and edits (doc 15 §5.3, round 129).
+
+    An election is open until the end of polling day in its state's time zone. Federal
+    elections use `state` (the booth's state, or an unofficial stall's location state); with
+    no recognised state they use Perth, the latest time zone, so nothing closes early.
+    The cases in shared/test-vectors/election_open.json pin this rule for Django and the site.
+
+    election: the election to check.
+    state: a state code such as "NSW"; only used for federal elections.
+    now: the time to check at (aware datetime); defaults to the current time.
+
+    Example: a NSW election on 2027-03-27 is open at 23:59 AEDT that day and closed at 00:01.
+    """
+    if now is None:
+        now = timezone.now()
+
+    if str(election.jurisdiction) == PollingPlaceJurisdiction.AUS:
+        time_zone = STATE_TIME_ZONES.get(state, PERTH)
+    else:
+        time_zone = STATE_TIME_ZONES[str(election.jurisdiction).upper()]
+
+    return now.astimezone(time_zone).date() <= get_polling_date(election)
+
+
 def is_it_election_day(electionId):
     return (
         Elections.objects.filter(
@@ -61,6 +133,9 @@ def is_it_election_day(electionId):
 
 def cache_rehydration_on_init_tasks():
     # Rehydrate the cache for all active elections (starting with the primary election)
+    # A11: deliberately not queue_election_publish(). This runs from ready() before
+    # `migrate`, so bumping data_version here would fail on an unmigrated schema,
+    # and nothing has changed to publish. A25 removes this function.
     for election in get_active_elections().order_by("-is_primary").values("id"):
         task_regenerate_cached_election_data.delay(election_id=election["id"])
 

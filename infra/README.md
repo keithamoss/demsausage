@@ -9,15 +9,16 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | `account/` | CloudTrail, the Logpush log bucket and account-wide settings (D2, [README](account/README.md)) | CI, on push to `staging`, with `apply-staging` |
 | `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `cloudflare-apply` environment |
 | `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` |
-| `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` |
-| `modules/` | Shared modules, not roots: `static_site` (buckets and CloudFront) and `vm_publisher_user` (the VM's publishing user), D4 | With the roots that use them |
+| `envs/production/` | The production AWS stack (D8) | CI, on push to `production`, with `apply-production` |
+| `modules/` | Shared modules, not roots: `static_site` (buckets and CloudFront) and `vm_publisher_user` (the VM's publishing user), D4; `cloudfront_function` (D5) | With the roots that use them |
+| `cloudfront-function/` | The CloudFront Function's code, route table and unit tests (D5, [README](cloudfront-function/README.md)); built by `modules/cloudfront_function` | With the roots that use that module |
 
 Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstate`), in the state bucket passed at init with `-backend-config="bucket=..."`.
 
 ## What CI does
-Only changes under `infra/` (or to the workflow) run it. A root counts as changed when a file in it changes, or a module it uses (`source = "../../modules/<name>"`) changes. A change to the workflow runs every root.
+Only changes under `infra/` (or to the workflow) run it. A root counts as changed when a file in it changes, or a module it uses (`source = "../../modules/<name>"`) changes; a change under `cloudfront-function/` counts as a change to `modules/cloudfront_function`. A change to the workflow runs every root.
 
-- **Pull request to `staging` or `production`:** `fmt -check` over all of `infra/`, then `validate` and `plan` for each changed root, with the read-only `plan` role. The plan goes in the job summary. A new root is planned without editing the workflow. Skipped, with a notice: the plan on fork PRs (they get no OIDC token), `bootstrap/` (applied by hand), and `cloudflare/` until the `CLOUDFLARE_API_TOKEN_PLAN` secret exists.
+- **Pull request to `staging` or `production`:** the CloudFront Function's unit tests, `fmt -check` over all of `infra/`, then `validate` and `plan` for each changed root, with the read-only `plan` role. The plan goes in the job summary. A new root is planned without editing the workflow. Skipped, with a notice: the plan on fork PRs (they get no OIDC token), `bootstrap/` (applied by hand), and `cloudflare/` until the `CLOUDFLARE_API_TOKEN_PLAN` secret exists.
 - **Push to `staging`:** apply, in order, **`account/` → `cloudflare/` → `envs/staging/`**, each only if changed. A failure stops the roots after it; once the cause is fixed, use **Re-run failed jobs** on that run, which also runs the skipped roots after it. A later push applies only the roots it changes, so it won't pick them up. `cloudflare/` is the only job that names the `cloudflare-apply` environment, so it is the only one with the Cloudflare edit token; it's skipped, with a notice, until that token exists.
 - **Push to `production`:** apply `envs/production/` if changed.
 
