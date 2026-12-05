@@ -1,0 +1,45 @@
+# infra
+
+Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans and applies it with `.github/workflows/terraform.yml` (doc 20 D3).
+
+## Layout
+| Root | What it holds | Applied by |
+|---|---|---|
+| `bootstrap/` | GitHub OIDC provider and the CI roles (D1) | The maintainer, once, from their laptop ([README](bootstrap/README.md)) |
+| `account/` | Account-wide settings and log buckets (D2) | CI, on push to `staging`, with `apply-staging` |
+| `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `cloudflare-apply` environment |
+| `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` |
+| `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` |
+| `modules/` | Shared modules, not roots | With the roots that use them |
+
+Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstate`), in the state bucket passed at init with `-backend-config="bucket=..."`.
+
+## What CI does
+Only changes under `infra/` (or to the workflow) run it. A root counts as changed when a file in it changes, or a module it uses (`source = "../../modules/<name>"`) changes. A change to the workflow runs every root.
+
+- **Pull request to `staging` or `production`:** `fmt -check` over all of `infra/`, then `validate` and `plan` for each changed root, with the read-only `plan` role. The plan goes in the job summary. A new root is planned without editing the workflow. Skipped, with a notice: the plan on fork PRs (they get no OIDC token), `bootstrap/` (applied by hand), and `cloudflare/` until the `CLOUDFLARE_API_TOKEN_PLAN` secret exists.
+- **Push to `staging`:** apply, in order, **`account/` → `cloudflare/` → `envs/staging/`**, each only if changed. A failure stops the roots after it; once the cause is fixed, use **Re-run failed jobs** on that run, which also runs the skipped roots after it. A later push applies only the roots it changes, so it won't pick them up. `cloudflare/` is the only job that names the `cloudflare-apply` environment, so it is the only one with the Cloudflare edit token; it's skipped, with a notice, until that token exists.
+- **Push to `production`:** apply `envs/production/` if changed.
+
+Each root's applies share a concurrency group, so two applies of one root never overlap. Applies check out the branch's latest commit, not the push's, so a run that waited in the queue can't roll a root back to older code. Plans take the state lock too and wait up to 10 minutes for an apply to finish.
+
+A new root is planned automatically, but it is applied only once the workflow has an apply job for it.
+
+## A record that needs an environment's output
+`cloudflare/` applies before `envs/staging/`, and reads the environments' outputs (CloudFront domains) from their state. So a record that needs an output (`staging.`, `preview.`, the apex) is added in a PR **after** that environment has applied, never in the same PR that creates the environment.
+
+## GitHub settings
+Settings → Secrets and variables → Actions:
+
+| Name | Kind | Value |
+|---|---|---|
+| `TF_STATE_BUCKET` | variable | The state bucket (doc 19 step 5) |
+| `PLAN_ROLE_ARN` | variable | `plan_role_arn` from `bootstrap/` |
+| `APPLY_STAGING_ROLE_ARN` | variable | `apply_staging_role_arn` from `bootstrap/` |
+| `APPLY_PRODUCTION_ROLE_ARN` | variable | `apply_production_role_arn` from `bootstrap/` |
+| `CLOUDFLARE_API_TOKEN_PLAN` | repository secret | The read-only Cloudflare token (doc 19 §9) |
+| `CLOUDFLARE_API_TOKEN` | secret in the `cloudflare-apply` environment | The Cloudflare edit token (doc 19 §9) |
+
+The `cloudflare-apply` environment must allow deployments from `staging` only (see `bootstrap/README.md`).
+
+Roots that read another root's state get the bucket as `var.state_bucket` (CI sets `TF_VAR_state_bucket`).
