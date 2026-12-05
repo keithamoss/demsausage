@@ -1,3 +1,4 @@
+import itertools
 import json
 import re
 import time
@@ -196,61 +197,91 @@ def diff_compat_copies(sink: Sink) -> dict:
     """
     # The upcoming view reads the real clock too.
     now = timezone.now()
+    checks = itertools.chain(
+        itertools.chain.from_iterable(
+            _election_checks(election, sink)
+            for election in Elections.objects.order_by("id")
+        ),
+        _deleted_election_checks(sink),
+        _election_list_checks(sink, now),
+    )
+
+    # Checked one at a time, so only one election's bodies are held at once.
     compared = 0
     differences = []
-
-    def compare(key: str, live: bytes | None, published: bytes | None) -> None:
-        # live is the expected body, or None where no copy should exist.
-        nonlocal compared
+    for key, live, published in checks:
         compared += 1
-        if published == live:
-            return
-        if live is None:
-            differences.append({"key": key, "difference": "unexpected"})
-        elif published is None:
-            differences.append({"key": key, "difference": "missing"})
-        else:
-            paths = _changed_paths(json.loads(published), json.loads(live))
-            differences.append(
-                {
-                    "key": key,
-                    "difference": "changed",
-                    "paths_count": len(paths),
-                    "paths": paths[:MAX_DIFF_PATHS],
-                }
-            )
+        difference = _difference(key, live, published)
+        if difference is not None:
+            differences.append(difference)
 
-    for election in Elections.objects.order_by("id"):
-        map_key = publish_keys.COMPAT_MAP.format(election_id=election.id)
-        export_key = publish_keys.COMPAT_EXPORT.format(election_id=election.id)
-        stats_key = publish_keys.COMPAT_STATS.format(election_id=election.id)
-        if election.is_hidden or election.is_test:
-            for key in (map_key, export_key, stats_key):
-                compare(key, None, sink.get(key))
-            continue
+    return {"files_compared": compared, "differences": differences}
 
-        geojson = _live_json(f"/api/0.1/map/?election_id={election.id}")
-        geojson["features"].sort(key=lambda feature: feature["id"])
-        compare(map_key, _api_json_bytes(geojson), sink.get(map_key))
 
-        rows = _live_json(f"/api/0.1/export/?election_id={election.id}")
-        rows.sort(key=lambda row: row["id"])
-        for row in rows:
-            row.pop("stall_source", None)
-        compare(export_key, _api_json_bytes(rows), sink.get(export_key))
+def _difference(key: str, live: bytes | None, published: bytes | None) -> dict | None:
+    """
+    Return how a published copy differs from its expected body, or None if it doesn't.
 
-        # The stats view's response is copied as it is; a 404 means no copy,
-        # and so does a stats error (the view's 500): the publish then writes
-        # none either (_build_stats()).
-        try:
-            response = _live_response(f"/api/0.1/elections/{election.id}/stats/")
-            stats = response.content if response.status_code == 200 else None
-        except Exception:
-            stats = None
-        compare(stats_key, stats, sink.get(stats_key))
+    live is the expected body, or None where no copy should exist.
+    """
+    if published == live:
+        return None
+    if live is None:
+        return {"key": key, "difference": "unexpected"}
+    if published is None:
+        return {"key": key, "difference": "missing"}
 
-    # A deleted election's copies: nothing removes them, so they'd still be
-    # served. publish_keys builds every key from an int id, so this is exact.
+    paths = _changed_paths(json.loads(published), json.loads(live))
+    return {
+        "key": key,
+        "difference": "changed",
+        "paths_count": len(paths),
+        "paths": paths[:MAX_DIFF_PATHS],
+    }
+
+
+def _election_checks(election: Elections, sink: Sink):
+    """
+    Yield (key, expected body, published body) for an election's map, export and stats copies.
+
+    A hidden or test election should have none, so each is expected to be None.
+    """
+    map_key = publish_keys.COMPAT_MAP.format(election_id=election.id)
+    export_key = publish_keys.COMPAT_EXPORT.format(election_id=election.id)
+    stats_key = publish_keys.COMPAT_STATS.format(election_id=election.id)
+    if election.is_hidden or election.is_test:
+        for key in (map_key, export_key, stats_key):
+            yield key, None, sink.get(key)
+        return
+
+    geojson = _live_json(f"/api/0.1/map/?election_id={election.id}")
+    geojson["features"].sort(key=lambda feature: feature["id"])
+    yield map_key, _api_json_bytes(geojson), sink.get(map_key)
+
+    rows = _live_json(f"/api/0.1/export/?election_id={election.id}")
+    rows.sort(key=lambda row: row["id"])
+    for row in rows:
+        row.pop("stall_source", None)
+    yield export_key, _api_json_bytes(rows), sink.get(export_key)
+
+    # The stats view's response is copied as it is; a 404 means no copy,
+    # and so does a stats error (the view's 500): the publish then writes
+    # none either (_build_stats()).
+    try:
+        response = _live_response(f"/api/0.1/elections/{election.id}/stats/")
+        stats = response.content if response.status_code == 200 else None
+    except Exception:
+        stats = None
+    yield stats_key, stats, sink.get(stats_key)
+
+
+def _deleted_election_checks(sink: Sink):
+    """
+    Yield (key, None, published body) for each copy left for a deleted election.
+
+    Nothing removes them, so they'd still be served. publish_keys builds every
+    key from an int id, so this is exact.
+    """
     election_ids = set(Elections.objects.values_list("id", flat=True))
     templates = (
         publish_keys.COMPAT_MAP,
@@ -265,13 +296,14 @@ def diff_compat_copies(sink: Sink) -> dict:
         for pattern in patterns:
             match = pattern.match(key)
             if match and int(match.group(1)) not in election_ids:
-                compare(key, None, sink.get(key))
+                yield key, None, sink.get(key)
 
+
+def _election_list_checks(sink: Sink, now):
+    """Yield (key, expected body, published body) for the two election list copies."""
     key = publish_keys.COMPAT_ELECTIONS_PUBLIC
     public = _live_json("/api/0.1/elections/public/")
-    compare(
-        key, _api_json_bytes([e for e in public if not e["is_test"]]), sink.get(key)
-    )
+    yield key, _api_json_bytes([e for e in public if not e["is_test"]]), sink.get(key)
 
     # The view lists hidden elections up to 12 weeks out with no lower bound;
     # the copy lists them from its publish day on with no upper bound. Compare
@@ -294,9 +326,7 @@ def diff_compat_copies(sink: Sink) -> dict:
         # Filtered and re-rendered, so it's compared on the same window.
         copy = _api_json_bytes(in_window(json.loads(copy)))
     upcoming = in_window(_live_json("/api/0.1/elections/upcoming/"))
-    compare(key, _api_json_bytes(upcoming), copy)
-
-    return {"files_compared": compared, "differences": differences}
+    yield key, _api_json_bytes(upcoming), copy
 
 
 def _live_response(path: str):
@@ -330,37 +360,52 @@ def _changed_paths(published, live, path: str = "") -> list[str]:
     ['a[id=1].b']
     """
     if isinstance(published, dict) and isinstance(live, dict):
-        paths = []
-        for key in sorted(published.keys() | live.keys()):
-            child = f"{path}.{key}" if path else key
-            if key in published and key in live:
-                paths += _changed_paths(published[key], live[key], child)
-            else:
-                paths.append(child)
-        return paths
-
+        return _changed_dict_paths(published, live, path)
     if isinstance(published, list) and isinstance(live, list):
-
-        def by_id(items: list) -> dict | None:
-            if all(isinstance(item, dict) and "id" in item for item in items):
-                return {f"id={item['id']}": item for item in items}
-            return None
-
-        published_items, live_items = by_id(published), by_id(live)
-        if published_items is None or live_items is None:
-            published_items = {str(i): item for i, item in enumerate(published)}
-            live_items = {str(i): item for i, item in enumerate(live)}
-        paths = []
-        for key in published_items.keys() | live_items.keys():
-            child = f"{path}[{key}]"
-            if key in published_items and key in live_items:
-                paths += _changed_paths(published_items[key], live_items[key], child)
-            else:
-                paths.append(child)
-        return sorted(paths)
+        return _changed_list_paths(published, live, path)
 
     # By type too: in Python True == 1, but a bool turning into a number is a
     # change.
     if type(published) is type(live) and published == live:
         return []
     return [path]
+
+
+def _changed_dict_paths(published: dict, live: dict, path: str) -> list[str]:
+    """Return where two dicts differ, key by key in key order (see _changed_paths())."""
+    paths = []
+    for key in sorted(published.keys() | live.keys()):
+        child = f"{path}.{key}" if path else key
+        paths += _changed_child(published, live, key, child)
+    return paths
+
+
+def _changed_list_paths(published: list, live: list, path: str) -> list[str]:
+    """
+    Return where two lists differ, sorted (see _changed_paths()).
+
+    Matched by `id` when every item in both is an object with one, else by index.
+    """
+    published_items, live_items = _items_by_id(published), _items_by_id(live)
+    if published_items is None or live_items is None:
+        published_items = {str(i): item for i, item in enumerate(published)}
+        live_items = {str(i): item for i, item in enumerate(live)}
+
+    paths = []
+    for key in published_items.keys() | live_items.keys():
+        paths += _changed_child(published_items, live_items, key, f"{path}[{key}]")
+    return sorted(paths)
+
+
+def _changed_child(published: dict, live: dict, key: str, child: str) -> list[str]:
+    """Return where one entry differs: its own changes, or `child` if one side lacks it."""
+    if key in published and key in live:
+        return _changed_paths(published[key], live[key], child)
+    return [child]
+
+
+def _items_by_id(items: list) -> dict | None:
+    """Key a list's items by `id=<id>`, or return None if any item has no id."""
+    if all(isinstance(item, dict) and "id" in item for item in items):
+        return {f"id={item['id']}": item for item in items}
+    return None
