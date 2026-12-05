@@ -5,14 +5,13 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.test import RequestFactory
-from django.urls import resolve
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.elections import PERTH
+from demsausage.app.sausage.polling_places import get_active_polling_place_queryset
 from demsausage.app.sausage.publishing import (
     Sink,
     _api_json_bytes,
@@ -20,6 +19,12 @@ from demsausage.app.sausage.publishing import (
     ensure_map_images,
     get_sink,
     publish_election,
+)
+from demsausage.app.sausage.sausagelytics import get_sausagelytics
+from demsausage.app.serializers import (
+    ElectionsSerializer,
+    PollingPlacesFlatJSONSerializer,
+    PollingPlacesGeoJSONSerializer,
 )
 
 # The most changed paths a --diff report lists per file; the count is exact.
@@ -32,7 +37,7 @@ class Command(BaseCommand):
         "named on the command line, current elections first (A17). Elections "
         "already up to date are skipped unless --force is given. With --diff, "
         "publishes nothing and compares the /api/0.1 compat copies with the "
-        "live views instead (A27)."
+        "removed views' responses instead (A27)."
     )
 
     def add_arguments(self, parser):
@@ -56,7 +61,7 @@ class Command(BaseCommand):
             action="store_true",
             help=(
                 "Publish nothing; compare each compat copy in the sink with "
-                "the live view's response and print a JSON report."
+                "the removed view's response and print a JSON report."
             ),
         )
         parser.add_argument("--json", action="store_true", help="Output JSON lines.")
@@ -149,7 +154,7 @@ class Command(BaseCommand):
 
         if report["differences"]:
             raise CommandError(
-                f"{len(report['differences'])} compat copies differ from the live views"
+                f"{len(report['differences'])} compat copies differ from the removed views"
             )
 
     def _write(self, as_json: bool, record: dict) -> None:
@@ -171,10 +176,12 @@ class Command(BaseCommand):
 
 def diff_compat_copies(sink: Sink) -> dict:
     """
-    Compare every compat copy in `sink` with the live view's response for the
-    same request (A27), so the switchover can check them against Django.
+    Compare every compat copy in `sink` with the response the old view gave
+    for the same request (A27), so the switchover can check them against
+    Django. A25 removed those views and their routes; the old responses are
+    rebuilt from the views' own queries and serializers (removed_*_view()).
 
-    Each live response is put through the differences documented in
+    Each old response is put through the differences documented in
     build_compat_copies() (booths in id order, no `stall_source`, no test
     elections in `elections/public/`, `elections/upcoming/`'s date bounds),
     rendered as the copy was (_api_json_bytes()) and compared byte for byte.
@@ -194,7 +201,7 @@ def diff_compat_copies(sink: Sink) -> dict:
         changed `paths` (e.g. "features[id=12].properties.stall"). Values are
         never reported, only where they differ.
     """
-    # The upcoming view reads the real clock too.
+    # The upcoming view read the real clock too.
     now = timezone.now()
     compared = 0
     differences = []
@@ -229,22 +236,25 @@ def diff_compat_copies(sink: Sink) -> dict:
                 compare(key, None, sink.get(key))
             continue
 
-        geojson = _live_json(f"/api/0.1/map/?election_id={election.id}")
+        geojson = removed_map_view(election.id)
         geojson["features"].sort(key=lambda feature: feature["id"])
         compare(map_key, _api_json_bytes(geojson), sink.get(map_key))
 
-        rows = _live_json(f"/api/0.1/export/?election_id={election.id}")
+        rows = removed_export_view(election.id)
         rows.sort(key=lambda row: row["id"])
         for row in rows:
             row.pop("stall_source", None)
         compare(export_key, _api_json_bytes(rows), sink.get(export_key))
 
-        # The stats view's response is copied as it is; a 404 means no copy,
-        # and so does a stats error (the view's 500): the publish then writes
-        # none either (_build_stats()).
+        # The stats view's response is copied as it is (the view now needs a
+        # login, so it's built as the view builds it). No stats means no
+        # copy, and so does a stats error (the view's 500): the publish then
+        # writes none either (_build_stats()).
         try:
-            response = _live_response(f"/api/0.1/elections/{election.id}/stats/")
-            stats = response.content if response.status_code == 200 else None
+            sausagelytics = get_sausagelytics(election)
+            stats = (
+                _api_json_bytes(sausagelytics.get_stats()) if sausagelytics else None
+            )
         except Exception:
             stats = None
         compare(stats_key, stats, sink.get(stats_key))
@@ -268,12 +278,12 @@ def diff_compat_copies(sink: Sink) -> dict:
                 compare(key, None, sink.get(key))
 
     key = publish_keys.COMPAT_ELECTIONS_PUBLIC
-    public = _live_json("/api/0.1/elections/public/")
+    public = removed_elections_public_view()
     compare(
         key, _api_json_bytes([e for e in public if not e["is_test"]]), sink.get(key)
     )
 
-    # The view lists hidden elections up to 12 weeks out with no lower bound;
+    # The view listed hidden elections up to 12 weeks out with no lower bound;
     # the copy lists them from its publish day on with no upper bound. Compare
     # both on the entries in the window they share, from today (Perth) to 12
     # weeks out, read from each entry: any other stale entry still shows.
@@ -293,29 +303,44 @@ def diff_compat_copies(sink: Sink) -> dict:
     if copy is not None:
         # Filtered and re-rendered, so it's compared on the same window.
         copy = _api_json_bytes(in_window(json.loads(copy)))
-    upcoming = in_window(_live_json("/api/0.1/elections/upcoming/"))
+    upcoming = in_window(removed_elections_upcoming_view(now))
     compare(key, _api_json_bytes(upcoming), copy)
 
     return {"files_compared": compared, "differences": differences}
 
 
-def _live_response(path: str):
-    """
-    Return the live view's rendered response to an anonymous GET of `path`,
-    as the old API serves it (the view itself, without middleware).
-    """
-    request = RequestFactory().get(path, secure=True)
-    match = resolve(request.path_info)
-    response = match.func(request, *match.args, **match.kwargs)
-    return response.render() if hasattr(response, "render") else response
+def _as_response_json(data):
+    """Return serializer `data` as a view's response would parse: rendered, then loaded."""
+    return json.loads(_api_json_bytes(data))
 
 
-def _live_json(path: str):
-    """Return the live view's parsed JSON response to a GET of `path`."""
-    response = _live_response(path)
-    if response.status_code != 200:
-        raise CommandError(f"GET {path} returned {response.status_code}")
-    return json.loads(response.content)
+def removed_map_view(election_id: int) -> dict:
+    """Return what the removed `map/?election_id=` view returned (A25), parsed."""
+    booths = get_active_polling_place_queryset().filter(election_id=election_id)
+    return _as_response_json(PollingPlacesGeoJSONSerializer(booths, many=True).data)
+
+
+def removed_export_view(election_id: int) -> list:
+    """Return what the removed `export/?election_id=` view returned (A25), parsed."""
+    booths = get_active_polling_place_queryset().filter(election_id=election_id)
+    return _as_response_json(PollingPlacesFlatJSONSerializer(booths, many=True).data)
+
+
+def removed_elections_public_view() -> list:
+    """Return what the removed `elections/public/` view returned (A25), parsed."""
+    elections = Elections.objects.filter(is_hidden=False).order_by("-election_day")
+    return _as_response_json(ElectionsSerializer(elections, many=True).data)
+
+
+def removed_elections_upcoming_view(now) -> list:
+    """
+    Return what the removed `elections/upcoming/` view returned at `now`
+    (A25), parsed: hidden, non-test elections up to 12 weeks out.
+    """
+    elections = Elections.objects.filter(
+        is_hidden=True, is_test=False, election_day__lte=now + timedelta(weeks=12)
+    ).order_by("-election_day")
+    return _as_response_json(ElectionsSerializer(elections, many=True).data)
 
 
 def _changed_paths(published, live, path: str = "") -> list[str]:

@@ -16,17 +16,16 @@ from demsausage.app.serializers import ElectionsStatsSerializer
 
 @pytest.fixture(autouse=True)
 def no_side_effect_signals():
-    # Saving elections and polling places enqueues RQ jobs and clears shared caches
-    with (
-        patch("demsausage.app.sausage.publishing.task_regenerate_cached_election_data"),
-        patch("demsausage.app.signals.clear_elections_cache"),
+    # Saving elections and polling places enqueues RQ jobs
+    with patch(
+        "demsausage.app.sausage.publishing.task_regenerate_cached_election_data"
     ):
         yield
 
 
 @pytest.fixture(autouse=True)
 def local_cache(monkeypatch):
-    # The real cache is memcached shared between xdist workers, and election ids collide across their databases
+    # A fresh stats cache per test: election ids repeat between tests
     cache = LocMemCache(f"benchmark-{id(object())}", {})
     monkeypatch.setattr("demsausage.app.serializers.cache", cache)
     now = datetime(2026, 11, 15, 4, tzinfo=datetime_timezone.utc)
