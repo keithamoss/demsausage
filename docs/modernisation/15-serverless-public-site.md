@@ -858,7 +858,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **"Synthetic only" covers everything agents touch, including the golden-file fixtures.** They're generated, not sliced from the public map file (reverses round 136).
   - **Pairing the small issues:** week of 7 December: A0, A1 (with the Copilot setup and the Redis swap), A19, A7+A20. Week of 14 December: A4+A5, A9, A6+A10, A3+A21. That's 4 reviews each week.
   - **Agents open PRs as drafts** and mark them ready only after CI is green and the review agent's findings are fixed. Then the coordinating session messages the maintainer.
-  - **To confirm:** the synthetic generator placing booths at real public booth locations (chosen this round), given "fully synthetic everywhere".
+  - **Confirmed:** the synthetic generator places booths at **real public booth locations** (positions from the public map file, fetched or supplied at generation time, not committed). All names, text, stalls and people are fake. Realistic density matters for chunking, nearby search and the load test.
 
 
 | Option | Per month | ~3 months |

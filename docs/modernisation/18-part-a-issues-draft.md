@@ -158,6 +158,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - **Patch the two migrations:** make 0028 schema-agnostic, and make 0052 use the historical model (`apps.get_model`). Production has already run both, so this changes nothing there. Check by running `migrate` from empty against PostGIS.
 - **Add a `generate_synthetic_data` management command:**
   - Federal-size by default: about 7,000 booths across all states, about 3,600 stalls with history rows, plus realistic noms, divisions and opening hours.
+  - Booth positions come from the public Federal 2025 map file, passed in as a path or downloaded once (positions only, not committed). All names, addresses, stall text and people are generated (round 142).
   - A `--small` flag (a few hundred booths) for quick dev.
   - Deterministic with `--seed`.
   - Fake names, emails and IPs from reserved ranges (`example.com`, `192.0.2.0/24`, `2001:db8::/32`).
