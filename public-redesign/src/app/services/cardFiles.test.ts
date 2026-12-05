@@ -94,6 +94,17 @@ describe('loadCardFile', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(4);
 	});
 
+	it('retries a network failure without sending it to Sentry', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+		const request = loadCardFile(nextURL());
+		const rejected = expect(request).rejects.toMatchObject({ status: 'FETCH_ERROR' });
+		await vi.runAllTimersAsync();
+		await rejected;
+
+		expect(fetch).toHaveBeenCalledTimes(3);
+		expect(Sentry.captureMessage).not.toHaveBeenCalled();
+	});
+
 	it('reports a pruned version (a 404) at once, without retrying', async () => {
 		const fetchMock = stubFetch(404);
 		const url = nextURL();

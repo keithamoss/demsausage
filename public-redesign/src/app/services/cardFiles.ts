@@ -74,7 +74,7 @@ export function prefetchCardFiles(urls: Iterable<string>) {
  * Fetch a card file, retrying twice with a short backoff. A 404 isn't retried: the version was pruned.
  *
  * Round 137: Sentry gets an event on the first failure and another on the final one, each with the URL,
- * status and attempt number.
+ * status and attempt number. Network failures (offline) aren't sent.
  */
 async function fetchCardFile(url: string): Promise<PublishedCardFile> {
 	for (let attempt = 1; ; attempt++) {
@@ -85,7 +85,8 @@ async function fetchCardFile(url: string): Promise<PublishedCardFile> {
 
 		const { status } = result.error;
 		const isFinal = status === 404 || attempt > RETRY_DELAYS_MS.length;
-		if (attempt === 1 || isFinal) {
+		// Offline users and blocked connections aren't actionable, as in the RTK Query error middleware.
+		if ((attempt === 1 || isFinal) && status !== 'FETCH_ERROR') {
 			Sentry.captureMessage(`Card file failed [${status}]`, {
 				level: isFinal ? 'error' : 'warning',
 				fingerprint: ['card-file', String(status), isFinal ? 'final' : 'first'],
@@ -114,8 +115,12 @@ export async function fetchPollingPlaceFromCardFile(
 	feature: PublishedPointFeature,
 ): Promise<{ data: IPollingPlace } | { error: FetchBaseQueryError }> {
 	try {
-		const cardFile = await loadCardFile(getCardFileURL(election, feature.properties.cf));
-		return { data: { id: feature.id, ...cardFile[String(feature.id)] } };
+		const card = (await loadCardFile(getCardFileURL(election, feature.properties.cf)))[String(feature.id)];
+		// Only possible if the feature and election come from different versions.
+		if (card === undefined) {
+			return { error: { status: 'CUSTOM_ERROR', error: CARD_FILE_ERROR, data: { isVersionPruned: false } } };
+		}
+		return { data: { id: feature.id, ...card } };
 	} catch (err) {
 		if (err instanceof CardFileError) {
 			return {
