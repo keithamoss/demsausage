@@ -83,12 +83,12 @@ The apex moves from the VM to production CloudFront; `www` redirects to it; the 
 
 Before the window:
 1. Land this PR's two `TF_VAR_*_record_id` workflow lines on `staging` in a small PR of their own (with PR 3's line, if not yet done): a workflow change makes CI apply every staging-side root, which mustn't happen in the window. Other roots ignore the variables.
-2. Record the ids of the hand-made apex and `www` records (`GET /zones/{zone_id}/dns_records?name=democracysausage.org` and `?name=www.democracysausage.org`; ids aren't secret) and set `CLOUDFLARE_APEX_RECORD_ID` and `CLOUDFLARE_WWW_RECORD_ID`. If either name has more than one A, AAAA or CNAME record, delete the extras by hand first: a CNAME can't sit beside them. Leave MX and TXT records alone.
+2. Record the ids of the hand-made apex and `www` records (ids aren't secret): `curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=democracysausage.org" | jq -r '.result[] | .id, .type, .content'`, then the same with `name=www.democracysausage.org`, and set `CLOUDFLARE_APEX_RECORD_ID` and `CLOUDFLARE_WWW_RECORD_ID`. If either name has more than one A, AAAA or CNAME record, delete the extras by hand first: a CNAME can't sit beside them. Leave MX and TXT records alone.
 3. **Redirect rules** (Rules → Overview) must be empty, or the apply fails creating the ruleset. Check Page Rules too: a hand-made `www` forwarding rule there runs alongside this one; delete it at the flip.
 
 In the window, after step 8's go:
 1. Re-run the PR's Terraform plan. It should show: the apex and `www` records imported and updated (or **replaced**, if the type changes from A to CNAME: a gap of seconds, as in the rehearsal), the redirect ruleset created, and the cache and transform rulesets updated in place with the apex added to their expression. Nothing else.
-2. Merge into `staging`; `apply-cloudflare` applies it. Afterwards, clear both record-id variables (the records are in state now).
+2. Merge into `staging`; `apply-cloudflare` applies it. The import blocks do nothing once the records are in state, so the variables can stay set.
 3. Check: `https://democracysausage.org` serves the new site without Access, and `curl -sI https://democracysausage.org/` shows CloudFront headers (`x-amz-cf-id`) and `cf-cache-status`; `curl -sI 'https://www.democracysausage.org/some/path?x=1'` gets a 301 to `https://democracysausage.org/some/path?x=1`; the apex's CloudFront name without Cloudflare still gets 403.
 
 ## Runbook: the Pi's tunnel route for `staging-backend.`
