@@ -567,7 +567,7 @@ def _prune_superseded_versions(
 
 
 def _elections_json_entry(
-    election: Elections, version: int, published_at: datetime
+    election: Elections, version: int, published_at: datetime, has_stats: bool
 ) -> dict:
     """
     Return an election's entry in `elections.json`: its public details and
@@ -575,7 +575,8 @@ def _elections_json_entry(
 
     `polling_day` is the plain polling date (A26); with `jurisdiction` it gives
     the site the time zone for the "open" rule. There's no submissions-open
-    flag (round 129).
+    flag (round 129). `has_stats` says whether its version folder holds a
+    stats file (A16).
     """
     parts = _folder_parts(election.id, version, published_at)
     return {
@@ -601,11 +602,7 @@ def _elections_json_entry(
         "files": {
             "points": "/" + publish_keys.POINTS.format(**parts),
             "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
-            "stats": (
-                None
-                if election.id in ELECTIONS_WITHOUT_STATS
-                else "/" + publish_keys.STATS.format(**parts)
-            ),
+            "stats": "/" + publish_keys.STATS.format(**parts) if has_stats else None,
         },
         # The compat route, which serves the election's map image (A24, doc 15 §4.5).
         "map_image_url": f"/api/0.1/map_image/{election.id}/",
@@ -620,6 +617,26 @@ def _upcoming_entry(election: Elections) -> dict:
         "polling_day": get_polling_date(election).isoformat(),
         "jurisdiction": election.jurisdiction,
     }
+
+
+def _build_stats(election: Elections) -> bytes | None:
+    """
+    Return an election's stats as the stats view renders them, or None if it
+    has none or they can't be built.
+
+    Stats are an extra (A16): an election whose vote counts break the
+    Sausagelytics queries (the stats view returns a 500 for it today) still
+    gets its points and card files. The error is logged, so it reaches Sentry.
+    """
+    try:
+        # A savepoint: a failed stats query mustn't abort the publish's
+        # transaction.
+        with transaction.atomic():
+            sausagelytics = get_sausagelytics(election)
+            return _api_json_bytes(sausagelytics.get_stats()) if sausagelytics else None
+    except Exception:
+        logger.exception(f"Stats for election {election.id} failed; publishing without")
+        return None
 
 
 def _api_json_bytes(data) -> bytes:
@@ -796,10 +813,7 @@ def publish_election(
             booths = _published_booths(election_id) if is_public else []
             # Stats take about 0.1 s on a federal election, so they're built
             # here, in the same snapshot as the booths (A16).
-            sausagelytics = get_sausagelytics(election) if is_public else None
-            stats = (
-                _api_json_bytes(sausagelytics.get_stats()) if sausagelytics else None
-            )
+            stats = _build_stats(election) if is_public else None
             listed = list(
                 Elections.objects.filter(is_hidden=False, is_test=False)
                 .exclude(id=election_id)
@@ -829,11 +843,20 @@ def publish_election(
                 )
 
         entries = [
-            _elections_json_entry(e, e.published_version, e.published_at)
+            _elections_json_entry(
+                e,
+                e.published_version,
+                e.published_at,
+                has_stats=e.id not in ELECTIONS_WITHOUT_STATS,
+            )
             for e in listed
         ]
         if is_public:
-            entries.append(_elections_json_entry(election, version, published_at))
+            entries.append(
+                _elections_json_entry(
+                    election, version, published_at, has_stats=stats is not None
+                )
+            )
         entries.sort(key=lambda entry: entry["id"])
 
         today = published_at.astimezone(PERTH).date()

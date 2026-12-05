@@ -4,8 +4,9 @@ A15: the points file and card files in each version folder, and pruning.
 The golden files in `shared/test-vectors/published/` are what publishing the
 small synthetic fixture's NSW and federal elections gives (round 124); part
 B's tests load the same files (round 127). Only the federal one has a stats
-file (A16): the stats view refuses election 1. After an intended change to the files, rewrite
-them with:
+file (A16): the synthetic NSW election has id 1, which the stats view
+refuses (production's first election). After an intended change to the
+files, rewrite them with:
 
     UPDATE_PUBLISHED_GOLDEN_FILES=1 python -m pytest tests/test_publish_points_cards.py
 """

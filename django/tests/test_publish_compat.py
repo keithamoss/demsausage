@@ -8,6 +8,7 @@ same synthetic data, after applying the differences documented in
 
 import json
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 import brotli
 import pytest
@@ -112,22 +113,41 @@ def test_elections_upcoming_copy_has_a_lower_date_bound(sink):
     assert sink.get("api/0.1/elections/upcoming.json") == render(expected)
 
 
-def test_stats_copy_and_stats_file_match_the_live_view(sink):
-    publish(sink, FEDERAL)
+@pytest.mark.parametrize("election_id", [FEDERAL, HIDDEN])
+def test_stats_copy_and_stats_file_match_the_live_view(sink, election_id):
+    # HIDDEN, made public, is the state election with stats: the synthetic
+    # NSW election has id 1, which the stats view refuses.
+    Elections.objects.filter(id=HIDDEN).update(is_hidden=False)
+    publish(sink, election_id)
 
-    response = APIClient().get(f"/api/0.1/elections/{FEDERAL}/stats/", secure=True)
+    path = f"/api/0.1/elections/{election_id}/stats/"
+    response = APIClient().get(path, secure=True)
     assert response.status_code == 200
 
-    assert sink.get(f"api/0.1/elections/{FEDERAL}/stats.json") == response.content
-    stats_file = sink.get("data/2/v3-20270116093012/stats.json")
-    assert brotli.decompress(stats_file) == response.content
+    copy = sink.get(f"api/0.1/elections/{election_id}/stats.json")
+    assert copy == response.content
+    folder = f"data/{election_id}/v3-20270116093012/"
+    assert brotli.decompress(sink.get(folder + "stats.json")) == response.content
 
     entry = json.loads(sink.get("data/elections.json"))[0]
-    assert entry["files"]["stats"] == "/data/2/v3-20270116093012/stats.json"
+    assert entry["files"]["stats"] == "/" + folder + "stats.json"
+
+
+def test_stats_failure_still_publishes_the_site_files(sink):
+    with patch(
+        "demsausage.app.sausage.sausagelytics.FederalSausagelytics.get_stats",
+        side_effect=ZeroDivisionError,
+    ):
+        assert publish(sink, FEDERAL) is not None
+
+    entry = json.loads(sink.get("data/elections.json"))[0]
+    assert entry["files"]["stats"] is None
+    assert sink.get("data/2/v3-20270116093012/points.json") is not None
+    assert sink.get("api/0.1/elections/2/stats.json") is None
 
 
 def test_election_without_stats_gets_no_stats_files(sink):
-    # The stats view refuses election 1 (no vote counts), so there's no copy.
+    # The stats view refuses id 1 (production's first election): no copy.
     assert live_status(f"/api/0.1/elections/{NSW}/stats/") == 404
     publish(sink, NSW)
 

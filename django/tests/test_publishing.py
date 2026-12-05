@@ -89,7 +89,7 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
             "files": {
                 "points": "/data/1/v3-20270116093012/points.json",
                 "cards": "/data/1/v3-20270116093012/cards/",
-                # The stats view refuses election 1 (ELECTIONS_WITHOUT_STATS).
+                # The stats view refuses id 1 (production's first election).
                 "stats": None,
             },
             "map_image_url": "/api/0.1/map_image/1/",
