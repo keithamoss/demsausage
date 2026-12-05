@@ -61,8 +61,9 @@ python3 staging_checks.py brotli --json --base-url "$B" "$P" > d9-brotli.json
 The standard library can't decode brotli, so the script only checks that a `br` body is compressed. Check it decodes (needs the `brotli` command, e.g. `brew install brotli`):
 
 ```sh
-curl -s "$B$P" -H 'Accept-Encoding: br' -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
-  -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" | brotli -d | python3 -m json.tool > /dev/null && echo "br decodes"
+curl -sf "$B$P" -H 'Accept-Encoding: br' -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" -o d9-points.br \
+  && brotli -dc d9-points.br > d9-points.json && python3 -m json.tool d9-points.json > /dev/null && echo "br decodes"
 ```
 
 ## Check 1: the origin returns 503
@@ -130,7 +131,7 @@ For a couple of minutes, `staging.` points at a test hostname whose address does
 
 ```sh
 aws s3 rm s3://demsausage-site-staging/_d9/ --recursive
-rm -f /tmp/d9-index.html /tmp/d9-short.json d9-live.js d9-test.js d9-now.js d9-config.json
+rm -f /tmp/d9-index.html /tmp/d9-short.json d9-points.br d9-points.json d9-live.js d9-test.js d9-now.js d9-config.json
 ```
 
 Paste the four `d9-*.json` results into the D9 issue (#4720) and fill in doc 15 §10.1. If a result calls for a header change, raise it as a question rather than changing it in the same PR (D9's acceptance).
