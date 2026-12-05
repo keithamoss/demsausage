@@ -937,7 +937,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   1. **Query-string rewrites for the compat GETs** (`/api/0.1/map/?election_id=58` → a file path; S3 ignores query strings).
   2. **Deep-link fallback:** known app routes get `index.html`. CloudFront's own error-page fallback would apply to the whole distribution and turn missing data files into `index.html`.
   3. **Rejecting direct hits** without the secret header (round 146). The only other way is AWS WAF, at about US$5+ a month.
-  4. **410s, for retired third-party GET routes only.** The old write URLs on the public hostname don't get a 410 (maintainer): they fall through to a plain 404. The retired-GET 410s are kept only because the function exists anyway for 1-3; the maintainer would drop them if they were its only job.
+  4. **410s, for retired third-party GET routes only.** The old write URLs on the public hostname don't get a 410 (maintainer): they fall through to a plain 404. The retired-GET 410s are kept (maintainer confirmed) because the function exists anyway for 1-3. The maintainer would have dropped them if they were its only job.
   - **What a CloudFront Function is:** not Lambda. It's a separate, lightweight CloudFront feature: small JavaScript (the `cloudfront-js-2.0` runtime, code up to 10 KB) running at every edge location on the request, in under a millisecond, with no network or file access and no cold starts. 2M invocations a month are free, then US$0.10 a million. Lambda@Edge is the heavier Lambda-based option (network access, more languages, slower and dearer), and isn't needed. It's unit-tested in CI and can be tested against AWS with `aws cloudfront test-function`.
 
 
