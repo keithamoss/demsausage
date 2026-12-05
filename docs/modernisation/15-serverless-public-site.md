@@ -429,7 +429,7 @@ Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](exp
 - **Ingest speed:** Django picks up queued submissions **within seconds** when it is up (long-poll, or a push function).
 - **Dead letters:** a submission that can't be ingested goes to a dead-letter queue, raises a **Discord alarm**, and is **replayed by hand** with a command after the fix.
 - **Queue retention: 14 days** (the maximum on both SQS and Cloudflare Queues), for the main queue and the dead-letter queue. The design survives a Django or Postgres outage of up to 14 days without losing submissions.
-- **Site deploys:** `index.html` is served no-cache; hashed build assets are immutable and **kept 30 days after they're replaced**, so open tabs never hit a missing chunk.
+- **Site deploys:** `index.html` is served `max-age=0, stale-if-error` (round 144), so it is revalidated on every request; hashed build assets are immutable and **kept 30 days after they're replaced**, so open tabs never hit a missing chunk.
 - **Switch to published files is a hard cut in code:** the new data layer replaces the API calls (no runtime flag, no dual paths); staging runs it first and production gets it with the CDN flip.
 
 ## 9. Delivery plan
