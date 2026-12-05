@@ -4,6 +4,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from django.contrib.auth.models import User
 from django.contrib.gis.geos import Polygon
 from django.db import OperationalError
 from django.test import Client, override_settings
@@ -13,14 +14,16 @@ from demsausage.app.enums import PollingPlaceJurisdiction
 from demsausage.app.models import Elections, Stalls
 
 PUBLIC_ORIGIN = "https://democracysausage.org"
+ADMIN_ORIGIN = "https://admin.democracysausage.org"
 BACKEND_HOST = "backend.democracysausage.org"
 
-# What settings.py builds from production's ALLOWED_HOSTS_AND_WHITELIST once it
-# lists the public origin and the backend host.
+# What settings.py builds from production's ALLOWED_HOSTS_AND_WHITELIST and
+# PUBLIC_SITE_ORIGINS: the public origin is left out of the CORS and CSRF lists.
 backend_settings = override_settings(
-    ALLOWED_HOSTS=[BACKEND_HOST, "democracysausage.org"],
-    CORS_ALLOWED_ORIGINS=[f"https://{BACKEND_HOST}", PUBLIC_ORIGIN],
-    CSRF_TRUSTED_ORIGINS=[f"https://{BACKEND_HOST}", PUBLIC_ORIGIN],
+    ALLOWED_HOSTS=[BACKEND_HOST, "democracysausage.org", "admin.democracysausage.org"],
+    PUBLIC_SITE_ORIGINS=[PUBLIC_ORIGIN],
+    CORS_ALLOWED_ORIGINS=[f"https://{BACKEND_HOST}", ADMIN_ORIGIN],
+    CSRF_TRUSTED_ORIGINS=[f"https://{BACKEND_HOST}", ADMIN_ORIGIN],
 )
 
 
@@ -86,6 +89,7 @@ def test_preflight_from_public_origin_is_allowed(client):
     assert "POST" in response["Access-Control-Allow-Methods"]
     assert "content-type" in response["Access-Control-Allow-Headers"]
     assert response["Access-Control-Max-Age"] == "7200"
+    assert "Access-Control-Allow-Credentials" not in response
 
 
 @backend_settings
@@ -102,7 +106,54 @@ def test_stall_submission_from_public_origin_succeeds(
 
     assert response.status_code == 201
     assert response["Access-Control-Allow-Origin"] == PUBLIC_ORIGIN
+    assert "Access-Control-Allow-Credentials" not in response
     assert Stalls.objects.filter(election=open_election).count() == 1
+
+
+@backend_settings
+def test_public_origin_gets_no_cors_outside_the_public_write_paths(client):
+    response = client.options(
+        "/api/0.1/stalls/pending/",
+        HTTP_ORIGIN=PUBLIC_ORIGIN,
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+    )
+
+    assert "Access-Control-Allow-Origin" not in response
+
+
+@backend_settings
+def test_public_origin_is_not_csrf_trusted(db):
+    # An authenticated request from the public origin fails Django's CSRF origin check.
+    client = Client(
+        enforce_csrf_checks=True,
+        HTTP_HOST=BACKEND_HOST,
+        HTTP_X_FORWARDED_PROTO="https",
+    )
+    client.force_login(User.objects.create_user("synthetic-admin"))
+    # A valid token, so only the origin check can fail.
+    token = "a" * 32
+    client.cookies["csrftoken"] = token
+
+    response = client.post(
+        "/api/0.1/stalls/1/approve_and_add/",
+        HTTP_ORIGIN=PUBLIC_ORIGIN,
+        HTTP_X_CSRFTOKEN=token,
+    )
+
+    assert response.status_code == 403
+    assert "Origin checking failed" in response.json()["detail"]
+
+
+@backend_settings
+def test_admin_origin_keeps_credentialed_cors(client):
+    response = client.options(
+        "/api/0.1/stalls/pending/",
+        HTTP_ORIGIN=ADMIN_ORIGIN,
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+    )
+
+    assert response["Access-Control-Allow-Origin"] == ADMIN_ORIGIN
+    assert response["Access-Control-Allow-Credentials"] == "true"
 
 
 @backend_settings

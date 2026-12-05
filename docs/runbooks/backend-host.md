@@ -27,8 +27,11 @@ In `secrets/sausage-web.env`, keep the existing entries and add:
 
 | Variable | Production | Staging |
 |---|---|---|
-| `ALLOWED_HOSTS_AND_WHITELIST` | add `https://backend.democracysausage.org`, `https://democracysausage.org` and `https://preview.democracysausage.org` | add `https://staging-backend.democracysausage.org`, `https://staging.democracysausage.org` and the dev origin `https://public.test.democracysausage.org` (to test a local build against `staging-backend.`, B8) |
+| `ALLOWED_HOSTS_AND_WHITELIST` | add `https://backend.democracysausage.org` | add `https://staging-backend.democracysausage.org` |
+| `PUBLIC_SITE_ORIGINS` (new) | `https://democracysausage.org,https://preview.democracysausage.org` | `https://staging.democracysausage.org,https://public.test.democracysausage.org` (the dev origin, to test a local build against `staging-backend.`, B8) |
 | `PUBLIC_API_BASE_URL` | `https://backend.democracysausage.org/api` | `https://staging-backend.democracysausage.org/api` |
+
+`PUBLIC_SITE_ORIGINS` get CORS only on the public write paths (stall submission, the edit link, opt-out), never with credentials, and are never CSRF-trusted, even if `ALLOWED_HOSTS_AND_WHITELIST` also lists them. The admin origins in `ALLOWED_HOSTS_AND_WHITELIST` work as before.
 
 Opt-out links in emails sent before this change stop working (accepted, round 157).
 
@@ -53,8 +56,8 @@ curl -s -i -X OPTIONS https://staging-backend.democracysausage.org/api/0.1/stall
   -H 'Access-Control-Request-Headers: content-type' | grep -i '^access-control'
 ```
 
-The preflight answers with `Access-Control-Allow-Origin` for the site's origin and `Access-Control-Max-Age: 7200`. Then, on the site: submit a stall to an `is_test` election, open its edit link, and follow an opt-out link from an allowlisted test email. Delete the test stall.
+The preflight answers with `Access-Control-Allow-Origin` for the site's origin and `Access-Control-Max-Age: 7200`, and no `Access-Control-Allow-Credentials`. Then, on the site: submit a stall to an `is_test` election, open its edit link, and follow an opt-out link from an allowlisted test email. Delete the test stall.
 
 ## After the switchover
 
-Remove `https://preview.democracysausage.org` from production's `ALLOWED_HOSTS_AND_WHITELIST` when D6 removes the `preview.` record.
+Remove `https://preview.democracysausage.org` from production's `PUBLIC_SITE_ORIGINS` when D6 removes the `preview.` record.
