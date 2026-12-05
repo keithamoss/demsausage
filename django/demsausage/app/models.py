@@ -91,7 +91,6 @@ class Elections(models.Model):
     old_id = models.IntegerField(null=True)
     geom = models.PolygonField(null=False)
     name = models.TextField(unique=True)
-    ci_deliberate_field = models.TextField(null=True)
     short_name = models.TextField(unique=True)
     is_test = models.BooleanField(default=False)
     is_hidden = models.BooleanField(default=False)
