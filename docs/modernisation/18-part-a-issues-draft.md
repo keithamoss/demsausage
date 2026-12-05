@@ -517,6 +517,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - hidden and test elections are left out; output is deterministic (sorted keys, ordered by id).
 - **Version folders** are `v{n}-{yyyymmddHHMMSS}` (UTC publish time), for example `data/58/v143-20270116093012/` (round 158).
 - Every `put` sets the file class's `Cache-Control` from doc 15 §4.1 (round 144). Never `no-cache`, `must-revalidate`, `s-maxage` or `no-transform`.
+- **Hiding deletes files (round 161):** when an election is hidden or marked a test, the job drops it from `elections.json` and deletes `data/{id}/`, its compat copies and its map image through the sink. Test it with the local sink.
 - **Only the publish worker writes `elections.json`.** An election save calls `queue_election_publish()` (deduplicated) rather than building the file in the web process, so two writers with different Postgres reads can't roll each other back.
 - **Write the publish and map-image columns with a queryset `.update()`,** never `.save()`, so they don't re-fire `clear_elections_json` (`signals.py:64`) and loop.
 - **Version rule:** read `data_version` first, then run the publish's queries in one `REPEATABLE READ` transaction, and use that number for both the folder name and `published_version`. A change committed while the job runs then has a higher version, so the waiting job publishes it.

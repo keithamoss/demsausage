@@ -444,3 +444,12 @@ The log was moved out of doc 15 (where it was §15) on 2026-12-05, verbatim. The
 - **VM outage alerting: add a health check.** A third Cronitor check, every 5 minutes, on `GET /api/0.1/health/` through `backend.`. The route runs `SELECT 1` and returns 200, or 503 if the database is unreachable. It alerts the same Discord channel. Built in A23 (doc 18), configured in D13 (doc 20). Doc 15 §8, doc 21 §6.3 and doc 22 §1, §4.4 and §6 updated.
 - **Status endpoint for the ops dashboard: not for NSW.** The laptop dashboard reads A12's publish columns from Postgres. Consider an endpoint after NSW, once it's settled where the dashboard lives.
 - All nine questions in doc 20 §10 are now answered.
+
+## Round 161: architect review decisions
+
+Three findings from the architect reviews of docs 15-22 (2026-12-05) needed the maintainer:
+- **If A16 slips:** switch over on 16-17 January without the compat copies (round 68's fallback); third-party `/api/0.1` reads fail until A16 lands. Round 153's fallback (sending those GETs to `backend.`) is dropped: A23's nginx block refuses them and A25 deletes the views.
+- **Freshness:** CloudFront doesn't cache `data/elections.json` (a `CachingDisabled` behaviour, D4), so only Cloudflare's 5-second cache applies and the two caches' delays don't add up.
+- **Hiding an election deletes its published files** (version folders, compat copies, map image), in A14.
+
+The reviews' other findings were factual or clear-cut and were fixed directly: the tip-off serializer in A4, the `preview.` origin in A23, pruning measured from supersession, one `elections.json` writer, the version rule, the version bump after commit, `source` kept on approve, the approve row lock, Perth-time polling date in A26, A21 on the critical path, the deploy-repo maintainer tasks, the plan role's CloudFront log deny, and corrections to docs 16, 21 and 22.

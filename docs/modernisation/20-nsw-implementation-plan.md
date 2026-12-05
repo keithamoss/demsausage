@@ -312,6 +312,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
   - **CloudFront** with OAC to both buckets, **price class All**, no Origin Shield; behaviours: default → site bucket, `/data/*` and `/api/0.1/*` → data bucket, with no origin path;
   - OAC's bucket policy also grants **`s3:ListBucket`**, so missing files are real 404s (round 145);
   - a cache policy that **honours origin `Cache-Control`** (minimum TTL 0), with query strings excluded from the cache key (the function rewrites the path first);
+  - a separate behaviour for `data/elections.json` with the managed `CachingDisabled` policy, so only Cloudflare caches the pointer and the two caches' delays don't add up (round 161);
   - **error caching about 10 s**, and a custom error response serving `/404.html` with status 404 (round 152);
   - optional **aliases and a certificate ARN** as inputs (empty for now);
   - **CloudFront standard logs** to a log bucket with a 30-day expiry;
@@ -904,7 +905,7 @@ Details are in doc 15 §8a and §9.2, and in doc 18. In short:
 | Risk | Signal | Fallback |
 |---|---|---|
 | Bucket 1 slips | M4 or M5 not met by 3 Jan | Move the switchover to 30-31 Jan rather than cut more (doc 18) |
-| A16 slips | Not merged by about 11 Jan | Move the switchover to 30-31 January. (The earlier fallback, sending those GETs to `backend.`, can't work: A23's nginx block refuses them and A25 deletes the views.) |
+| A16 slips | Not merged by about 11 Jan | Switch over on 16-17 January without the compat copies (doc 15 §9, round 68); third-party `/api/0.1` reads fail until A16 lands, then `republish_all` fills them in. (The earlier fallback, sending those GETs to `backend.`, can't work: A23's nginx block refuses them and A25 deletes the views; round 161.) |
 | **The backfill is long** | The rehearsal's T_backfill over 60 minutes | §5.3: parallel elections, stats after the flip, or an earlier start |
 | **Something fails in the window before the DNS flip** | A step in §5.2 fails | Restart the containers on the recorded digests; the old site carries on; retry the next day or on 30-31 Jan. A12's migration only adds columns |
 | **The production apply fails in the window** | Step 1's Terraform job fails | Fix on `staging`, release again; the old site is untouched until step 6 |

@@ -104,7 +104,7 @@ Django after ingest ─► Discord ping with the pending count
   | `elections.json`, the upcoming file, compat copies, map images, `404.html`, and unhashed files from `public/` (`robots.txt`, `manifest.json`, `logo/`, `app-icon/`, `media/`, the verification files) | `public, max-age=5, stale-while-revalidate=30, stale-if-error=86400` (round 158) |
   | `index.html` | `public, max-age=0, stale-if-error=86400` (revalidated on every request, but a stale copy is served if the origin errors) |
 
-  Never use `s-maxage`, `must-revalidate` or `no-cache` on anything that should survive an origin error: they switch off serving stale. No purge calls. Freshness is the build time (about 6 s for a federal election) plus up to 5 s.
+  Never use `s-maxage`, `must-revalidate` or `no-cache` on anything that should survive an origin error: they switch off serving stale. No purge calls. CloudFront doesn't cache `data/elections.json` (a `CachingDisabled` behaviour, round 161), so only Cloudflare holds it and freshness is the build time (about 6 s for a federal election) plus up to 5 s.
 - **Takedowns:** removing a stall publishes a new version. Older versions that still contain it age out under the normal rule, with no purge. They're reachable only by tabs already on them or by guessing URLs.
 - **`stall.source` is never published** (round 54). It holds emails and URLs, and the site never shows it. It stays in Postgres and admin.
 - **Public fields:** the compat copies carry exactly what today's public API returns, minus `stall.source`. The site's own files carry only what the UI reads.
@@ -250,7 +250,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 | Stale data | Watched with the runbook command (no alarm for NSW, round 155); republish by hand. No scheduled sweep for NSW. |
 | Small fixes | `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:64-67`). `get_default_election()` uses `.get()` and raises instead of returning `None` (`elections.py:43-44`). Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` makes unnecessary (A18). |
 | Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10` (A18, early). The password config and data path change with it. |
-| Hiding a published election | **Dropped from `elections.json`**; its files expire through normal pruning. |
+| Hiding a published election | **Dropped from `elections.json`, and its files are deleted:** hiding an election or marking it a test deletes `data/{id}/`, its compat copies and its map image (round 161). Pruning alone never runs for it, because hidden elections aren't published. |
 | Storage writes before the switchover | **Local and staging only, until the switchover weekend** (round 157). Production keeps memcached until then: nothing is released from `staging` to `production` before the switchover. |
 | Backfill | **Every election published once** (A17) **inside the switchover window**, on production (round 157), so old permalinks, Sausagelytics and embeds keep working, with the branded fallback card for any election without a map image. It's timed on staging first (doc 20 §5, D12). The `--diff` check (A27: each compat file against Django's live response) runs on staging once A16 lands, before the switchover (round 153). |
 
