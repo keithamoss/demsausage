@@ -775,6 +775,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **The NSW load runs on staging first, then production, the same day,** with the same file, comparing published files and timings.
   - **Fixes to loading and publishing are exempt from the end-of-February freeze;** it blocks features, not those fixes.
   - **No NSW-specific features:** the loader handles it like other state elections.
+- **Round 122:**
+  - **Analytics stay as they are:** Google Analytics and Cloudflare Web Analytics in the static build. The post-NSW Content-Security-Policy must allow both.
+  - **NSW success means all four:** no outage on polling day; freshness held (approved stalls visible within 5-15 s); AWS cost within the US$20 budget; and less of the maintainer's time on polling day (no firefighting, no manual resizing).
+  - **A post-NSW review the week after,** drafted by Claude from logs, alarms, Sentry and the maintainer's notes, measured against those four. It feeds the federal plan.
+  - **No "updated N minutes ago" text on the site** (the `published_at` field is still published).
 
 
 | Option | Per month | ~3 months |
