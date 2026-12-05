@@ -8,7 +8,7 @@ import {
 import type { IPollingPlace } from '../../features/pollingPlaces/pollingPlacesInterfaces';
 import type { RootState } from '../store';
 import { api } from './api';
-import { fetchPollingPlaceFromCardFile } from './cardFiles';
+import { CARD_FILE_ERROR, fetchPollingPlaceFromCardFile } from './cardFiles';
 import type { Election } from './elections';
 import { findNearbyFeatures } from './nearby';
 import { loadPointsFile } from './publishedData';
@@ -20,6 +20,8 @@ const initialState = pollingPlacesAdapter.getInitialState();
 export { initialState as initialPollingPlacesState };
 
 const NOT_FOUND: FetchBaseQueryError = { status: 404, data: 'Not found' };
+// The error `isCardFileVersionPruned()` recognises, for a pruned points file.
+const PRUNED: FetchBaseQueryError = { status: 'CUSTOM_ERROR', error: CARD_FILE_ERROR, data: { isVersionPruned: true } };
 
 /**
  * Load an election's points file for a booth lookup, sharing the map's request (B5).
@@ -27,7 +29,8 @@ const NOT_FOUND: FetchBaseQueryError = { status: 404, data: 'Not found' };
  * @param state - The store's state, for the elections list.
  * @param electionId - The election's id.
  * @returns `{ data }` with the election and its points file, otherwise `{ error }`: a 404 for an
- *   election that isn't in `elections.json`, or the points file's error.
+ *   election that isn't in `elections.json`, the pruned-version error if the points file is gone, or
+ *   the points file's other error.
  */
 async function loadElectionPoints(
 	state: RootState,
@@ -39,7 +42,12 @@ async function loadElectionPoints(
 	}
 
 	const result = await loadPointsFile(election.files.points);
-	return 'error' in result ? result : { data: { election, points: result.data } };
+	if ('error' in result) {
+		// The URL comes from the tab's own `elections.json`, so a 404 means its version was pruned, as for
+		// a card file (round 134): show the reload message rather than Try again.
+		return result.error.status === 404 ? { error: PRUNED } : result;
+	}
+	return { data: { election, points: result.data } };
 }
 
 export const pollingPlacesApi = api.injectEndpoints({

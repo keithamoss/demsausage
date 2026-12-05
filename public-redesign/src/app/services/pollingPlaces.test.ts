@@ -127,6 +127,24 @@ describe('booth lookups on the fixture election', () => {
 		expect(isCardFileVersionPruned(error)).toBe(true);
 	});
 
+	it('gives the reload error when the points file has been pruned', async () => {
+		// The tab's `elections.json` names a points file it hasn't loaded yet, from a version since pruned.
+		const elections = fixturesByURL
+			.get('/data/elections.json')
+			?.replace('v3-20270320093000/points', 'v2-20270310093000/points');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) =>
+				url === '/data/elections.json' ? new Response(elections) : new Response('', { status: 404 }),
+			),
+		);
+		const store = await makeStore();
+		const { error } = await store.dispatch(
+			pollingPlacesApi.endpoints.getPollingPlaceByIdsLookup.initiate({ electionId: 901, pollingPlaceIds: [5001] }),
+		);
+		expect(isCardFileVersionPruned(error)).toBe(true);
+	});
+
 	it('gives the Try again error when a card file keeps failing', async () => {
 		stubFetch(500);
 		const store = await makeStore();
