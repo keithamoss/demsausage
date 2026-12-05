@@ -785,6 +785,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Freshness is measured from the publish columns:** `data_changed_at` to `published_at` for every publish, plus the CDN cache time, charted in the post-NSW review.
   - **A hosted dashboard collector for NSW is nice to have, not essential:** the laptop script is the fallback. It goes after bucket 2 work, only if there's room in February.
   - **Election-month costs are checked by hand** by the maintainer, on top of the anomaly alert.
+- **Round 124:** **no format version in the published files**: the site and its data path deploy together, so they can't drift apart. **The publisher is tested with golden files:** a small fixture election is published to the local sink, and every file is compared byte for byte with checked-in expected output, so any shape change shows in the PR diff. Brotli serving and the Terraform layout are being discussed.
 
 
 | Option | Per month | ~3 months |
