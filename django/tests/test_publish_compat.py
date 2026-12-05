@@ -176,7 +176,9 @@ def test_hiding_an_election_drops_it_from_the_election_copies(sink):
 def test_failure_after_the_flip_is_retried_in_full(sink, tmp_path):
     class CompatFailsSink(LocalFolderSink):
         def put(self, key, *args, **kwargs):
-            if key.startswith("api/"):
+            # The JSON copies only: A24's map images are also under api/ but
+            # are written before the flip.
+            if key.startswith("api/") and key.endswith(".json"):
                 raise OSError("disk full")
             super().put(key, *args, **kwargs)
 
