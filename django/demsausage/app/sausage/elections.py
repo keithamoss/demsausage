@@ -122,13 +122,39 @@ def is_election_open(
     return now.astimezone(time_zone).date() <= get_polling_date(election)
 
 
-def is_it_election_day(electionId):
-    return (
-        Elections.objects.filter(
-            id=electionId, election_day__date=timezone.now()
-        ).count()
-        == 1
-    )
+def get_local_date(state: str | None, now: datetime | None = None) -> date:
+    """
+    Return today's date in a state's time zone.
+
+    state: a state code such as "NSW". Overseas, an unrecognised state or None use
+        Django's TIME_ZONE (Perth), as the rule did before.
+    now: the time to check at (aware datetime); defaults to the current time.
+
+    Example: at 2027-03-26T14:30Z it's 2027-03-27 in "NSW" and 2027-03-26 in "WA".
+    """
+    if now is None:
+        now = timezone.now()
+
+    time_zone = STATE_TIME_ZONES.get(state, timezone.get_default_timezone())
+    return now.astimezone(time_zone).date()
+
+
+def is_it_election_day(
+    election: Elections, state: str | None, now: datetime | None = None
+) -> bool:
+    """
+    Return whether it's polling day where the booth is, for run-out and red-cross tip-offs.
+
+    Uses the booth's own state (an unofficial stall's location state), not the
+    election's, so a federal election's polling day runs per booth (maintainer, 2026-12-05).
+
+    election: the election being submitted against.
+    state: the booth's state, from get_stall_state(); see get_local_date() for the fallback.
+    now: the time to check at (aware datetime); defaults to the current time.
+
+    Example: for a NSW booth on a 2027-03-27 polling day, true from 00:00 to 23:59 Sydney time.
+    """
+    return get_local_date(state, now) == get_polling_date(election)
 
 
 def cache_rehydration_on_init_tasks():

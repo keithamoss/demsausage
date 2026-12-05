@@ -91,16 +91,6 @@ class StallsViewSet(viewsets.ModelViewSet):
             else:
                 raise BadRequest("No submitter_type supplied")
 
-            if (
-                request.data["submitter_type"]
-                in [
-                    StallSubmitterType.TIPOFF_RUN_OUT,
-                    StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
-                ]
-                and is_it_election_day(request.data["election"]) is False
-            ):
-                raise BadRequest("These tip-offs can only be submitted on election day")
-
             if request.data["submitter_type"] == StallSubmitterType.TIPOFF_RUN_OUT:
                 request.data["noms"].update({"run_out": True})
 
@@ -115,6 +105,14 @@ class StallsViewSet(viewsets.ModelViewSet):
                         data["election"], state
                     ):
                         raise BadRequest("This election is no longer active")
+
+                    if request.data["submitter_type"] in [
+                        StallSubmitterType.TIPOFF_RUN_OUT,
+                        StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
+                    ] and not is_it_election_day(data["election"], state):
+                        raise BadRequest(
+                            "These tip-offs can only be submitted on election day"
+                        )
 
                     serializer.save()
 
