@@ -23,8 +23,7 @@ CURRENT = "api/0.1/current_map_image.png"
 def sink(tmp_path, settings):
     call_command("loaddata", "synthetic_small", verbosity=0)
     Elections.objects.update(data_version=1)
-    # --sink local must win over the setting.
-    settings.PUBLISH_SINK = "s3"
+    settings.PUBLISH_SINK = "local"
     settings.PUBLISH_LOCAL_FOLDER = str(tmp_path)
     return LocalFolderSink(str(tmp_path))
 
@@ -100,3 +99,12 @@ def test_failed_election_is_listed_and_the_rest_carry_on(sink):
     }
     assert records[1]["event"] == "publish"
     assert summary["failed"] == [NSW]
+
+
+def test_sink_other_than_publish_sink_is_refused(sink, settings):
+    settings.PUBLISH_SINK = "s3"
+
+    with pytest.raises(CommandError, match="PUBLISH_SINK"):
+        backfill()
+
+    assert Elections.objects.get(id=NSW).published_at is None

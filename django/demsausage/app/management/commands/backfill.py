@@ -1,6 +1,7 @@
 import json
 import time
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from demsausage.app.sausage.publishing import (
@@ -23,7 +24,10 @@ class Command(BaseCommand):
             "--sink",
             required=True,
             choices=["local", "s3"],
-            help="Where to publish: the local folder or the S3 bucket in settings.",
+            help=(
+                "Where to publish: the local folder or the S3 bucket in settings. "
+                "Must match PUBLISH_SINK."
+            ),
         )
         parser.add_argument(
             "--force",
@@ -48,6 +52,14 @@ class Command(BaseCommand):
         non-zero if any election failed; a re-run publishes nothing new
         unless --force is given.
         """
+        # Publish state (published_version, published_at) is shared by every
+        # sink, so a backfill to another sink would leave the worker's sink
+        # skipped as up to date, or listing folders it doesn't have.
+        if options["sink"] != settings.PUBLISH_SINK:
+            raise CommandError(
+                f"--sink {options['sink']} doesn't match PUBLISH_SINK "
+                f"{settings.PUBLISH_SINK!r}; publish state is shared by both."
+            )
         sink = get_sink(options["sink"])
         elections = elections_in_publish_order().filter(is_hidden=False, is_test=False)
         started = time.monotonic()
