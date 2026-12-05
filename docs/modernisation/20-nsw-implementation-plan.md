@@ -7,6 +7,7 @@ Status: **draft, 2026-12-05.** For the maintainer to review before the first iss
 - **[Doc 15](15-serverless-public-site.md) is the design: the *what*.** It's the source of truth. Where this doc and doc 15 disagree, doc 15 wins unless the maintainer says otherwise, and this doc gets fixed.
 - **[Doc 18](18-part-a-issues-draft.md) holds part A's issue drafts** (Django prep), with the triage.
 - **This doc is the *how and when*:** milestones and gates, the critical path across parts A, B and D, a week-by-week plan, the switchover window, and the issue drafts for **part D** (infrastructure and switchover) and **part B** (the site's read path).
+- **Why no part C:** part C is the serverless write path. It's a stretch goal for NSW and otherwise built before the federal election (doc 15 §6.0a).
 - **[Doc 19](19-aws-account-setup.md)** is the maintainer's AWS and Cloudflare checklist. **[The inputs file](15-inputs-to-collect.md)** lists what's still awaited from the maintainer.
 - Part C (serverless writes) is a stretch for NSW and isn't planned here (doc 15 §6.0a).
 
