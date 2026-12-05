@@ -459,15 +459,29 @@ def build_points_and_cards(booths: list[PollingPlaces]) -> tuple[dict, dict]:
     return points, cards
 
 
+def _folder_published_at(name: str) -> datetime | None:
+    """
+    Return a version folder's publish time from its name, or None if the
+    name isn't a version folder's.
+
+    Example:
+        >>> _folder_published_at("v143-20270116093012")
+        datetime.datetime(2027, 1, 16, 9, 30, 12, tzinfo=datetime.timezone.utc)
+    """
+    match = VERSION_FOLDER_NAME.match(name)
+    if not match:
+        return None
+    return datetime.strptime(
+        match.group(1), publish_keys.VERSION_FOLDER_TIMESTAMP_FORMAT
+    ).replace(tzinfo=timezone.utc)
+
+
 def _version_folders(sink: Sink, election_folder: str) -> list[tuple[datetime, str]]:
     """Return an election's version folders as (publish time, name), oldest first."""
     folders = []
     for name in sink.list_folders(election_folder):
-        match = VERSION_FOLDER_NAME.match(name)
-        if match:
-            published = datetime.strptime(
-                match.group(1), publish_keys.VERSION_FOLDER_TIMESTAMP_FORMAT
-            ).replace(tzinfo=timezone.utc)
+        published = _folder_published_at(name)
+        if published:
             folders.append((published, name))
     return sorted(folders)
 
@@ -490,15 +504,25 @@ def _delete_unlisted_versions(
     `previous_published_at` still names what `elections.json` lists, so a
     later failure can't make an unlisted folder look listed.
 
+    The sink's `elections.json` is checked too: if a run wrote it but failed
+    before recording that in Postgres, the folder it lists is newer than
+    `previous_published_at`, and must not be deleted.
+
     Args:
         sink: where the files are.
         election_id: the election.
         previous_published_at: `Elections.published_at` before this publish,
-            or None if nothing is listed (then every folder goes).
+            or None if nothing is listed (then every unlisted folder goes).
     """
+    listed_at = [previous_published_at] if previous_published_at else []
+    manifest = sink.get(publish_keys.ELECTIONS)
+    for entry in json.loads(manifest) if manifest else []:
+        if entry["id"] == election_id:
+            listed_at.append(_folder_published_at(entry["version_folder"]))
+
     election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
     for published, name in _version_folders(sink, election_folder):
-        if previous_published_at is None or published > previous_published_at:
+        if not listed_at or published > max(listed_at):
             _delete_folder(sink, f"{election_folder}{name}/")
 
 

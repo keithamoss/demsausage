@@ -261,3 +261,21 @@ def test_pruning_failure_keeps_the_publish_recorded(tmp_path):
         f"v1-{stamp(72)}",
         "v3-20270116093012",
     ]
+
+
+def test_folder_listed_in_elections_json_is_kept_when_postgres_is_stale(sink):
+    # A run 30 hours ago wrote elections.json naming v2, then died before
+    # recording it, so Postgres still says v1.
+    make_version(sink, f"v1-{stamp(72)}")
+    make_version(sink, f"v2-{stamp(30)}")
+    sink.put(
+        "data/elections.json",
+        json.dumps([{"id": NSW, "version_folder": f"v2-{stamp(30)}"}]).encode(),
+        "application/json",
+        CACHE_IMMUTABLE,
+    )
+
+    publish_after(sink, previous_hours=72)
+
+    # v2 was listed, so it stays; v1 was replaced by it 30 hours ago.
+    assert sink.list_folders("data/1/") == [f"v2-{stamp(30)}", "v3-20270116093012"]
