@@ -179,6 +179,10 @@ resource "cloudflare_dns_record" "apex" {
   ttl     = 1
   proxied = true
   comment = "Production CloudFront (infra/cloudflare)"
+
+  # Flip only once the secret header covers the apex (CloudFront answers 403
+  # without it) and www, which may already follow the apex, redirects.
+  depends_on = [cloudflare_ruleset.transform, cloudflare_ruleset.redirect]
 }
 
 # Proxied only so the redirect rule below answers it; nothing reaches the apex
@@ -191,6 +195,8 @@ resource "cloudflare_dns_record" "www" {
   ttl     = 1
   proxied = true
   comment = "Redirected to the apex (infra/cloudflare)"
+
+  depends_on = [cloudflare_ruleset.redirect]
 }
 
 # --- Rules (one entry-point ruleset per phase, so each owns its phase) ---
