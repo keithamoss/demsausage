@@ -29,7 +29,7 @@ The plan was split from one document, so section numbers (1 to 15) are kept and 
 | [19-aws-account-setup.md](19-aws-account-setup.md) | n/a | Maintainer checklist for creating and locking down the new AWS account (root MFA, budget, state bucket, OIDC bootstrap) |
 | [20-nsw-implementation-plan.md](20-nsw-implementation-plan.md) | n/a | NSW 2027 implementation plan: milestones and gates, critical path, week-by-week plan, and the part B and part D issue drafts |
 | [21-architecture-diagrams.md](21-architecture-diagrams.md) | n/a | Architecture diagrams in the C4 style (Mermaid): system context, container diagrams for today, NSW, before the federal election and the VM-retired target, deployment diagrams for staging and NSW production, dynamic diagrams for publishing and stall submission, plus a table of what changes between stages |
-| [22-reviewer-pack.md](22-reviewer-pack.md) | n/a | Architecture pack for reviewers new to the project: start-here summary with constraints and decisions, stall and election lifecycles, security and trust boundaries, personal data map, map freshness, and how changes ship, each with questions for reviewers |
+| [22-reviewer-pack.md](22-reviewer-pack.md) | n/a | Architecture pack for reviewers new to the project: start-here summary with constraints and decisions, stall and election lifecycles, security and trust boundaries, personal data map, map freshness, and how changes ship |
 | [experiments/](experiments/) | n/a | Throwaway scripts behind the matcher and detector evidence |
 
 ## Notes

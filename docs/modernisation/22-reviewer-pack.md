@@ -2,12 +2,7 @@
 
 Status: written 2026-12-05 for people who don't know Democracy Sausage and are asked to review its architecture for the NSW state election (27 March 2027). It summarises docs 15, 20 and 21. Where they disagree, those docs win. Facts about today's behaviour are taken from the code on the `staging` branch.
 
-**How to use this pack:**
-1. Read §1 (10 minutes). It says what the site is, what's changing, the constraints, and the decisions already taken, with the reason for each.
-2. Skim the diagrams in §2-§7, and doc 21 for the full C4 views.
-3. Answer whichever "Questions for reviewers" fit your experience. Feedback is most useful where you think a decision is **wrong for the constraints**, not just different from how you'd do it.
-
-Send feedback as comments on the pull request that adds this pack, or as a GitHub issue that names the section.
+**How to use this pack:** read §1 first (about 10 minutes). It says what the site is, what's changing, the constraints, and the decisions already taken, with the reason for each. Then go through the diagrams in §2-§7, and doc 21 for the full C4 views.
 
 Diagram colours follow doc 21's key:
 - **green:** people;
@@ -64,13 +59,6 @@ For NSW the public map becomes a **static site reading published files** from Am
 ### 1.5 Out of scope for NSW
 
 The serverless write path, moving admin off the VM, retiring the VM, moving the database, live map updates (new data appears on reload), and a public open-data feed. Doc 16 sketches the later target.
-
-### 1.6 What we most want feedback on
-
-- Is anything in §1.4 a mistake given the constraints in §1.3?
-- Security (§4) and personal data (§5): anything exposed that shouldn't be, or a credential that's too powerful?
-- Operations: what happens at 7 am on polling day when something breaks, and would the maintainer know (§4.4, §6)?
-- Anything a newcomer can't follow in these diagrams. That's a bug in the docs.
 
 ---
 
@@ -164,11 +152,6 @@ sequenceDiagram
   Note over S,S3: Editing later: the edit link sends the stall back to Pending, emails "edited", pings Discord, and an admin triages it again.
 ```
 
-**Questions for reviewers:**
-- Is it acceptable that an edited stall keeps showing the old approved details until re-approval?
-- Is an emailed private link (no account) the right way to let submitters edit?
-- Should a decline tell the submitter?
-
 ---
 
 ## 3. Election lifecycle
@@ -204,10 +187,6 @@ gantt
 | Change freeze | Urgent fixes only, 20-29 March | Runbooks (doc 20, D14) |
 | Polling day | Peak traffic. The "run out of food" and "no stall here" tip-offs open, for that day only | The static map (most load), `backend.` for submissions, admins triaging fast |
 | Afterwards | Submissions and edit links close when polling day ends; the map stays up as a record | Static files only |
-
-**Questions for reviewers:**
-- Is a code freeze from the end of February, about four weeks before polling day, the right length?
-- Is anything missing from polling-day readiness?
 
 ---
 
@@ -324,11 +303,6 @@ Every boundary box is a place where something is checked. The red dotted box is 
 - **Security fixes waiting for the switchover:** A4+A5 (holes in creating and resubmitting stalls), A6 (HTML injection in emails) and A19 (Microsoft login) stay on production until 16 January unless hotfixed (doc 20 §10 question 2).
 - **The VM's firewall rules** aren't written down (§4.3).
 
-**Questions for reviewers:**
-- Is a shared secret header between Cloudflare and CloudFront enough, or is it worth more?
-- Is a long-lived IAM user key on the VM acceptable for NSW, given it's limited to one bucket?
-- Which of the "to confirm" items in §4.3 would you treat as must-fix before polling day?
-
 ---
 
 ## 5. Personal data map
@@ -384,11 +358,6 @@ flowchart LR
 | Email delivery events | Postgres (Mailgun webhook payloads, which include the recipient address) | Indefinitely | |
 | Stall details | Published files, public | Forever, as a record | Name, description, opening hours, website, the food on offer. Submitter-only fields are hidden (A9). |
 
-**Questions for reviewers:**
-- Is keeping visitor IPs forever proportionate? It was chosen so the maintainer can always investigate abuse.
-- Should submitter emails be deleted some time after an election closes?
-- Is sending IPs and user details to Sentry from Django still wanted?
-
 ---
 
 ## 6. How fresh is the map?
@@ -429,10 +398,6 @@ Why it's built this way:
 | The VM or database is down | The previous version; submissions fail | Nobody is alerted (§4.4) |
 | S3 or CloudFront has errors | Cloudflare keeps serving cached copies for up to a day (`stale-if-error`) | Cronitor, if it lasts |
 | Cloudflare is down | Nothing; the site is unreachable | Cronitor |
-
-**Questions for reviewers:**
-- Is "new data on reload" acceptable on polling day, or should an open map refresh itself?
-- Is a day of `stale-if-error` the right fallback?
 
 ---
 
@@ -484,6 +449,3 @@ flowchart TB
 - **Both environments apply Terraform automatically on merge.** The data and log buckets are protected from accidental deletion (`prevent_destroy`).
 - **Agents never hold staging or production credentials.** Anything that touches real infrastructure happens in CI after a merge, or by the maintainer.
 
-**Questions for reviewers:**
-- Is applying production infrastructure automatically on merge too risky for a one-person project, or a good guard against manual mistakes?
-- Is a single big-bang switchover release the right call, versus shipping pieces earlier?
