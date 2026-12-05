@@ -28,6 +28,7 @@ Each public election's map image is at `api/0.1/map_image/{id}.png`, and the pri
 
 - Until its first successful render, an election's image is a **branded fallback card** (the logo and the election name), written by its first public publish.
 - After every public publish, the publisher queues `task_generate_election_map_screenshot`, which renders the map in Firefox and writes it through the sink. Each publish of the primary election also rewrites the current copy, so it follows a change of primary even if the render fails.
+- **Screenshots and the loader run on the `slow` RQ queue**, with their own worker (`demsausage_python_rq_slow` in supervisord, logging to `rq_workers_slow.log`), so a publish on `cache_hydration` never waits behind them (A13). There's no throttling: each election has at most one screenshot running and one waiting, and extra requests are dropped. If images stop updating while publishes still work, check that worker is running.
 - **A failed render keeps the last good image.** Each failure goes to Sentry and adds one to the election's `map_image_failures`; the third in a row posts one Discord message. A success resets the count. To retry, republish the election.
 - **Staging's site is behind Cloudflare Access.** The screenshot job gets through with the Access service token in `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (staging only; never log the secret). If renders fail there with "Cloudflare Access set no CF_Authorization cookie", check the token in the Access app (D6).
 

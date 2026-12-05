@@ -222,6 +222,45 @@ def test_screenshot_skips_hidden_elections(synthetic_small, sink, screenshot):
     assert sink.get(image_key(HIDDEN)) is None
 
 
+def test_screenshot_does_not_restore_an_election_hidden_during_render(
+    synthetic_small, sink, screenshot
+):
+    """A13: the hide's deletes can run on the other worker mid-render."""
+
+    def hidden_during_render(election):
+        Elections.objects.filter(id=NSW).update(is_hidden=True)
+        sink.delete(image_key(NSW))
+        sink.delete(CURRENT)
+        return b"png"
+
+    screenshot.side_effect = hidden_during_render
+    publish_map_screenshot(NSW, sink=sink)
+
+    assert sink.get(image_key(NSW)) is None
+    assert sink.get(CURRENT) is None
+
+
+def test_hidden_screenshot_leaves_a_new_primarys_current_copy(
+    synthetic_small, sink, screenshot
+):
+    """A13: hidden and replaced as primary just after writing the current copy."""
+    screenshot.return_value = b"nsw"
+    put = sink.put
+
+    def put_then_switch(key, *args):
+        put(key, *args)
+        if key == CURRENT:
+            Elections.objects.filter(id=NSW).update(is_hidden=True, is_primary=False)
+            Elections.objects.filter(id=FEDERAL).update(is_primary=True)
+            put(CURRENT, b"federal", "image/png", "")
+
+    with patch.object(sink, "put", side_effect=put_then_switch):
+        publish_map_screenshot(NSW, sink=sink)
+
+    assert sink.get(image_key(NSW)) is None
+    assert sink.get(CURRENT) == b"federal"
+
+
 def test_screenshot_job_writes_through_the_sink_when_on(settings):
     settings.PUBLISH_TO_SINK = True
     with (
