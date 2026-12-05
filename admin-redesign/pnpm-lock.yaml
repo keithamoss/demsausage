@@ -154,9 +154,6 @@ importers:
       '@types/recompose':
         specifier: ^0.30.15
         version: 0.30.15
-      '@vitejs/plugin-react':
-        specifier: ^4.3.4
-        version: 4.3.4(vite@6.1.1(@types/node@20.17.19)(yaml@2.5.1))
       '@vitejs/plugin-react-swc':
         specifier: ^3.8.0
         version: 3.8.0(vite@6.1.1(@types/node@20.17.19)(yaml@2.5.1))

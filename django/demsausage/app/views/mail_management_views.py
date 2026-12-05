@@ -7,9 +7,34 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from demsausage.app.models import Stalls
-from demsausage.app.sausage.mailgun import make_confirmation_hash, verify_webhook
+from demsausage.app.sausage.mailgun import (
+    make_confirmation_hash,
+    signatures_match,
+    verify_webhook,
+)
 from demsausage.app.serializers import MailgunEventsSerializer
 from demsausage.util import get_or_none
+
+
+def _parse_timestamp(value: object) -> int | None:
+    """Read a Mailgun webhook timestamp: an integer, or a string of digits.
+
+    Returns None for anything else (fractions, booleans, missing or junk values),
+    so the webhook can reject it with a 406.
+
+    Example: _parse_timestamp("1733411755") == 1733411755; _parse_timestamp(1.5) is None
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        try:
+            return int(value)
+        except ValueError:
+            # More digits than Python will convert from a string.
+            return None
+
+    return None
 
 
 class MailManagementViewSet(viewsets.ViewSet):
@@ -28,7 +53,7 @@ class MailManagementViewSet(viewsets.ViewSet):
             raise APIException("Invalid confirmation key")
 
         if stall.mail_confirmed is True:
-            if make_confirmation_hash(stall.id, token) != signature:
+            if not signatures_match(make_confirmation_hash(stall.id, token), signature):
                 raise APIException("Invalid confirmation key")
             else:
                 stall.mail_confirmed = False
@@ -41,17 +66,36 @@ class MailManagementViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["post"])
     def mailgun_webhook(self, request, format=None):
+        """Record a Mailgun event after checking its signature.
+
+        Returns 406 for a missing or malformed body, or a bad or stale signature.
+        """
+        timestamp = None
+        token = None
+        signature = None
+        event_type = None
+
+        # A7: read every field defensively so a malformed body gets a 406, not a 500.
+        if not isinstance(request.data, dict):
+            return Response({"status": 1}, status=status.HTTP_406_NOT_ACCEPTABLE)
+
         signature_data = request.data.get("signature", None)
-        if signature_data is not None:
-            timestamp = int(signature_data["timestamp"])
-            token = signature_data["token"]
-            signature = signature_data["signature"]
+        if isinstance(signature_data, dict):
+            timestamp = _parse_timestamp(signature_data.get("timestamp"))
+            token = signature_data.get("token")
+            signature = signature_data.get("signature")
 
         event_data = request.data.get("event-data", None)
-        if event_data is not None:
-            event_type = event_data["event"]
+        if isinstance(event_data, dict) and isinstance(event_data.get("event"), str):
+            # Blank or whitespace-only events would fail the serializer (it trims).
+            event_type = event_data["event"] if event_data["event"].strip() else None
 
-        if timestamp is None or token is None or signature is None:
+        if (
+            timestamp is None
+            or token is None
+            or signature is None
+            or event_type is None
+        ):
             return Response({"status": 1}, status=status.HTTP_406_NOT_ACCEPTABLE)
 
         if verify_webhook(token, timestamp, signature) is False:
