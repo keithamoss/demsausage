@@ -117,12 +117,6 @@ export const pollingPlacesApi = api.injectEndpoints({
 				return { data: cards.map((card) => (card as { data: IPollingPlace }).data) };
 			},
 		}),
-		getPollingPlaceByStallIdLookup: builder.query<IPollingPlace, number>({
-			query: (stallId) => ({
-				url: 'polling_places/stall_lookup/',
-				params: { stall_id: stallId },
-			}),
-		}),
 	}),
 });
 
@@ -130,5 +124,4 @@ export const {
 	useGetPollingPlaceByLatLonLookupQuery,
 	useGetPollingPlaceByUniqueDetailsLookupQuery,
 	useGetPollingPlaceByIdsLookupQuery,
-	useGetPollingPlaceByStallIdLookupQuery,
 } = pollingPlacesApi;
