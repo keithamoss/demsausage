@@ -900,8 +900,19 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Access logs equivalent to today's nginx logs, kept forever** (maintainer requirement):
     - **CloudFront's logs can't do it alone.** Behind Cloudflare they see only cache misses, and their client IP is Cloudflare's edge, not the visitor (standard logs don't record `CF-Connecting-IP`). They stay as an origin-debugging aid, kept 30 days.
     - **Turning off Cloudflare's cache** so everything reaches CloudFront has the same IP problem, and gives up the cache.
-    - **Option 1 (preferred): Cloudflare Logpush of the HTTP requests dataset to an S3 log bucket.** It's every request at the edge, with the real client IP, user agent, referrer, cache status and timing. Logpush is listed on every plan, but the docs don't say whether Free gets the HTTP requests dataset. The maintainer checks in the dashboard (inputs file §9).
-    - **Option 2, if Free doesn't have it: a small pass-through logging Worker** on Workers Paid (US$5 a month, 10M requests included, then US$0.30 a million). It writes a log line per request, sent with Workers Trace Events Logpush (Paid only, US$0.05 a million) to the same S3 bucket. Workers run before the cache on every request, so they see everything. A federal month (about 17M requests) costs about US$8-9, a quiet month US$5. It's new spend and adds a component on the request path, so it fails open (on error, it just passes the request through).
+    - **Decided: Cloudflare Logpush of the HTTP requests dataset to an S3 log bucket.** It covers every request at the edge, with the real client IP, user agent, referrer, URI with query string, status, cache status and timing.
+      - **Confirmed on the Free plan** in Cloudflare's docs (checked 2026-12-05):
+        - the Logpush pricing page (modified 2026-10-12): "Logpush is available with self-service, usage-based pricing on Free, Pro, and Business plans";
+        - the Logs FAQ (2026-09-30): "Logpush is available on Free, Pro, Business, and Enterprise plans".
+        The HTTP requests dataset page lists no Free exclusions. Only the Bot Management fields need that product, and we don't need them. The legacy Logpull API is still Enterprise-only, which explains older claims that request logs need Enterprise.
+      - **Cost:**
+        - 25 GB a month per account is included. After that, US$0.10 per GB to external destinations such as S3, or US$0.03 to R2.
+        - With a trimmed field list (about 10 fields), a federal month of about 17M requests stays near or under the allowance. With every field (about 3.25 kB per record) it would be about 55 GB, roughly US$3 over. Victoria 2026 (2.19M requests) is well inside it.
+        - S3 storage is extra, at cents a month.
+      - **Set up in Terraform** (`cloudflare_logpush_job`), with S3's ownership challenge.
+      - **Not confirmed by the docs:** whether a payment method must be on file for usage-based billing. The dashboard check (inputs §9) settles that.
+      - **Logpush doesn't backfill:** logs start when the job is created, so it's created before the switchover.
+    - **Fallback, only if the dashboard disagrees:** a pass-through logging Worker on Workers Paid (about US$5-9 a month), sent with Workers Trace Events Logpush to the same bucket.
     - **Instant Logs** (Business and Enterprise only) and **Log Explorer** (paid add-on, 30-day retention) don't meet "forever".
     - **Storage either way:** a dedicated log bucket, gzipped, moved to Glacier Instant Retrieval after 90 days, never expired. Victoria 2026 was 2.19M requests, so a few GB a year even with a federal election: cents a month.
     - **Privacy:** keeping IPs forever goes against round 36's "IP retention as a post-NSW privacy item". The privacy policy should say access logs, including IP addresses, are kept indefinitely.
