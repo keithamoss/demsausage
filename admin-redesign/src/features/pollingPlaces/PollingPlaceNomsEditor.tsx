@@ -14,7 +14,7 @@ import { getIntegerParamOrUndefined, getStringParamOrUndefined } from '../../app
 import {
 	useAddOrEditPollingBoothNomsMutation,
 	useDeletePollingBoothNomsMutation,
-	useGetPollingPlaceByIdsLookupQuery,
+	useGetPollingPlaceByIdLookupQuery,
 } from '../../app/services/pollingPlaces';
 import { WholeScreenLoadingIndicator } from '../../app/ui/wholeScreenLoadingIndicator';
 import { selectAllElections } from '../elections/electionsSlice';
@@ -45,38 +45,39 @@ function EntrypointLayer1() {
 		return <ErrorElement />;
 	}
 
-	return <EntrypointLayer2 electionId={electionId} pollingPlaceId={urlPollingPlaceId} />;
+	return <EntrypointLayer2 pollingPlaceId={urlPollingPlaceId} />;
 }
 
 interface PropsEntrypointLayer2 {
-	electionId: number;
 	pollingPlaceId: number;
 }
 
 function EntrypointLayer2(props: PropsEntrypointLayer2) {
-	const { electionId, pollingPlaceId } = props;
+	const { pollingPlaceId } = props;
 
+	// Load from the admin route: the public search route leaves out `source`, and
+	// the form sends `source` back, so loading from there would blank it (A9).
 	const {
-		data: pollingPlaces,
+		data: pollingPlace,
 		isLoading: isGetPollingPlaceLoading,
 		isSuccess: isGetPollingPlaceSuccessful,
 		isError: isGetPollingPlaceErrored,
 		error,
-	} = useGetPollingPlaceByIdsLookupQuery({ electionId, pollingPlaceIds: [pollingPlaceId] });
+	} = useGetPollingPlaceByIdLookupQuery(pollingPlaceId);
 
 	if (isGetPollingPlaceLoading === true) {
 		return <WholeScreenLoadingIndicator />;
 	}
 
-	if (isGetPollingPlaceErrored === true || (isGetPollingPlaceSuccessful === true && pollingPlaces === undefined)) {
+	if (isGetPollingPlaceErrored === true || (isGetPollingPlaceSuccessful === true && pollingPlace === undefined)) {
 		return <ErrorElement />;
 	}
 
-	if (pollingPlaces === undefined || pollingPlaces.length !== 1) {
+	if (pollingPlace === undefined) {
 		return <ErrorElement />;
 	}
 
-	return <PollingPlaceNomsEditor pollingPlace={pollingPlaces[0]} />;
+	return <PollingPlaceNomsEditor pollingPlace={pollingPlace} />;
 }
 
 interface Props {
