@@ -262,6 +262,7 @@ jobs:
       # one is printed on its own (in a provider error, say).
       - name: Mask the Access emails
         if: steps.check.outputs.apply == 'true'
+        working-directory: .
         run: jq -r '.[]' <<<"${TF_VAR_access_allowed_emails:-[]}" | while read -r email; do echo "::add-mask::$email"; done
 
       # The branch's current head, as in apply-account.
