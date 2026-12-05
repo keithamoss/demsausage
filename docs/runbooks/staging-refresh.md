@@ -24,8 +24,10 @@ On your laptop, from the repo, with `db-pg/scripts/secrets/` holding `sausage-pr
 docker compose up -d db
 docker exec -i -t demsausage-db-1 /bin/bash
 cd /var/lib/postgresql/scripts
-time ./replace-staging-with-prod.sh
+time bash -e ./replace-staging-with-prod.sh
 ```
+
+`bash -e` stops it at the first failed command: the script itself carries on past a failed `pg_restore` and still prints `Fin`. If it exits non-zero, stop and recover as below before going on.
 
 It dumps production into `dumps/` (create the folder first if it isn't there), renames staging's schema to `<schema>_bak` (dropping the previous backup), and restores the dump in one transaction.
 
@@ -45,12 +47,19 @@ Production's copy has none of the publish columns, so this adds them back: every
 
 ## 3. Republish every election
 
+Start the app again (its entrypoint runs `migrate`, a no-op now):
+
 ```
 docker compose up -d $APP
+```
+
+**Wait for the queue to be empty first:** the RQ dashboard's `cache_hydration` queue shows nothing queued or running. A forced request for an election that already has a publish job queued or running is dropped (`rq/custom_classes.py`), so a job left in the queue would stop that election's forced republish. Then:
+
+```
 docker compose exec $DJANGO django-admin republish_all --force
 ```
 
-The first command starts the app again (its entrypoint runs `migrate`, a no-op now). The second queues one publish per election, current elections first, hidden ones included so their files are deleted ([publishing.md](publishing.md#republish)). Then watch the queue drain:
+This queues one publish per election, current elections first, hidden ones included so their files are deleted ([publishing.md](publishing.md#republish)). Then watch the queue drain:
 
 ```
 docker compose exec $DJANGO django-admin publish_status

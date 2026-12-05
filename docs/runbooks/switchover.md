@@ -67,7 +67,7 @@ On the Pi:
 
 ### 3. Merge A25, and clean up the Pi's nginx first
 
-1. Merge A25 into `staging`. `staging_cicd.yml` builds the new Django image (it builds no nginx image).
+1. Merge A25 into `staging`. `staging_cicd.yml` builds the new Django image (it builds no nginx image). **Wait for that run to finish green** before pulling, or the pull gets the previous image.
 2. Restart the Django-image containers on it:
    ```
    docker compose pull $APP
@@ -79,7 +79,7 @@ On the Pi:
    docker compose exec $NGINX nginx -s reload
    ```
 4. Stop and remove memcached (and its service in the stack's compose file); drop `MEMCACHED_LOCATION` and `PUBLISH_TO_SINK` from the env file ([publishing.md](publishing.md#the-switchover-clean-up-a25)).
-5. **Republish, timed, as window step 6 will:**
+5. **Republish, timed, as window step 6 will.** Wait for the queue to be empty first ([why](staging-refresh.md#3-republish-every-election)), then:
    ```
    time docker compose exec $DJANGO django-admin republish_all --force
    docker compose exec $DJANGO django-admin publish_status
@@ -198,7 +198,7 @@ Total about 3.5-4.5 hours plus T_backfill (estimates from doc 20 §5.2, replaced
 2. Merge it. The push to `production` starts:
    - **`terraform.yml` → `apply-production`:** applies `infra/envs/production`. Copy `cloudfront_domain_name` from the apply log.
    - **`site_deploy.yml`:** builds the site with production's settings and uploads it to `demsausage-site-production`. **It runs alongside the apply, so it may fail because the bucket doesn't exist yet.** Once `apply-production` is green, open the failed run and use **Re-run failed jobs**.
-   - **`prod_cicd.yml`** (runs on the PR's close): builds and pushes the Django, nginx and rq-dashboard images tagged `production-<sha>` and `latest-production`. Nothing is deployed: the VM keeps running the old containers. (It also runs if a PR into `production` is closed without merging, so don't close one during the window.)
+   - **`prod_cicd.yml`** (runs on the PR's close): builds and pushes the Django, nginx and rq-dashboard images tagged `production-<sha>` and `latest-production`. Nothing is deployed: the VM keeps running the old containers. **Step 4 pulls these images, so wait for this run to finish green first.** (It also runs if a PR into `production` is closed without merging, so don't close one during the window.)
 3. Check the function is attached: a request to the CloudFront name without Cloudflare is refused.
    ```
    curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/   # 403
@@ -260,7 +260,7 @@ D6 PR 3 is #4748; details in the [`infra/cloudflare` README](../../infra/cloudfl
 
 On the VM. The running containers stay on the old image throughout; the old site keeps working.
 
-1. Pull the new Django images (this only downloads; running containers don't change). Not nginx: its new image can't start until step 10, so it's pulled there.
+1. Check step 1's `prod_cicd.yml` run finished green, then pull the new Django images (this only downloads; running containers don't change). Not nginx: its new image can't start until step 10, so it's pulled there.
    ```
    docker compose pull $APP
    ```
@@ -292,6 +292,11 @@ From here the old site is degraded (its lookups need a login, and Django's publi
 
 ```
 docker compose up -d --no-deps $APP
+```
+
+**Wait for the queue to be empty first:** the RQ dashboard's `cache_hydration` queue shows nothing queued or running. A forced request for an election that already has a publish job queued or running is dropped (`rq/custom_classes.py`), so a job left in the queue would stop that election's forced republish. Jobs queued by the old code during the window run first. Then:
+
+```
 docker compose exec $DJANGO django-admin republish_all --force
 docker compose exec $DJANGO django-admin publish_status
 ```
