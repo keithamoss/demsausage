@@ -529,6 +529,7 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Failure drill on staging** (round 103): deliberately block card files, stop the RQ worker and stop Django, and check the site and alerts behave.
 
 **Public site**
+- **Content-hashed card files with stable chunks** (rounds 83 and 131): only changed files written per publish; chunk by adaptive quadtree (or fixed Hilbert cut points) so membership stays stable.
 - **Generated file-shape contract** (round 127): Python models (for example pydantic) for the published files, generating the site's TypeScript types.
 - **Short-key points file** (round 127), as part of the load-speed work.
 - **"Pause submissions" switch** (round 110): a pre-made, disabled Cloudflare rule that blocks the write routes with a friendly message, enabled from a phone during spam floods.
@@ -815,6 +816,12 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Upcoming elections:** the upcoming file lists every future hidden election, not test elections, with its public details (id, name, date, jurisdiction). The site picks which to show, within 12 weeks.
   - **Hidden future elections become visible in the file as soon as they exist with a future date.** That's accepted (round 130): `is_hidden` means "set up, not live yet", which is exactly what the upcoming panel shows, and real election dates are public anyway. To keep an election private while preparing it, leave it as `is_test`, which is never published.
 - **Round 130:** the upcoming file publishes **every future hidden, non-test election**, and the site filters to 12 weeks. Accepted that this shows set-up elections earlier than today's 12-week API window. `is_test` is the way to keep an election private until it's ready. No new field.
+- **Round 131: chunking.**
+  - **For NSW, card chunks use Hilbert-curve order, about 100 booths per chunk,** as measured.
+  - **The site's chunk loading is written by us,** about 60-90 lines (cache, retry, background loading). It doesn't use OpenLayers' loading strategies, since card files aren't map features.
+  - **Voronoi and size-constrained k-means were considered and set aside:** every point already carries its chunk key, so no coordinate-to-chunk lookup is needed. Constrained k-means can cap sizes, but clusters reshuffle when booths change, need a seeded solver dependency inside every publish, and promise only a small, unmeasured cut in files per view.
+  - **With content hashing (post-NSW), consider an adaptive quadtree** (split until a square holds 100 booths or fewer), or Hilbert with cut points fixed at first load. Then a booth change rewrites only its own chunk.
+  - Still open: whether newly visible chunks also load after a pan or zoom.
 
 
 | Option | Per month | ~3 months |
