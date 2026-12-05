@@ -20,6 +20,16 @@ The plan was split from one document, so section numbers (1 to 15) are kept and 
 | [12-mui-upgrade.md](12-mui-upgrade.md) | n/a | Stub: investigate upgrading Material UI and the admin drawer backdrop fix |
 | [13-background-jobs-and-publishing.md](13-background-jobs-and-publishing.md) | n/a | Decision to replace Redis/RQ with a Postgres LISTEN/NOTIFY publisher and an `Import` model; options compared (RQ 3, Procrastinate, DBOS, Hatchet, Temporal, django.tasks) |
 | [14-map-image-rendering.md](14-map-image-rendering.md) | n/a | Replace the Selenium map screenshot with a cached Mapbox basemap plus Pillow-drawn booth icons; projection maths, icons, zoomed-in views |
+| [15-serverless-public-site.md](15-serverless-public-site.md) | n/a | Current architecture and implementation plan for the serverless public site and NSW 2027 (scope, architecture, read and write paths, publishing, platform, infrastructure and CI, operations, delivery plan, open items). Supersedes overlapping parts of 08, 09, 13 and 14 |
+| [15-decision-log.md](15-decision-log.md) | n/a | The rounds of questions and answers behind doc 15, with every reversal. History only; doc 15 wins where they differ |
+| [15-inputs-to-collect.md](15-inputs-to-collect.md) | n/a | Checklist of the inputs doc 15 is waiting on (booth stats, `source` check, Cloudflare figures, log report, Privacy Act check), with commands and what to send back |
+| [16-retiring-the-vm-sketch.md](16-retiring-the-vm-sketch.md) | n/a | Advisory sketch of retiring the Django VM after NSW 2027: what to change now, moving parts, IPv6 egress, phase order |
+| [17-openfreemap-fallback-basemap.md](17-openfreemap-fallback-basemap.md) | n/a | Post-NSW: OpenFreeMap as a fallback base map alongside Mapbox, and whether to build in a toggle |
+| [18-part-a-issues-draft.md](18-part-a-issues-draft.md) | n/a | Draft part A GitHub issues (Django prep for NSW 2027), self-contained, for review before creation |
+| [19-aws-account-setup.md](19-aws-account-setup.md) | n/a | Maintainer checklist for creating and locking down the new AWS account (root MFA, budget, state bucket, OIDC bootstrap) |
+| [20-nsw-implementation-plan.md](20-nsw-implementation-plan.md) | n/a | NSW 2027 implementation plan: milestones and gates, critical path, week-by-week plan, and the part B and part D issue drafts |
+| [21-architecture-diagrams.md](21-architecture-diagrams.md) | n/a | Architecture diagrams in the C4 style (Mermaid): system context, container diagrams for today, NSW, before the federal election and the VM-retired target, deployment diagrams for staging and NSW production, dynamic diagrams for publishing and stall submission, plus a table of what changes between stages |
+| [22-reviewer-pack.md](22-reviewer-pack.md) | n/a | Architecture pack for reviewers new to the project: start-here summary with constraints and decisions, stall and election lifecycles, security and trust boundaries, personal data map, map freshness, and how changes ship |
 | [experiments/](experiments/) | n/a | Throwaway scripts behind the matcher and detector evidence |
 
 ## Notes
