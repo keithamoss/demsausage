@@ -1,9 +1,14 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { renderToString } from 'react-dom/server';
+import { HelmetProvider } from 'react-helmet-async';
+import { Provider } from 'react-redux';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../app/services/api';
 import { type Election, electionsApi } from '../../app/services/elections';
 import type { ISausagelyticsFederalStats, ISausagelyticsStateStats } from '../../app/services/electionsStats';
+import type { PublishedElection, PublishedElectionsFile } from '../../app/services/publishedDataTypes';
+import Sausagelytics from './Sausagelytics';
 import SausagelyticsFederal from './SausagelyticsFederal';
 import SausagelyticsState from './SausagelyticsState';
 
@@ -27,6 +32,13 @@ const fetchMock = vi.fn(async (url: string) => {
 	return text === undefined ? new Response('Not found', { status: 404 }) : new Response(text);
 });
 
+/** A store with just the API slice, which is all the Sausagelytics page reads. */
+const makeStore = () =>
+	configureStore({
+		reducer: { [api.reducerPath]: api.reducer },
+		middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(api.middleware),
+	});
+
 /**
  * Load the fixture elections, then the given election's stats, through the RTK Query endpoints.
  *
@@ -34,10 +46,7 @@ const fetchMock = vi.fn(async (url: string) => {
  * @returns The election and its stats.
  */
 async function loadStats(isFederal: boolean) {
-	const store = configureStore({
-		reducer: { [api.reducerPath]: api.reducer },
-		middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(api.middleware),
-	});
+	const store = makeStore();
 
 	const elections = await store.dispatch(electionsApi.endpoints.getElections.initiate()).unwrap();
 	const election = Object.values(elections.entities).find((e) => e.is_federal === isFederal) as Election;
@@ -78,5 +87,31 @@ describe('Sausagelytics from the published stats files (B9)', () => {
 		// 3 of the fixture's 8 booths have a sausage sizzle.
 		expect(html).toContain('37.5%');
 		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/data/elections.json', election.files.stats]);
+	});
+
+	it('shows the "no stats" message, without a request, for an election with no stats file', async () => {
+		// The state fixture election, listed without a stats file.
+		const elections: PublishedElectionsFile = JSON.parse(fixturesByURL.get('/data/elections.json') as string);
+		const noStats = elections.map((e) => (e.is_federal ? e : { ...e, files: { ...e.files, stats: null } }));
+		fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(noStats)));
+
+		const store = makeStore();
+		await store.dispatch(electionsApi.endpoints.getElections.initiate());
+		const election = noStats.find((e) => !e.is_federal) as PublishedElection;
+
+		const html = renderToString(
+			<Provider store={store}>
+				<HelmetProvider>
+					<MemoryRouter initialEntries={[`/sausagelytics/${election.name_url_safe}/`]}>
+						<Routes>
+							<Route path="/sausagelytics/:election_name?/" element={<Sausagelytics />} />
+						</Routes>
+					</MemoryRouter>
+				</HelmetProvider>
+			</Provider>,
+		);
+
+		expect(html).toContain('No stats are available for this election');
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/data/elections.json']);
 	});
 });
