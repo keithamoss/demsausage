@@ -134,6 +134,8 @@ def test_stats_copy_and_stats_file_match_the_live_view(sink, election_id):
 
 
 def test_stats_failure_still_publishes_the_site_files(sink):
+    # An earlier version's stats copy, which mustn't outlive it.
+    sink.put("api/0.1/elections/2/stats.json", b"{}", "application/json", "")
     with patch(
         "demsausage.app.sausage.sausagelytics.FederalSausagelytics.get_stats",
         side_effect=ZeroDivisionError,
@@ -144,6 +146,12 @@ def test_stats_failure_still_publishes_the_site_files(sink):
     assert entry["files"]["stats"] is None
     assert sink.get("data/2/v3-20270116093012/points.json") is not None
     assert sink.get("api/0.1/elections/2/stats.json") is None
+
+    # Publishing another election relists this version still without stats.
+    publish(sink, NSW)
+    entries = {e["id"]: e for e in json.loads(sink.get("data/elections.json"))}
+    assert entries[FEDERAL]["version_folder"] == "v3-20270116093012"
+    assert entries[FEDERAL]["files"]["stats"] is None
 
 
 def test_election_without_stats_gets_no_stats_files(sink):

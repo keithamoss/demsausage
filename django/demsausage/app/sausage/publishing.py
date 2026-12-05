@@ -616,6 +616,29 @@ def _elections_json_entry(
     }
 
 
+def _listed_stats(sink: Sink) -> dict[tuple[int, str], bool]:
+    """
+    Return whether each version listed in the sink's `elections.json` has a
+    stats file, keyed by (election id, version folder name).
+
+    Whether a folder holds `stats.json` is a fact about that folder: a stats
+    failure (`_build_stats`) or a folder from before A16 has none. Rebuilding
+    another election's entry from Postgres can't tell, so it's carried over
+    from the entry that listed the same folder.
+
+    Example:
+        >>> _listed_stats(sink)
+        {(1, 'v143-20270116093012'): False, (2, 'v3-20270116093012'): True}
+    """
+    manifest = sink.get(publish_keys.ELECTIONS)
+    return {
+        (entry["id"], entry["version_folder"]): bool(
+            entry.get("files", {}).get("stats")
+        )
+        for entry in (json.loads(manifest) if manifest else [])
+    }
+
+
 def _upcoming_entry(election: Elections) -> dict:
     """Return a hidden election's public details for the upcoming file."""
     return {
@@ -849,15 +872,20 @@ def publish_election(
                     stats, quality=11
                 )
 
-        entries = [
-            _elections_json_entry(
-                e,
-                e.published_version,
-                e.published_at,
-                has_stats=e.id not in ELECTIONS_WITHOUT_STATS,
+        listed_stats = _listed_stats(sink)
+        entries = []
+        for e in listed:
+            folder = "v{version}-{timestamp}".format(
+                **_folder_parts(e.id, e.published_version, e.published_at)
             )
-            for e in listed
-        ]
+            has_stats = listed_stats.get(
+                (e.id, folder), e.id not in ELECTIONS_WITHOUT_STATS
+            )
+            entries.append(
+                _elections_json_entry(
+                    e, e.published_version, e.published_at, has_stats=has_stats
+                )
+            )
         if is_public:
             entries.append(
                 _elections_json_entry(
@@ -906,6 +934,9 @@ def publish_election(
         # Compat: the /api/0.1 copies, stored uncompressed (round 125).
         for key, body in build_compat_copies(election, stats, today).items():
             put(key, body, CACHE_SHORT)
+        if is_public and stats is None:
+            # Don't leave an earlier version's stats up after a stats failure.
+            sink.delete(publish_keys.COMPAT_STATS.format(election_id=election_id))
         end_stage("compat")
 
         # Prune: superseded versions of a public election (round 134); all of a
