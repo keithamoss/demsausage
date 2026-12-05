@@ -665,7 +665,7 @@ class Command(BaseCommand):
                 ", ".join(f"{count} {name}" for name, count in counts.items())
             )
 
-    def generate(self, generator: Generator, plans: list) -> dict:
+    def generate(self, generator: Generator, plans: list) -> dict:  # noqa: C901 (one seeded pass, so rows stay in order)
         """
         Create the admin, elections, booths, noms and stalls with their history.
 
