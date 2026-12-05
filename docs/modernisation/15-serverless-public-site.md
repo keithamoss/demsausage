@@ -836,7 +836,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 136:**
   - **No memcached sink:** production keeps today's job body until the switchover. The new publisher runs locally and on staging, with local and S3 sinks, and takes over in production at the switchover through one setting.
   - **The publishing code stays in one module,** `app/sausage/publishing.py`.
-  - **Golden-file tests use a slice of real public data:** about 200 booths from the Federal 2025 points (ids, positions, names, premises, state, ec_id, noms flags; all public), with synthetic card text. No stall `source`, emails or other personal data. This fixture is committed, unlike the measurement's full real map file, which never was.
+  - ~~Golden-file tests use a slice of real public data~~ (reversed in round 142: fully synthetic).
   - **Admin's "clear cache" action becomes a "Republish" button** on the election, calling `queue_election_publish()`. A "republish all" management command covers the backfill and emergencies.
 - **Round 137:**
   - **Card-file fetch failures go to Sentry twice:** on the first failure, and again if the request still fails after the two retries (when the "hit a snag" card shows). Each event carries the URL, status and attempt number.
@@ -854,6 +854,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Cloud agent sessions never see production data, even scrubbed:** synthetic data only. Real data stays on the maintainer's laptop, staging and production.
 - **Round 140:** **the sizing load test uses synthetic data** from doc 10's generator, at federal-size volumes of booths and stalls, so no scrub command is built. Agents can build and run it end to end without real data. This replaces round 104's "synthetic or scrubbed dump".
 - **Round 141:** **a minimal synthetic-data issue (A21) in the week of 14 December:** patch migrations 0028 (hard-coded schema) and 0052 (live model in a data migration) so a fresh database migrates, plus a `generate_synthetic_data` command. The command is federal-size by default with a `--small` flag, seeded, uses reserved-range fake emails and IPs, and refuses to run in production. The rest of doc 10 waits until after NSW. **Staging goes behind Cloudflare Access with part D's Terraform,** not by hand sooner.
+- **Round 142:**
+  - **"Synthetic only" covers everything agents touch, including the golden-file fixtures.** They're generated, not sliced from the public map file (reverses round 136).
+  - **Pairing the small issues:** week of 7 December: A0, A1 (with the Copilot setup and the Redis swap), A19, A7+A20. Week of 14 December: A4+A5, A9, A6+A10, A3+A21. That's 4 reviews each week.
+  - **Agents open PRs as drafts** and mark them ready only after CI is green and the review agent's findings are fixed. Then the coordinating session messages the maintainer.
+  - **To confirm:** the synthetic generator placing booths at real public booth locations (chosen this round), given "fully synthetic everywhere".
 
 
 | Option | Per month | ~3 months |

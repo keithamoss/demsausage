@@ -67,8 +67,8 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 
 | Week | Part A | Parts B and D (parallel) |
 |---|---|---|
-| 7 Dec | A0, A1, Redis swap (from A18), A19 (once the Azure query is in), A7, A20 | Terraform bootstrap and account baseline, after the doc 19 steps |
-| 14 Dec | A4+A5, A9, A6+A10, A3, A21 | Staging buckets and CloudFront |
+| 7 Dec | A0; A1 + Copilot setup + Redis swap (one PR); A19 (once the Azure query is in); A7+A20 (one PR) | Terraform bootstrap and account baseline, after the doc 19 steps |
+| 14 Dec | A4+A5; A9; A6+A10; A3+A21 (one PR each pair) | Staging buckets and CloudFront |
 | 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, write forwarding |
 | 4 Jan | Buffer | Basic load test, a switchover dry run on staging, go/no-go |
 | 16-17 Jan | **Switchover** | |
@@ -511,7 +511,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Reference implementation:** `build_layouts.py` in git history at commit `0fd881b2` (`docs/modernisation/experiments/layout_measurement/`) shows the shapes, the Hilbert ordering and the card fields.
 
 **Acceptance:**
-- **Golden files:** publish a fixture election (about 200 booths sliced from the public Federal 2025 points, with synthetic card text, committed; round 136) to the local sink and compare every file byte for byte with checked-in expected output (round 124). Part B's tests load the same files (round 127).
+- **Golden files:** publish a small synthetic fixture election (generated with a fixed seed, committed; round 142) to the local sink and compare every file byte for byte with checked-in expected output (round 124). Part B's tests load the same files (round 127).
 - Tests on a fixture election: every booth is in exactly one card file, file sizes are sensible, and output is deterministic.
 - An unchanged republish writes no new card files.
 - A federal-size publish takes about 6 s or less on staging hardware. Report the time.
