@@ -26,10 +26,10 @@ on:
         type: string
         default: keithmoss/demsausage-django:latest-production
       users:
-        description: "Locust users at the peak"
+        description: "Locust users: each submits a stall every 3 seconds, so 10 is round 81's 200 a minute"
         required: true
         type: string
-        default: "500"
+        default: "20"
       minutes:
         description: "How long the test runs, in minutes"
         required: true

@@ -1,12 +1,13 @@
-# Basic load test (D10)
+# Load tests (D10, D11)
 
-Locust scripts that check the switchover stack and the write path hold a burst (doc 20 D10, doc 15 §8a). Synthetic data only. Run them once, on the flipped staging, in the week of 4 January; nothing here runs in CI.
+Locust scripts that check the switchover stack and the write path hold a burst (doc 20 D10, doc 15 §8a). Synthetic data only. Run them once, on the flipped staging, in the week of 4 January. Only `sizing.py` (D11) runs in CI, from the Load test clone workflow.
 
 | Script | What it does | Through |
 |---|---|---|
 | `reads.py` | A burst of site visits: `/`, `/data/elections.json` and the data files it links to | `staging.`, Cloudflare and Access (service token) |
 | `writes.py` | About 200 stall submissions a minute to an `is_test` election | The Pi's nginx directly, not Cloudflare |
 | `ratelimit.py` | A small burst over the rate-limit rule's threshold (5 per 10 seconds) | `staging-backend.`, Cloudflare |
+| `sizing.py` | D11's sizing test: `writes.py`'s submissions against the load test clone's synthetic federal election | The **Load test clone** workflow ([`infra/loadtest-clone`](../loadtest-clone/README.md)), not by hand |
 
 The write payloads are the public forms' (owner stalls and tip-offs, three to one), with the fields A4's allow-lists accept. Every stall's email is `loadtest-<random>@example.com`, which is how the clean-up finds them.
 
