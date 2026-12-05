@@ -4,6 +4,7 @@ from math import asin, cos, radians, sin, sqrt
 import pytz
 from django.contrib.gis.geos import Point
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.expressions import RawSQL
 from django.utils import timezone
 from rest_framework import generics, status
@@ -21,7 +22,11 @@ from demsausage.app.enums import (
 )
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.models import PollingPlaces, Stalls
-from demsausage.app.sausage.elections import is_election_open
+from demsausage.app.sausage.elections import (
+    STATE_TIME_ZONES,
+    get_local_date,
+    is_election_open,
+)
 from demsausage.app.sausage.mailgun import send_stall_approved_email
 from demsausage.app.sausage.polling_places import find_by_distance
 from demsausage.app.serializers import (
@@ -48,12 +53,31 @@ def _get_distance_between_stalls_m(stall_a, stall_b):
 
 
 def get_pending_unofficial_stalls_queryset():
+    """
+    Return the pending unofficial stalls whose polling day hasn't passed where they are.
+
+    "Today" is the date in the stall's location state, as for run-out tip-offs
+    (is_it_election_day); Overseas, unrecognised or missing states use Django's
+    TIME_ZONE (Perth). `election_day__date` is the polling date, read in TIME_ZONE.
+    """
+    now = timezone.now()
+    states = list(STATE_TIME_ZONES)
+
+    polling_day_not_passed = Q(
+        ~Q(location_info__state__in=states) | Q(location_info__state__isnull=True),
+        election__election_day__date__gte=get_local_date(None, now),
+    )
+    for state in states:
+        polling_day_not_passed |= Q(
+            location_info__state=state,
+            election__election_day__date__gte=get_local_date(state, now),
+        )
+
     return Stalls.objects.filter(
+        polling_day_not_passed,
         status=StallStatus.PENDING,
         polling_place__isnull=True,
         location_info__isnull=False,
-        # Perth polling date against today's UTC date. Only lists stalls for triage, so not part of A26.
-        election__election_day__date__gte=timezone.now().date(),
     )
 
 

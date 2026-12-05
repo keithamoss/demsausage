@@ -1,5 +1,6 @@
 """Public stall create and resubmit only accept what the public forms send (A4, A5)."""
 
+from datetime import datetime, time
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +11,7 @@ from rest_framework.test import APIClient
 
 from demsausage.app.enums import PollingPlaceStatus, StallStatus, StallSubmitterType
 from demsausage.app.models import PollingPlaces, Stalls
+from demsausage.app.sausage.elections import PERTH, get_local_date
 from demsausage.app.sausage.mailgun import make_confirmation_hash
 
 LOCATION_INFO = {
@@ -84,10 +86,13 @@ def patch_side_effects():
 
 @pytest.fixture
 def live_election(test_election):
-    """The shared test election, made visible and held today (so run-out and
-    red cross tip-offs are accepted)."""
+    """The shared test election, made visible and held today where its NSW booth
+    is (so run-out and red cross tip-offs are accepted at any hour), saved as
+    midnight Perth like admin does."""
     test_election.is_hidden = False
-    test_election.election_day = timezone.now()
+    test_election.election_day = datetime.combine(
+        get_local_date("NSW"), time(), tzinfo=PERTH
+    )
     test_election.save()
     return test_election
 
