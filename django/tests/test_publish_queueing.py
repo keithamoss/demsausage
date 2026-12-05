@@ -26,7 +26,7 @@ from demsausage.app.views.stall_views import StallsViewSet
 pytestmark = pytest.mark.django_db(transaction=True)
 
 NSW_ELECTION_ID = 1  # synthetic_small: the open NSW election
-PENDING_STALL_ID = 48  # synthetic_small: pending, at a booth with no noms yet
+PENDING_STALL_ID = 10  # synthetic_small: pending, at a booth with no noms yet
 
 
 @pytest.fixture
