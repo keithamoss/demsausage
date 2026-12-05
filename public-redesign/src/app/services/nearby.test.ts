@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import appReducer from '../../features/app/appSlice';
 import { api } from './api';
+import { isDataVersionPruned } from './cardFiles';
 import { electionsApi } from './elections';
 import { findNearbyFeatures } from './nearby';
 import { pollingPlacesApi } from './pollingPlaces';
@@ -63,14 +64,15 @@ const fixtureFiles = import.meta.glob<string>('../../test-fixtures/data/**/*.jso
 });
 
 /**
- * Stub fetch to serve the fixture files, failing any URL in `failing` with a 500.
+ * Stub fetch to serve the fixture files, failing any URL in `failing` with `status`.
  *
  * @param failing - URLs to fail.
+ * @param status - The failing URLs' status.
  * @returns The fetch mock.
  */
-function stubFixtureFetch(...failing: string[]) {
+function stubFixtureFetch(failing: string[] = [], status = 500) {
 	const fetchMock = vi.fn(async (url: string) =>
-		failing.includes(url) ? new Response('', { status: 500 }) : new Response(fixtureFiles[`../../test-fixtures${url}`]),
+		failing.includes(url) ? new Response('', { status }) : new Response(fixtureFiles[`../../test-fixtures${url}`]),
 	);
 	vi.stubGlobal('fetch', fetchMock);
 	return fetchMock;
@@ -113,7 +115,7 @@ describe('getPollingPlaceByLatLonLookup', () => {
 
 	it('fails the search if a card file fails', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
-		stubFixtureFetch('/data/901/v3-20270320093000/cards/1.json');
+		stubFixtureFetch(['/data/901/v3-20270320093000/cards/1.json']);
 		const store = await storeWithElections();
 
 		// Dubbo: nothing within 50 km, so the fallback reaches booths in both card files.
@@ -124,5 +126,32 @@ describe('getPollingPlaceByLatLonLookup', () => {
 		const { error } = await request;
 
 		expect(error).toMatchObject({ status: 'CUSTOM_ERROR', error: 'CARD_FILE_ERROR' });
+		expect(isDataVersionPruned(error)).toBe(false);
+	});
+
+	it.each([
+		['points file', '/data/901/v3-20270320093000/points.json'],
+		['card file', '/data/901/v3-20270320093000/cards/0.json'],
+	])('asks for a reload if the %s is gone', async (_name, url) => {
+		stubFixtureFetch([url], 404);
+		// Fresh modules, so the files loaded by the tests above aren't already cached.
+		vi.resetModules();
+		const { pollingPlacesApi: freshPollingPlacesApi } = await import('./pollingPlaces');
+		const store = configureStore({
+			reducer: { app: appReducer, [freshPollingPlacesApi.reducerPath]: freshPollingPlacesApi.reducer },
+			middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(freshPollingPlacesApi.middleware),
+		});
+		const { electionsApi: freshElectionsApi } = await import('./elections');
+		await store.dispatch(freshElectionsApi.endpoints.getElections.initiate());
+
+		const { error } = await store.dispatch(
+			freshPollingPlacesApi.endpoints.getPollingPlaceByLatLonLookup.initiate({
+				electionId: 901,
+				lon: 151.2093,
+				lat: -33.8688,
+			}),
+		);
+
+		expect(isDataVersionPruned(error)).toBe(true);
 	});
 });

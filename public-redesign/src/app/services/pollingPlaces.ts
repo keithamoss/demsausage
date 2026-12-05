@@ -30,7 +30,7 @@ export const pollingPlacesApi = api.injectEndpoints({
 					),
 				);
 
-				// Any card that failed fails the search, which shows today's "hit a snag" message.
+				// Any card that failed fails the search: "hit a snag", or "please reload" if the version was pruned.
 				const pollingPlaces: IPollingPlace[] = [];
 				for (const result of results) {
 					if ('error' in result) {
