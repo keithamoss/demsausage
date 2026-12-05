@@ -6,7 +6,7 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 - Each issue is written to be picked up cold by Claude or GitHub Copilot.
 - Line numbers were checked on the `claude/magical-johnson-9w2hp8` branch on 2026-12-04. Re-check them before editing: they drift.
 - "Doc 15" means `docs/modernisation/15-serverless-public-site.md`. It reaches `staging` with the docs PR.
-- Order matters. Repository automation (A0) and CI (A1) come first, then the Azure AD fix (A19, urgent once verified), then the Python upgrade, the other fixes and publishing.
+- The numbers group issues by topic. **The working order is the schedule under "Triage"** (round 116).
 
 **Rules for every issue:**
 - One PR per issue, small and reviewable. Branch from **`staging`** (the working branch; `main` is dead).
@@ -39,12 +39,12 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | A14 publisher, sinks, `elections.json` | 1 | The switchover itself |
 | A15 points and card files | 1 | The switchover itself. **Defer content-hashing:** write each version's card files in full (already on the cut list) |
 | A17 backfill (publish every past election) | 1 | Past elections, permalinks and embeds need files. **Defer `--diff`** until A16 lands |
-| A4 stall create allow-list | 2 | Writes stay on Django through NSW; protects production now. Small |
-| A5 resubmit status | 2 | As A4. Small |
-| A6 email escaping | 2 | Phishing risk while submissions are open. Small |
-| A7 constant-time checks | 2 | Small |
-| A9 hide `stall.source` | 2 | Until the switchover, today's API still publishes it. The new files leave it out by design (A15) |
-| A10 staging allowlist and timeouts | 2 | Small; needed before the dress rehearsal (20-21 February) |
+| A4 stall create allow-list | 1 (early, with A5) | Fixes a live hole now; changes serializers the publisher reuses, so it should land before A15/A16 |
+| A5 resubmit status | 1 (early, with A4) | Same serializers as A4; one PR |
+| A6 email escaping | 1 (early, with A10) | A live phishing risk; same send path as A10; one PR |
+| A7 constant-time checks | 1 (early) | Small and independent |
+| A9 hide `stall.source` | 1 (early) | Today's API publishes it now; the base serializer change shapes A16's compat copies, so it goes before them |
+| A10 staging allowlist and timeouts | 1 (early, with A6) | Same send path as A6 |
 | A16 compat copies and stats | 2 | **Cut list:** until it lands, the CDN forwards `/api/0.1/*` and stats to Django, so external users are unaffected. Stats must be live for NSW |
 | A13 second queue and screenshot split | 2, cuttable | Keeps publishing fast while screenshots run. If cut, throttle the screenshot inside the publish job and accept slower freshness |
 | A8 stall ULIDs | **3** | Only part C's edit links need them, and part C is a stretch. Today's permalinks and links keep working |
@@ -60,6 +60,24 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | D: sizing load test on a production-sized clone (round 104) | 2 | Decides the NSW resize |
 
 **Net effect:** bucket 1 is about 18-22 PRs, which fits 6 weeks with the Christmas block, leaving margin. Deferring A2 and A8 saves the two riskiest part A items: the dependency churn in A2, and the migration and backfill in A8.
+
+**Schedule (round 116):** paired issues ship as one PR, so a normal week has 4-5 reviews.
+
+| Week | Part A | Parts B and D (parallel) |
+|---|---|---|
+| 7 Dec | A0, A1, Redis swap (from A18), A19 (once the Azure query is in), A7 | Terraform bootstrap and account baseline, after the doc 19 steps |
+| 14 Dec | A4+A5, A9, A6+A10, A3 | Staging buckets and CloudFront |
+| 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, write forwarding |
+| 4 Jan | Buffer | Basic load test, a switchover dry run on staging, go/no-go |
+| 16-17 Jan | **Switchover** | |
+| 18 Jan to 6 Feb | A16, A13, rest of A18 | Embeds and stats page on the new files, polling-day alarms and paging, Web Vitals, sizing load test |
+| After NSW | A2, A8 | Shadow mode, extended load tests, content hashing, share card |
+
+**Dependencies:**
+- A0 and A1 come first.
+- The publishing chain is in order: A12+A11 → A14 → A15 → A17. A16 needs A14.
+- A18's dry-run removal needs A11.
+- Everything else stands alone.
 
 **If bucket 1 still slips:** move to 30-31 January rather than cut more. That's the last weekend before submissions open.
 

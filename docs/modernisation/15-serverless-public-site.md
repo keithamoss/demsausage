@@ -750,6 +750,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Triage requested:** the maintainer asked for a re-triage of every item against the 16-17 January switchover; the recommendation is in doc 18 ("Triage"), awaiting confirmation. It recommends deferring A2 (Python 3.12) and A8 (ULIDs) to after NSW, and moving to 30-31 January rather than cutting more if needed.
   - **Terraform (part D) starts next week,** in parallel with part A.
   - **The maintainer creates the AWS account this week,** following doc 19's checklist.
+- **Round 116:** the triage is accepted, with the security fixes moved earlier. A4-A7, A9 and A10 land in the first two weeks, before the publishing chain, because they fix live problems and change serializers the publisher reuses. A4+A5 and A6+A10 ship as paired PRs. The publishing chain runs in the holiday block, and the week of 4 January is a buffer before the 16-17 January switchover. The schedule is in doc 18.
 
 
 | Option | Per month | ~3 months |
