@@ -240,18 +240,21 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - `remote_addr, rest = forwarded_for.split(", ")` handles exactly two entries.
 - `request.META["HTTP_X_FORWARDED_FOR"]` raises `KeyError` when the header is missing.
 
-After the switchover, writes go Cloudflare → CloudFront → nginx → Django, which is three hops. Every stall create or edit, which records history through `HistoricalRecords`, would then return a 500.
+After the switchover, writes go Cloudflare → CloudFront → Cloudflare (`backend.` hostname) → nginx → Django (doc 15 round 147). There will be several `X-Forwarded-For` entries, and on the second Cloudflare hop `CF-Connecting-IP` is CloudFront's address. With today's code, every stall create or edit (which records history through `HistoricalRecords`) would return a 500.
 
 **Do:**
 - Add `get_client_ip(request)` in one shared module, for example `app/sausage/request_ip.py`.
-- Trust `CF-Connecting-IP` only when the request also carries the secret origin header (setting name `ORIGIN_SECRET_HEADER`, value from the environment). Otherwise use `REMOTE_ADDR`.
+- When the request carries the secret origin header (setting name `ORIGIN_SECRET_HEADER`, value from the environment):
+  - trust `X-DS-Visitor-IP`, set by a Cloudflare transform rule on the public hostname;
+  - fall back to `CF-Connecting-IP` if that header is absent (today's direct path, and admin).
+- Without the secret header, trust `CF-Connecting-IP` as nginx does today for Cloudflare traffic, or else use `REMOTE_ADDR`.
 - Never raise; return `None` if no IP can be found.
 - Replace the code in `signals.py` and any other place that parses `X-Forwarded-For`; grep for it.
 
 **Acceptance:** tests cover:
 - 1-, 2- and 3-hop headers;
 - a missing header;
-- the secret header present and absent;
+- the secret header present and absent, with and without `X-DS-Visitor-IP`;
 - an IPv6 address.
 
 **Refs:** doc 16 §1 row 1; doc 07 §14.3 #8.

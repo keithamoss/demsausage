@@ -922,7 +922,12 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Logpush captures every field** of the HTTP requests dataset (maintainer). How to query the logs is decided later.
     - Size: about 3.25 kB a record raw. Victoria-size months (about 2.2M requests) come to about 7 GB, inside the free 25 GB. A federal month (about 17M) is about 55 GB, roughly US$3 over if Cloudflare bills on raw size.
     - Stored gzipped, it's a few GB per federal month. That's cents a month in S3 kept forever.
-  - **Still open:** how the forwarded public writes reach the VM on DigitalOcean. The VM stays on DigitalOcean, and the admin site never goes through AWS.
+- **Round 147: how forwarded public writes reach the VM on DigitalOcean for NSW.** The VM stays on DigitalOcean, and the admin site never goes through AWS.
+  - **A dedicated backend hostname,** `backend.democracysausage.org` (and `staging-backend.` for staging), proxied by Cloudflare and pointing at the same VM. The name is a placeholder, easy to change. CloudFront sends only the write paths (`/api/0.1/stalls*` and the opt-out route) to it as their origin. Cloudflare's certificate is publicly trusted, so CloudFront accepts it, and the VM stays hidden. The admin hostname isn't involved.
+  - **nginx gets one new server block** for that hostname. It allows only the write routes and returns 403 for anything else, or without the secret origin header.
+  - **Visitor IP:** the path is Cloudflare → CloudFront → Cloudflare → nginx, so on the second Cloudflare hop `CF-Connecting-IP` is CloudFront's address. A transform rule on the public hostname sets `X-DS-Visitor-IP` from the visitor's IP, overwriting anything the client sent. CloudFront forwards it and the secret header. Part A's `get_client_ip()` trusts it only alongside the secret header.
+  - **The rate-limit rule** stays on the public hostname's write paths, where the real visitor IP is known.
+  - **When part C's write functions land,** CloudFront's write behaviours switch from this origin to API Gateway, and the hostname is retired.
 
 
 | Option | Per month | ~3 months |
