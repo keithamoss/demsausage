@@ -129,7 +129,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
   - doc 15 is the design reference.
 
   Make `CLAUDE.md` and `.github/copilot-instructions.md` point to it, folding the existing Copilot instructions into `AGENTS.md`.
-- **Coding guidance:** add the "How we write code" section to `AGENTS.md`, plus `django/AGENTS.md`, `public-redesign/AGENTS.md`, the `CLAUDE.md` imports and the Copilot path instructions, as drafted in the appendix at the end of this doc. Paste them as written; fix only paths that have moved.
+- **Coding guidance:** add the "How we write code" and "Code review" sections to `AGENTS.md`, the `pr-reviewer` agent, the PR template and the `CLAUDE.md` import, as drafted in the appendix at the end of this doc. Paste them as written; fix only paths that have moved.
 - **`ARCHITECTURE.md` at the repo root (round 72):** a short (2-3 page) current-state summary, distilled from doc 15: what runs where today, how a stall gets from the form to the map, the hosts, and where the docs are. Every later PR updates it where behaviour changes (round 119), so it has to exist first. Also create `docs/runbooks/README.md`, an index for the phone-friendly runbooks later issues add (round 120).
 - **`linkage_diff_tests.yml`:** change the push trigger from `main` to `staging`.
 
@@ -139,7 +139,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 - The repository's security tab shows alerts for the live lockfiles.
 - `browserslist.yml` is gone.
 - `ARCHITECTURE.md` and `docs/runbooks/README.md` exist.
-- `AGENTS.md` has the coding section; Claude Code shows the folder `AGENTS.md` files in context when working in `django/` or `public-redesign/`.
+- `AGENTS.md` has the coding and review sections, and is under 150 lines; a new PR shows the template.
 
 **Ready when:** PR #4646 is merged and the maintainer has made `staging` the default branch.
 
@@ -164,6 +164,8 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
   - **`public-redesign`** (on `public-redesign/**`): `pnpm install --frozen-lockfile`, typecheck, build and Biome. Cache the pnpm store.
 - Cache uv. Give the workflow read-only `permissions:`.
 - **Wider Ruff rules, in their own commit:** add `B`, `UP`, `SIM` and `C4` to `[tool.ruff.lint] select` in `django/pyproject.toml`. Counted on 2026-12-05: 151 violations (UP 107, SIM 20, B 19, C4 5), 109 fixed by `ruff check --fix`, about 40 by hand; 67 are in `app/sausage/loader.py`, mostly f-strings. Fix them all with no behaviour change; the fast suite plus the slow loader tests (`-m slow`) must pass before and after. Fix the real bug risks properly: mutable default arguments (B006, B008) and `raise ... from err` (B904). Ignore a rule in `pyproject.toml` only if fixing it would change behaviour, with a comment saying why.
+- **Complexity:** add `C90` with `max-complexity = 10`. 16 functions exceed it today (5 above 20, mostly the loader); mark each with `# noqa: C901` so the rule checks new code, and list them in the PR for a post-NSW cleanup.
+- **Knip** in `public-redesign` (unused files, exports and dependencies), run in the site job. Fix what it finds if it's a handful; otherwise ignore the existing ones in `knip.json`, list them in the PR, and leave the cleanup for after NSW.
 - **`ruff format`:** two files fail `ruff format --check` today (including `app/management/commands/diagnose_election_benchmark.py`); format them so the check starts green.
 - Add `.github/workflows/copilot-setup-steps.yml` with the same Postgres/PostGIS and Redis services, `uv sync` and `pnpm install`, so GitHub Copilot's agent can run the tests (round 119).
 
@@ -912,70 +914,69 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 ## Appendix: agent coding guidance (drafted for A0)
 
-A0 pastes these into the repo as written. They replace `.github/copilot-instructions.md`'s current rules, which are folded in.
+A0 pastes these into the repo as written. They replace `.github/copilot-instructions.md`'s current rules, which are folded in. Claude Code and Copilot's agent and code review all read `AGENTS.md` (Copilot uses the nearest one in the tree), so there is one file, not one per tool.
+
+**How these were written** (research, December 2026): keep the file short and only say what an agent can't work out by reading the code (commands, misleading code, decisions made outside the repo); agents copy the patterns they find and produce more duplication than people do, so reuse gets named targets; rules with no exceptions go in CI, not prose. **Add a rule only after correcting the same mistake twice,** and review the file after the first batch of PRs merges.
 
 ### `AGENTS.md`: "How we write code"
 
 ```markdown
 ## How we write code
 
-The aim is small, plain, well-named code that a part-time maintainer can review in minutes.
+Small, plain code a part-time maintainer can review in minutes.
 
-**Reuse before you write.** Search for an existing helper first and extend it rather than adding a near-copy. In particular:
-- election rules: `app/sausage/elections.py` (`is_election_open` once A26 lands);
+**Reuse before you write.** Search for an existing helper and extend it rather than adding a near-copy:
+- election rules: `django/demsausage/app/sausage/elections.py` (`is_election_open`, A26);
 - publishing: `app/sausage/publishing.py` and `queue_election_publish()` (A11, A14);
-- emails: `app/sausage/mailgun.py`; Discord: `app/sausage/discord.py`;
-- jobs: `rq/jobs.py`, enqueued through the existing deduplicating queue in `rq/custom_classes.py`;
-- site data fetching: RTK Query in `public-redesign/src/app/services/`; shared UI in `src/app/ui/`.
+- email: `app/sausage/mailgun.py`; Discord: `app/sausage/discord.py`;
+- background jobs: `rq/jobs.py`, through the deduplicating queue in `rq/custom_classes.py`;
+- site data: RTK Query in `public-redesign/src/app/services/`; shared UI in `src/app/ui/`.
 
-**Put code where its neighbours are** (see `django/AGENTS.md` and `public-redesign/AGENTS.md`). Match the surrounding style and patterns, even where you'd do it differently.
+**Don't copy these, even though they're in the repo:**
+- `admin/`, `public/`, `admin-legacy/`, `public-legacy/`: dead frontends. The live ones are `admin-redesign/` and `public-redesign/`.
+- Public serializers that subclass admin ones (`StallsOwnerManagementSerializer`, `StallsTipOffManagementSerializer`): every public endpoint gets its own serializer with an explicit field list.
+- memcached and `cache_rehydration_on_init_tasks`: being replaced by publishing (A25).
 
 **Keep it lean.**
-- Write only what the issue needs. No options, settings, abstractions or fallbacks "for later".
+- Write only what the issue asks for: no options, settings, abstractions or fallbacks "for later".
 - Don't refactor code the issue doesn't touch. If something nearby is wrong, say so in the PR.
-- Delete code you make unused, including imports, settings and tests. Don't comment it out.
-- Small functions with names that say what they do. Prefer a clear name to a comment.
+- Delete what your change makes unused (code, imports, settings, tests). Don't comment it out.
 
-**Comments and docstrings.**
-- Comments explain *why* (a constraint, a decision, a non-obvious cause), not what the next line does. Cite the decision round or issue where it helps: `# Round 129: open until the end of polling day in the state's time zone.`
-- Docstrings on every new or changed function, in plain language: what it does, its parameters and return value, and an example where it helps someone use it. Scale it to the function: a short helper may need one line; a public helper, a rule or anything with edge cases deserves the full version.
-- In longer functions, separate logical steps with a blank line.
-- Update docstrings, `ARCHITECTURE.md` and the runbook when behaviour changes.
+**Docstrings and comments.** Docstrings on new and changed functions, in plain language: what it does, its parameters and return value, and an example where it helps. Scale it to the function: a short helper may need one line; a public helper, a rule or anything with edge cases gets the full version. Comments explain *why*, citing the decision round or issue where useful (`# Round 129: open until the end of polling day in the state's time zone.`). In longer functions, separate the steps with blank lines.
 
-**Types and errors.**
-- Type hints on new and changed Python functions. No `any` in TypeScript; narrow `unknown` instead.
-- Don't swallow exceptions. Catch the specific error you can handle; otherwise let it reach Sentry. Chain with `raise ... from err`.
+**Errors.** Catch only what you can handle; let the rest reach Sentry. Chain with `raise ... from err`. Type hints on new Python; no `any` in TypeScript.
 
-**Tests.** Test behaviour that matters and regressions, not every line. Don't add tests that restate the implementation, or that assert a removed thing is absent unless that's a lasting security, privacy or accessibility requirement. Write the failing test first when it clarifies a bug.
+**Tests.** Test behaviour that matters and regressions. No tests that restate the implementation, or that assert something removed is absent unless it's a lasting security, privacy or accessibility rule. Write the failing test first when it clarifies a bug.
 
-**Before you open the PR:** re-read your diff as the reviewer. Remove anything the issue didn't ask for, check each new function's name and docstring, and run the lint and test commands above.
+**Before you open the PR:** re-read the diff as the reviewer and remove anything the issue didn't ask for. Fill in the PR template, including the commands you ran and their output.
 ```
 
-### `django/AGENTS.md`
+### Review agent: `.claude/agents/pr-reviewer.md` and Copilot code review
+
+The same brief for both: the Claude agent file (`tools: Read, Grep, Glob`), and a "Code review" section at the end of `AGENTS.md` for Copilot's review.
 
 ```markdown
-# Django: where code goes
-
-- HTTP: a viewset or view in `demsausage/app/views/<area>_views.py`, routed in `app/urls.py`. Keep views thin: validate with a serializer, call a helper, return.
-- Validation and field allow-lists: `app/serializers.py`. Public endpoints get their own serializer with explicit `fields`; never reuse an admin serializer.
-- Business rules: plain functions in `app/sausage/<topic>.py`, with no request objects, so jobs, commands and views share them.
-- Background work: a job in `rq/jobs.py`, enqueued with `transaction.on_commit` (A11).
-- Operational tasks: a non-interactive management command in `app/management/commands/` with `--json` output, calling the same helper as any admin button.
-- Settings come from the environment in `demsausage/settings.py`; add new ones to the env templates and `ENVIRONMENTS.md`.
-- Tests in `django/tests/<area>/`, with synthetic fixtures only.
-- Stay on Django 4.2 and Python 3.10 syntax; add no dependency unless the issue says so.
+Review a pull request you didn't write, against the issue it closes. Report only:
+- anything the issue asks for that isn't done, or doesn't have the tests it lists;
+- correctness and security problems;
+- new code that duplicates an existing helper (name the helper);
+- anything added that the issue didn't ask for: options, abstractions, refactors, files.
+Skip style and naming; the linters handle style. Don't suggest new abstractions or extra tests for cases that can't happen. A short list, or none, is a good review.
 ```
 
-### `public-redesign/AGENTS.md`
+Each finding is **addressed** before the PR is marked ready: fixed, or declined in a one-line reply saying why (doc 20 §7).
+
+### `.github/pull_request_template.md`
 
 ```markdown
-# Public site: where code goes
+Closes #
 
-- Feature code lives in `src/features/<feature>/` (components, helpers and hooks for that feature). Code used by two or more features moves to `src/app/` (`ui/`, `hooks/`, `utils.ts`).
-- Data: RTK Query endpoints in `src/app/services/`. Reads come from the published files with `queryFn`s (part B); don't add another data library.
-- Use the libraries already here (MUI, lodash-es, the date library the module already uses) rather than adding new ones or hand-rolling them.
-- Components: function components and hooks. Keep files to one main component; move pure logic into a helper so it can be tested.
-- `pnpm biome check`, the typecheck and the build must be clean.
+**Reused:** existing code this builds on
+**Removed:** what it deleted or made unused
+**Outside the issue:** anything changed that the issue didn't ask for, and why (or "nothing")
+**Checked:** the commands run, with their output
 ```
 
-`CLAUDE.md` at the root, and in each of the two folders, is one line: `@AGENTS.md`. `.github/copilot-instructions.md` says "Follow `AGENTS.md`" and adds path instructions `.github/instructions/django.instructions.md` (`applyTo: "django/**"`) and `public-redesign.instructions.md` (`applyTo: "public-redesign/**"`) that each say "Follow `django/AGENTS.md`" (or the site's), so Copilot's code review picks them up by path.
+### Wiring
+
+`CLAUDE.md` at the root is one line: `@AGENTS.md`. `.github/copilot-instructions.md` says "Follow `AGENTS.md`." The existing `.github/instructions/testing.instructions.md` stays.
