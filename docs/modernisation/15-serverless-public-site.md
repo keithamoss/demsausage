@@ -704,7 +704,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Building starts the week of 7 December 2026**, beginning with part A. Remaining design questions run alongside.
   - **Who builds:** Claude in cloud sessions, one issue per session, as small PRs the maintainer reviews and merges. GitHub Copilot may also take some issues. The maintainer's time goes on review, console steps and decisions.
   - **Django tests get a GitHub Actions job in part A,** with Postgres/PostGIS and Redis service containers, to catch regressions from the Python 3.12 upgrade and the endpoint fixes.
-  - **The sizing load test runs on a temporary production-sized clone in AWS** (VM and database matching production, restored from a synthetic or scrubbed dump), torn down afterwards. Staging stays on the Pi for functional checks.
+  - **The sizing load test runs on a temporary production-sized clone in AWS** (VM and database matching production, loaded with synthetic data (round 140)), torn down afterwards. Staging stays on the Pi for functional checks.
 - **Round 105:**
   - **A docs-only PR into `staging`** gets the design docs onto the working branch, so build sessions can read them. **`staging` is the working branch; `main` is dead** (the maintainer, 2026-12-04). Build sessions and PRs start from `staging`.
   - **Part A issues are drafted as a file first** (doc 18) for the maintainer to edit; then they're created in GitHub.
@@ -852,6 +852,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Staging goes behind Cloudflare Access,** since it holds real personal data. It's free for a few users: a Terraform resource in part D, or set up by hand sooner.
   - **Part C stays a stretch goal for NSW.**
   - **Cloud agent sessions never see production data, even scrubbed:** synthetic data only. Real data stays on the maintainer's laptop, staging and production.
+- **Round 140:** **the sizing load test uses synthetic data** from doc 10's generator, at federal-size volumes of booths and stalls, so no scrub command is built. Agents can build and run it end to end without real data. This replaces round 104's "synthetic or scrubbed dump".
 
 
 | Option | Per month | ~3 months |
