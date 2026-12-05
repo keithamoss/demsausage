@@ -813,7 +813,8 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 129: no midnight job.**
   - The site works out whether an election is open from its polling day and state time zone in `elections.json`, using the same rule as Django and the functions (5.3). Nothing is rewritten at midnight; the published flag is dropped.
   - **Upcoming elections:** the upcoming file lists every future hidden election, not test elections, with its public details (id, name, date, jurisdiction). The site picks which to show, within 12 weeks.
-  - **Check before shipping:** that no hidden future election is sensitive to show early. Hidden elections become visible in the file as soon as they exist with a future date.
+  - **Hidden future elections become visible in the file as soon as they exist with a future date.** That's accepted (round 130): `is_hidden` means "set up, not live yet", which is exactly what the upcoming panel shows, and real election dates are public anyway. To keep an election private while preparing it, leave it as `is_test`, which is never published.
+- **Round 130:** the upcoming file publishes **every future hidden, non-test election**, and the site filters to 12 weeks. Accepted that this shows set-up elections earlier than today's 12-week API window. `is_test` is the way to keep an election private until it's ready. No new field.
 
 
 | Option | Per month | ~3 months |
