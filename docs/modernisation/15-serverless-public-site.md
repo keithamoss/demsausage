@@ -246,7 +246,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 | Republish controls | Admin's "clear cache" action becomes a **"Republish" button** on the election, calling `queue_election_publish()`, plus a **`republish_all` management command** for the backfill and emergencies, queuing one job per election, current elections first (rounds 51, 136). |
 | `elections.json` | **Republished on every election save**, and whenever any election's data is published. |
 | Stats | **Republished with every publish** (round 134), if A16 measures the query as fast; otherwise run after the `elections.json` flip in the same job. |
-| Stale data | **Alarm only** on publish lag; republish by hand (runbook). No scheduled sweep for NSW. |
+| Stale data | Watched with the runbook command (no alarm for NSW, round 155); republish by hand. No scheduled sweep for NSW. |
 | Small fixes | `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:64-67`). `get_default_election()` uses `.get()` and raises instead of returning `None` (`elections.py:43-44`). Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` makes unnecessary (A18). |
 | Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10` (A18, early). The password config and data path change with it. |
 | Hiding a published election | **Dropped from `elections.json`**; its files expire through normal pruning. |
@@ -276,6 +276,8 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 
 ### 6.0a Part C: serverless write path (stretch for NSW, required before the federal election)
 The rest of section 6 is the full design. It's built for NSW only if parts A and B finish early (round 139); otherwise between NSW and the federal election (round 95). When it lands, the site's `VITE_API_BASE_URL` moves to the functions (for example API Gateway on its own hostname, decided then), and Django's public stall endpoints are removed.
+
+**Python:** if part C goes ahead for NSW, A2 (Django to Python 3.12) comes back into NSW scope with it, so the functions and Django share one version (round 155). Otherwise A2 stays after NSW.
 
 ### 6.1 Functions
 
@@ -441,11 +443,11 @@ Today's nginx access logs are kept forever. The equivalent after the switchover:
 - The write routes on `backend.` are also logged by nginx on the VM, as today.
 
 ## 8. Operations
-- **Uptime: the existing Cronitor checks** ("Monibot", alerting Discord) gain `elections.json` reachable and valid JSON, which replaces the `lookup/` check at the switchover (that route returns 410). The `current_map_image/` check stays. A freshness check would false-alarm when nothing changes, so publish lag stays with the internal alarm.
+- **Uptime: the existing Cronitor checks** ("Monibot", alerting Discord) gain `elections.json` reachable and valid JSON, which replaces the `lookup/` check at the switchover (that route returns 410). The `current_map_image/` check stays. A freshness check would false-alarm when nothing changes, so publish lag is checked with the runbook command (no alarm for NSW, round 155).
 - **Runbooks:** phone-friendly Markdown in `docs/runbooks/` (round 120): short numbered steps and copy-paste commands, readable on GitHub mobile. `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` fold into one election runbook (before, polling day, after). Each PR updates `ARCHITECTURE.md` (a short current-state summary at the repo root, round 72) and the runbook where behaviour changes (round 119).
 - **Polling day:** one person, the maintainer, on call (round 109), with a one-page runbook: alarms, republishing, the Cloudflare and AWS consoles, and Django or the database being down (what still works, what to tell admins, what to check when it's back). Problems are announced on social media only; no on-site banner (round 73).
-- **Phone pushes on polling day only for "site down or publishing stalled"** (round 110): `elections.json` stale beyond about 2 minutes, points-file errors at the edge, the publish-lag alarm, and a 5xx spike on the write routes. Everything else goes to Discord and the dashboard inbox. The push channel is open (10).
-- **Alarms to Discord** (round 81, provisional on the code they add): publish lag over 2 minutes for any election; three failed map renders in a row; the budget and anomaly alerts. With part C: any dead letter, queue backlog, any function error, and Turnstile failing open. Email bounce and complaint alarms are post-NSW (round 65).
+- **Alerts for NSW go to the current Discord channel, which is also the phone push** (round 155). There's no separate paging channel or new alarm code. What alerts: the existing Cronitor checks (with `elections.json` added), the map image's three-failures alarm (round 65), and the AWS budget and anomaly emails.
+- **Deferred until after NSW** (round 155): the publish-lag alarm, a Sentry alert rule on write-route 5xx spikes, a budget-to-Discord forwarder, and with part C the dead-letter, queue-backlog, function-error and Turnstile fail-open alarms. Email bounce and complaint alarms are also post-NSW (round 65). On polling day, publish lag is watched with the runbook command and the dashboard.
 - **Monitoring:** Sentry, in Django's existing project (sponsored plan, so polling-day quota isn't a concern; round 73), tagged by component. For NSW, a runbook command prints last publish and publish lag; the admins-only status page is post-NSW.
 - **Ops dashboard:** for election-day monitoring by the maintainer and one or two others; it must keep working when the admin or database is down, and it's the alert inbox, keeping history (rounds 96-97, 101). Today it's a laptop Python script generating static HTML from many sources. A hosted collector is nice to have for NSW, not essential; the laptop script is the fallback (round 123). Design open (10).
 - **Billing:** the US$20 budget (alerts at 50%, 80% and 100% of actual and 100% of forecast) and a daily anomaly alert, both alert-only; nothing shuts down automatically. Election-month costs are also checked by hand (rounds 112, 123).
@@ -497,7 +499,7 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142). In out
 | 21 Dec to 3 Jan | A12+A11, A14, A15, A17. Part B's core read path; Cloudflare rules, compat rewrites, `backend.` and Logpush. |
 | Week of 4 Jan | A16 (moved before the switchover, round 153). Part B's stats page and embeds on the new files. Basic load test, a switchover dry run on staging, go/no-go. |
 | **16-17 Jan** | **Switchover.** If bucket 1 slips, move to 30-31 January rather than cut more. |
-| 18 Jan to 6 Feb | A13, rest of A18. Polling-day alarms and paging, Web Vitals, sizing load test. |
+| 18 Jan to 6 Feb | A13, rest of A18. The `elections.json` Cronitor check, Web Vitals, sizing load test. |
 | ~6-13 Feb | NSW submissions open. |
 | ~20 Feb | NSW polling places loaded (staging, then production). |
 | 20-21 Feb | Polling-day dress rehearsal on staging, including a federal-size load. |
@@ -538,7 +540,6 @@ Tabs open across the switchover still run the old code and get errors until relo
 
 | Item | Waiting on |
 |---|---|
-| **Phone push channel** for the polling-day pages (round 110) | A decision; skipped twice so far |
 | **Election-period database:** RDS or DigitalOcean Managed PostgreSQL, and its size (rounds 94-95, 102-103) | Federal 2025's CloudWatch figures (inputs §7); needed before the federal election, not NSW |
 | **Ops dashboard design:** a collector plus a static page behind Access is recommended, not decided (rounds 96-97, 101, 123) | The maintainer pushing the dashboard branch for review |
 | **Logpush on our account:** HTTP requests dataset, S3 destination, and whether a payment method is needed (round 145) | The maintainer's dashboard check (inputs §9) |
@@ -546,13 +547,12 @@ Tabs open across the switchover still run the old code and get errors until relo
 | **Brotli to gzip:** whether Cloudflare re-encodes br as gzip for gzip-only clients (round 126) | The part D staging check (either outcome is readable) |
 | **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
 | **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time) |
-| **Python version if part C lands for NSW** | Part C's functions were to match Django on Python 3.12, but A2 is deferred (round 116) |
-| **Discord alarm scope** (round 81) | The maintainer's review of the code each alarm adds |
+| **Privacy Act small-business exemption** (inputs §5) | The maintainer's answer. It matters more now that access logs with IPs are kept forever (round 145) |
 
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.
 - Everything public is precomputed; anything that isn't needs a function.
-- Publishing stops if Django is down; it's alarmed, not prevented.
+- Publishing stops if Django is down; it's watched, not prevented (no publish-lag alarm for NSW, round 155).
 - In the NSW baseline, submissions and edits fail during an outage. Admin is unavailable during an outage.
 - Redis, the RQ worker and rq-dashboard stay through NSW. Memcached goes at the switchover.
 - No rollback to Django for reads after the switchover.

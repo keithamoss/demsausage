@@ -38,7 +38,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | A18 other small fixes | 2 | Tiny; the dry-run removal follows A11 |
 | A3 client IP helper | 1 | Today's parsing 500s on any extra proxy hop or a missing header; writes move to `backend.` at the switchover (doc 15 §6.0) |
 | A11 after-commit queueing and data version | 1 | Publishing correctness |
-| A12 publish-state columns | 1 | A11, A14 and the lag alarm need them |
+| A12 publish-state columns | 1 | A11, A14 and the publish-lag runbook command need them |
 | A14 publisher, sinks, `elections.json` | 1 | The switchover itself |
 | A15 points and card files | 1 | The switchover itself. **Defer content-hashing:** write each version's card files in full (already on the cut list) |
 | A17 backfill (publish every past election) | 1 | Past elections, permalinks and embeds need files. Its `--diff` runs once A16 lands, still before the switchover |
@@ -58,7 +58,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | D: account, state, OIDC, data and site buckets, CloudFront and its function, Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname, Logpush | 1 | The switchover itself |
 | D: basic load test (read burst, submissions through Django) | 1 | Keep |
 | D: shadow mode, extended load-test scenarios | **3** | Already on the cut list |
-| D: polling-day alarms and paging (round 110) | 2 | Needed by polling day, not the switchover |
+| D: the `elections.json` Cronitor check | 2 | Needed by polling day, not the switchover. Other alarms and paging wait until after NSW (round 155) |
 | D: Sentry Web Vitals (round 109) | 2 | Small |
 | D: sizing load test on a production-sized clone (round 104) | 2 | Decides the NSW resize |
 
@@ -73,7 +73,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17, A22 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
 | 4 Jan | A16 (moved before the switchover, round 153) | Stats page and embeds on the new files; basic load test, a switchover dry run on staging, go/no-go |
 | 16-17 Jan | **Switchover** | |
-| 18 Jan to 6 Feb | A13, rest of A18 | Polling-day alarms and paging, Web Vitals, sizing load test |
+| 18 Jan to 6 Feb | A13, rest of A18 | The `elections.json` Cronitor check, Web Vitals, sizing load test |
 | After NSW | A2, A8 | Shadow mode, extended load tests, content hashing, share card |
 
 **Dependencies:**
