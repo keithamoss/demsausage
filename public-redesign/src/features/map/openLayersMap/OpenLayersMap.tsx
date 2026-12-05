@@ -296,7 +296,7 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 		}
 
 		clearTimeout(this.wheelEventEndTimeout);
-		this.wheelEventEndTimeout = setTimeout(() => {
+		this.wheelEventEndTimeout = window.setTimeout(() => {
 			if (this.props.onWheelEnd !== undefined) {
 				this.props.onWheelEnd();
 				this.wheelEventEndTimeout = undefined;
