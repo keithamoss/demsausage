@@ -227,8 +227,16 @@ def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
 
     set_versions(NSW, 3, published_version=2)
 
-    with pytest.raises(OSError):
+    with (
+        pytest.raises(OSError),
+        patch("demsausage.app.sausage.publishing.logger") as logger,
+    ):
         publish_election(NSW, sink=FailingSink(str(tmp_path)), now=NOW)
+
+    failed = json.loads(logger.error.call_args.args[0])
+    assert failed["event"] == "publish_failed"
+    assert failed["error"] == "OSError: disk full"
+    assert set(failed["timings"]) == {"query", "build", "upload"}
 
     election = Elections.objects.get(id=NSW)
     assert election.last_publish_error == "OSError: disk full"

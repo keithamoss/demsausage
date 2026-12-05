@@ -424,8 +424,20 @@ def publish_election(
             last_publish_error="",
         )
     except Exception as err:
-        Elections.objects.filter(id=election_id).update(
-            last_publish_error=f"{type(err).__name__}: {err}"
+        error = f"{type(err).__name__}: {err}"
+        Elections.objects.filter(id=election_id).update(last_publish_error=error)
+        # Failed runs get their log line too, with the stages that finished.
+        logger.error(
+            json.dumps(
+                {
+                    "event": "publish_failed",
+                    "election_id": election_id,
+                    "version": version,
+                    "error": error,
+                    "timings": timings,
+                    "total": round(time.monotonic() - started, 3),
+                }
+            )
         )
         raise
 
