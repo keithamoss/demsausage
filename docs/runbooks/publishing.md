@@ -56,16 +56,33 @@ python manage.py backfill --sink s3 --force --json
 
 ### Checking the compat copies (`--diff`)
 
-Before the switchover (it's on the go/no-go list), check the `/api/0.1` copies against Django's live views:
+Before the switchover (it's on the go/no-go list), check the `/api/0.1` copies against what Django's old public views return. A25 removed those views and their routes; `--diff` rebuilds their responses from the same queries and serializers, and the stats with the stats view's own code:
 ```
 python manage.py backfill --sink s3 --diff
 ```
-- Publishes nothing, so the worker can keep running, but the live map, export and election list views it calls write their responses into memcached as they always do (a federal-size run can evict other entries); run it after the backfill, with no publishes pending, or a newer change shows up as a difference. `--sink` must still match `PUBLISH_SINK`.
-- For each public election it reads `map/{id}.json`, `export/{id}.json` and `elections/{id}/stats.json` from the sink and compares each, byte for byte, with the live view's response; then `elections/public.json` and `elections/upcoming.json`. A hidden, test or deleted election's map, export or stats copy is reported as `unexpected` (deleting an election leaves its copies in the bucket). Map images aren't compared.
+- Publishes nothing, so the worker can keep running; run it after the backfill, with no publishes pending, or a newer change shows up as a difference. `--sink` must still match `PUBLISH_SINK`.
+- For each public election it reads `map/{id}.json`, `export/{id}.json` and `elections/{id}/stats.json` from the sink and compares each, byte for byte, with the old view's response; then `elections/public.json` and `elections/upcoming.json`. A hidden, test or deleted election's map, export or stats copy is reported as `unexpected` (deleting an election leaves its copies in the bucket). Map images aren't compared.
 - The documented differences are ignored: booths in id order, no `stall_source`, no test elections in `public`, and `upcoming` is compared only on hidden elections from today (Perth) to 12 weeks out (the view has no lower bound, the copy no upper one).
 - Prints a JSON report (indented; one line with `--json`): `files_compared` and `differences`, each with the `key` and `missing`, `unexpected` or `changed`. A changed file lists up to 20 changed paths (such as `features[id=12].properties.stall`) and the full count; it never prints values. A changed file with no paths has the same JSON rendered differently. The command exits non-zero if anything differs; explain each difference in the rehearsal notes.
 
 ## Settings
 
-- `PUBLISH_TO_SINK=true` turns the publisher on (default off). Off, the job writes memcached as before; production stays off until the switchover. In dev, add it to `secrets/dev/sausage-web.dev.env` once the public site reads `/data/` (part B); before that, the current site still needs memcached.
+- The publisher is always on (A25 removed the `PUBLISH_TO_SINK` switch and memcached). Every publish job and map screenshot writes through the sink below. In dev, the public site needs part B's `/data/` reads: the old `map/`, `export/` and election list routes are gone.
 - `PUBLISH_SINK` is `local` (a folder, `PUBLISH_LOCAL_FOLDER`, served by the dev `data_nginx` service at `/data/`) or `s3` (`PUBLISH_S3_BUCKET`, `PUBLISH_S3_PREFIX`; credentials from boto3's default chain).
+
+## The switchover clean-up (A25)
+
+A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/`, `nearby/`, `nearby_bbox/` and `elections/{id}/stats/`) now need a login. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
+
+**Two steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
+
+- **Step 6, the restart** of the Django, worker and cron containers on the new images: there's no `PUBLISH_TO_SINK` to set any more, because the new image always publishes. So don't restart them before the backfill (step 4) is done. From then on the old site's lookups need a login.
+- **Step 10, the VM clean-up, in this order.** The hand-maintained public server blocks `include /etc/nginx/django_memcached.conf`, which the new nginx image no longer has, so nginx won't start until they're gone:
+  1. Remove the public server blocks (the ones with that `include`) from the VM's nginx config. Keep the admin and `backend.` blocks (`backend_server.conf`, A23).
+  2. Pull and start the new nginx image, then check it: `docker exec <nginx container> nginx -t`.
+  3. Stop and remove the `memcached` container and its service in `keithamoss/digitalocean-stack`, and drop `MEMCACHED_LOCATION` and `PUBLISH_TO_SINK` from the secrets env file.
+  4. Pause the Cronitor `lookup/` check: the lookup now needs a login.
+
+**At the rehearsal, the same on the Pi** (D12 step 3): once A25 merges into `staging`, remove the Pi's public server blocks before the new nginx image starts, then stop memcached there.
+
+The election stats cache stays, on Django's local-memory cache: each process keeps its own copy for an hour, and a restart clears it.

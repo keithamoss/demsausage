@@ -58,7 +58,6 @@ if [ "$CMD" = "python_rq_supervisord" ]; then
   waitforredis
   echo "[Run] Starting python_rq_supervisord"
 
-  python /app/demsausage/rq/init.py
   /usr/bin/supervisord -c /app/demsausage/rq/supervisord.dev.conf
   exit
 fi

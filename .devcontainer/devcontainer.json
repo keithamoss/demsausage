@@ -5,8 +5,6 @@
   "runServices": [
     "db",
     "redis",
-    "memcached",
-    "memcached_gui",
     "django",
     "python_rq_worker",
     "rq_dashboard",
