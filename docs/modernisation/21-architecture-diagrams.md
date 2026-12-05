@@ -500,6 +500,7 @@ sequenceDiagram
   participant VM as Web server and API<br/>[nginx, Django on the VM]
   participant CR as Cronitor
   participant SE as Sentry
+  participant DC as Discord
 
   Note over VM: The VM or Postgres is down
   P->>CF: Requests elections.json and version files
@@ -513,8 +514,12 @@ sequenceDiagram
   CF-->>P: Cloudflare error page (5xx)
   P-)SE: Reports the failed submission
   CR->>CF: Checks elections.json and a map image
-  CF-->>CR: Both still served from S3, so no alert
-  Note over P,SE: Admin and submissions stay down until the VM is back. Nothing new is published, so the map stays at the last version.
+  CF-->>CR: Both still served from S3, so they pass
+  CR->>CF: Checks /api/0.1/health/ (backend.)
+  CF-xVM: Can't connect
+  CF-->>CR: 5xx, so the health check fails
+  CR-)DC: Alerts the maintainers
+  Note over P,DC: Admin and submissions stay down until the VM is back. Nothing new is published, so the map stays at the last version.
 ```
 
 Both S3-served Cronitor checks keep passing during a VM outage, and the map image alarm runs on the VM itself. So a third Cronitor check hits a health route on `backend.` that touches the database, and alerts Discord within about 5 minutes (doc 20 §10 question 9, D13 and A23).
