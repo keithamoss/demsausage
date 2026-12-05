@@ -362,6 +362,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 **Acceptance:**
 - Tests show no job is queued when the transaction rolls back, and that the job sees the committed data.
+- A test that approving an unofficial stall, which creates a polling place (`stall_unofficial_views.py:257`), queues exactly one publish after commit (round 121). Before the NSW load, booths arrive this way.
 - Existing dedup (same job name and meta) still applies.
 
 **Depends on:** A12 (the column). They can be one PR if small.

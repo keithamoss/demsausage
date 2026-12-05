@@ -770,6 +770,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **The polling-day runbook is phone-friendly Markdown** in `docs/runbooks/`: short numbered steps and copy-paste commands, readable on GitHub mobile. `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` fold into one election runbook (before, polling day, after), and the old files point to it.
   - **NSW polling places are probably loaded about 5 weeks before polling day** (around 20 February 2027). That's after the switchover and after submissions open. So **the first big real load goes through `publish_election()` on production,** in the same week as the dress rehearsal (20-21 February) and just before the end-of-February freeze. The rehearsal should include a federal-size load on staging, run before the real one.
   - **Correction: Mapa itself stays serverless;** only the database it shares with Democracy Sausage moves to the Pi.
+- **Round 121:**
+  - **Before the NSW load, stalls come in through the usual unofficial-stalls path:** admin approval creates the polling place (`stall_unofficial_views.py:257`). The `PollingPlaces` post-save signal already queues a publish (`signals.py`), so the new path publishes these early booths with no extra work. A11 includes a test for this path.
+  - **The NSW load runs on staging first, then production, the same day,** with the same file, comparing published files and timings.
+  - **Fixes to loading and publishing are exempt from the end-of-February freeze;** it blocks features, not those fixes.
+  - **No NSW-specific features:** the loader handles it like other state elections.
 
 
 | Option | Per month | ~3 months |
