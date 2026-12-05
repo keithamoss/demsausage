@@ -55,6 +55,8 @@ To require TLS:
 
 If Django can't connect after step 3, remove the line and recreate the containers again to go back to `prefer`.
 
+**The `backend.` host (A23):** staging's `sausage-web.env` sets `PUBLIC_API_BASE_URL=https://staging-backend.democracysausage.org/api`, and its `ALLOWED_HOSTS_AND_WHITELIST` lists `https://staging-backend.democracysausage.org` the site's origin `https://staging.democracysausage.org` and the local dev origin `https://public.test.democracysausage.org` (so a local build can post to `staging-backend.`, B8). Production's, from the switchover window: `PUBLIC_API_BASE_URL=https://backend.democracysausage.org/api`, with `https://backend.democracysausage.org`, `https://democracysausage.org` and `https://preview.democracysausage.org` (until `preview.` goes) in the list. That one variable feeds `ALLOWED_HOSTS`, the CORS origins and the CSRF origins. Installing the server block: [`docs/runbooks/backend-host.md`](docs/runbooks/backend-host.md).
+
 ## Redis
 
 Redis runs the official `redis:6.2` image (A18), replacing `bitnami/redis:6.2-debian-10`, which can no longer be pulled. Its compose service needs:
