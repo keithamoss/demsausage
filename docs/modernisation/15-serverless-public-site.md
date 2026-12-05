@@ -786,6 +786,18 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **A hosted dashboard collector for NSW is nice to have, not essential:** the laptop script is the fallback. It goes after bucket 2 work, only if there's room in February.
   - **Election-month costs are checked by hand** by the maintainer, on top of the anomaly alert.
 - **Round 124:** **no format version in the published files**: the site and its data path deploy together, so they can't drift apart. **The publisher is tested with golden files:** a small fixture election is published to the local sink, and every file is compared byte for byte with checked-in expected output, so any shape change shows in the PR diff. Brotli serving and the Terraform layout are being discussed.
+- **Round 125: brotli serving and the Terraform layout.**
+  - **Site files are stored as brotli-11 only** (`Content-Encoding: br`). **The `/api/0.1` compatibility copies are stored uncompressed,** and Cloudflare compresses them to whatever each client accepts. Checked on 2026-12-05:
+    - **What the app needs:** `public-redesign` builds with Vite 6.1 (lockfile) and no `build.target` or legacy plugin. Vite 6's default `modules` target is `es2020, edge88, firefox78, chrome87, safari14` (from Vite 6.4.6's `ESBUILD_MODULES_TARGET`, unchanged across 6.x). So the app's JavaScript already needs at least Chrome 87, Firefox 78, Edge 88 or Safari 14 (iOS 14). The `browserslist` in `package.json` is left over from Create React App; Vite ignores it.
+    - **When browsers got brotli** (caniuse data, `caniuse-lite` 1.0.30001830): Chrome 50, Firefox 44, Edge 15, Safari and iOS Safari 11, Samsung Internet 5. Android's old stock browser (4.4) and Opera Mini never got it, and can't run the app's JavaScript either. Every engine got brotli years before it could run the app, so **any device that can run today's site can decode brotli.**
+    - **Older mobiles:**
+      - iPhones stuck on iOS 12 (5s, 6) have brotli but are already below the app's Safari 14 floor, today, independent of this change.
+      - Android Chrome and WebView update separately from the OS, and versions still installed on old devices (Android 7-9) are far past Chrome 50.
+      - Samsung Internet 5+ has brotli.
+    - **The rest** (proxies or antivirus that strip `Accept-Encoding`, scripts, very old clients) is covered by Cloudflare. Its content-compression docs (developers.cloudflare.com, "Content compression", updated 25 November 2026) say it "can receive content from your origin server with Brotli or Gzip compression and serve it to visitors uncompressed (or vice versa)", and keeps br end to end only when "the visitor browser (or client) supports the compression algorithm". So a client that doesn't send `br` gets the file decompressed at the edge.
+    - **Two conditions to keep:** never set `Cache-Control: no-transform` on site files (it stops Cloudflare converting), and keep Cloudflare features that rewrite content (Rocket Loader, Email Obfuscation, Automatic HTTPS Rewrites and the others in that doc) off for `/data/*`.
+    - **Staging check (part D):** `curl` a card file with no `Accept-Encoding`, with `gzip` only, and with `br`. Expect plain JSON, gzip and br respectively.
+  - **Terraform: shared modules plus one root folder per environment** (`infra/modules/`, `infra/envs/staging`, `infra/envs/production`, `infra/bootstrap`, `infra/account`), each with its own state, following HashiCorp's guidance that workspaces don't suit environments with separate credentials.
 
 
 | Option | Per month | ~3 months |
