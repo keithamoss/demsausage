@@ -1,0 +1,70 @@
+name: Site deploy
+
+# Deploys public-redesign to the environment's S3 site bucket on merge (doc 15 §7.4, doc 20 D7).
+# Separate from the Django and Terraform workflows (round 145). CloudFront and Cloudflare follow
+# the uploaded Cache-Control headers, so there's no cache purge (round 158).
+on:
+  push:
+    branches: [staging, production]
+    paths:
+      - 'public-redesign/**'
+      - '.github/workflows/site_deploy.yml'
+      - '.github/scripts/site_deploy.sh'
+
+# One deploy per branch at a time; never cancel one halfway through its uploads.
+concurrency:
+  group: site-deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC: no long-lived AWS keys (doc 15 §7.4)
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # No `environment:` on purpose: naming one changes the OIDC subject to `environment:<name>`,
+    # and the site-deploy roles trust `ref:refs/heads/<branch>` (doc 20 D1). So the settings are
+    # repository variables, picked by branch.
+    env:
+      SITE_BUCKET: ${{ github.ref_name == 'production' && vars.SITE_BUCKET_PRODUCTION || vars.SITE_BUCKET_STAGING }}
+      SITE_DEPLOY_ROLE_ARN: ${{ github.ref_name == 'production' && vars.SITE_DEPLOY_ROLE_ARN_PRODUCTION || vars.SITE_DEPLOY_ROLE_ARN_STAGING }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: public-redesign/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+          cache: pnpm
+          cache-dependency-path: public-redesign/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: public-redesign
+        run: pnpm install --frozen-lockfile
+
+      # The existing frontend env secrets carry the Sentry, Mapbox and site settings, as in the
+      # Docker builds; the Sentry Vite plugin uploads the release's sourcemaps during the build.
+      # VITE_API_BASE_URL is set here because it's the write base on backend. (B1, round 148);
+      # process env takes priority over .env files in Vite.
+      - name: Build
+        working-directory: public-redesign
+        env:
+          FRONTEND_ENV: ${{ github.ref_name == 'production' && secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_PRODUCTION_ENV || secrets.SAUSAGE_PUBLIC_REDESIGN_FRONTEND_STAGING_ENV }}
+          VITE_API_BASE_URL: ${{ github.ref_name == 'production' && 'https://backend.democracysausage.org/api' || 'https://staging-backend.democracysausage.org/api' }}
+          # Avoid JavaScript heap out of memory errors from Vite (as in build.sh)
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          printf '%s\n' "$FRONTEND_ENV" > .env.production.local
+          pnpm run build
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.SITE_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: Upload to the site bucket
+        run: bash .github/scripts/site_deploy.sh public-redesign/build "$SITE_BUCKET"
