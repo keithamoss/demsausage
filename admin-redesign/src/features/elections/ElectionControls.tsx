@@ -13,7 +13,7 @@ import {
 } from '@mui/material';
 import { useNotifications } from '@toolpad/core';
 import React, { useCallback, useEffect, useState } from 'react';
-import { type Election, useClearElectionMapDataCacheMutation } from '../../app/services/elections';
+import { type Election, useRepublishElectionMutation } from '../../app/services/elections';
 import { DialogWithTransition } from '../../app/ui/dialog';
 import { getAPIBaseURL } from '../../app/utils';
 import ElectionLoadPollingPlaces from './ElectionLoadPollingPlaces';
@@ -59,14 +59,13 @@ export default function ElectionControls(props: Props) {
 	// ######################
 
 	// ######################
-	// Map Data Cache Clearing
+	// Republish
 	// ######################
-	const onClickRefreshMapData = () => {
-		clearMapDataCache(election.id);
+	const onClickRepublish = () => {
+		republishElection(election.id);
 	};
 
-	const [clearMapDataCache, { isLoading: isMapDataCacheClearingLoading, isSuccess: isMapDataCacheClearingSuccessful }] =
-		useClearElectionMapDataCacheMutation();
+	const [republishElection, { isSuccess: isRepublishSuccessful }] = useRepublishElectionMutation();
 
 	// We need to use the useEffect approach, rather than the
 	// naked if approach (below) because otherwise this will
@@ -74,15 +73,15 @@ export default function ElectionControls(props: Props) {
 	// at the same time, which causes React to complain about
 	// updating a component while another is being rendered.
 	useEffect(() => {
-		if (isMapDataCacheClearingSuccessful === true) {
-			notifications.show('Polling place data is being regenerated! 🌭🎉', {
+		if (isRepublishSuccessful === true) {
+			notifications.show('The election is being republished! 🌭🎉', {
 				severity: 'success',
 				autoHideDuration: 6000,
 			});
 		}
-	}, [isMapDataCacheClearingSuccessful, notifications.show]);
+	}, [isRepublishSuccessful, notifications.show]);
 	// ######################
-	// Map Data Cache Clearing (End)
+	// Republish (End)
 	// ######################
 
 	return (
@@ -129,12 +128,12 @@ export default function ElectionControls(props: Props) {
 							</ListItemButton>
 						</ListItem>
 
-						<ListItem disablePadding onClick={onClickRefreshMapData}>
+						<ListItem disablePadding onClick={onClickRepublish}>
 							<ListItemButton>
 								<ListItemIcon>
 									<Refresh />
 								</ListItemIcon>
-								<ListItemText primary="Refresh map data" />
+								<ListItemText primary="Republish" />
 							</ListItemButton>
 						</ListItem>
 					</List>
