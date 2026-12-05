@@ -159,7 +159,8 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - **Add a `generate_synthetic_data` management command:**
   - Federal-size by default: about 7,000 booths across all states, about 3,600 stalls with history rows, plus realistic noms, divisions and opening hours.
   - Booth positions come from the public Federal 2025 map file, passed in as a path or downloaded once (positions only, not committed). All names, addresses, stall text and people are generated (round 142).
-  - A `--small` flag (a few hundred booths) for quick dev.
+  - A `--small` flag (a few hundred booths, with made-up positions so it needs no download) for quick dev.
+- **Commit the small set as a fixture** (round 143): run `--small --seed` once and commit the output as a Django fixture (`loaddata`). Tests, the golden files and agents load it, rather than each environment regenerating it. Regenerate and recommit only when the schema or the generator changes.
   - Deterministic with `--seed`.
   - Fake names, emails and IPs from reserved ranges (`example.com`, `192.0.2.0/24`, `2001:db8::/32`).
   - Refuses to run when `ENVIRONMENT` is `PRODUCTION`.
@@ -170,6 +171,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 **Acceptance:**
 - In CI, `migrate` from an empty PostGIS database succeeds.
 - The generator runs at both sizes, and the publisher (once A14/A15 exist) publishes its output.
+- The committed small fixture loads into a freshly migrated database.
 
 **Week:** 14 Dec.
 

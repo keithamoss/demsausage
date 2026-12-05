@@ -859,6 +859,18 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Pairing the small issues:** week of 7 December: A0, A1 (with the Copilot setup and the Redis swap), A19, A7+A20. Week of 14 December: A4+A5, A9, A6+A10, A3+A21. That's 4 reviews each week.
   - **Agents open PRs as drafts** and mark them ready only after CI is green and the review agent's findings are fixed. Then the coordinating session messages the maintainer.
   - **Confirmed:** the synthetic generator places booths at **real public booth locations** (positions from the public map file, fetched or supplied at generation time, not committed). All names, text, stalls and people are fake. Realistic density matters for chunking, nearby search and the load test.
+- **Round 143:**
+  - **Test data is a committed fixture.** The small synthetic set (`--small --seed`, made-up positions) is generated once and committed as a Django fixture. Tests, golden files and agents load it; it's regenerated only when the schema or the generator changes. The federal-size set for dev and the load test is still to decide (open question).
+  - **CloudFront price class: All** (checked on the AWS pay-as-you-go pricing page, 2026-12-05). Australia and New Zealand are only in Price Class All. Price Class 100 is North America and Europe only; 200 adds Asia, Japan and India but not Australia. With 100 or 200, AWS says viewers outside the class "may experience higher latency", so Cloudflare's Sydney edge would fetch misses from overseas. The cost difference is nil here: CloudFront's always-free tier is 1 TB and 10M requests a month, and Cloudflare absorbs most traffic (7.1).
+  - **CloudFront stays** (answering "do we even need CloudFront?"). Checked on Cloudflare's docs, 2026-12-05: on the Free plan, Origin Rules can only override the destination port; Host header, SNI and DNS-record overrides are Enterprise-only. So Cloudflare Free alone can't:
+    - send `/data/*` to S3 and the write routes to another origin on the same hostname;
+    - reach a private S3 bucket over HTTPS (that needs the bucket's Host header plus request signing).
+    The alternatives were all worse:
+    - **Cloudflare straight to a public S3 bucket:** needs the website endpoint (HTTP only, so the Cloudflare-to-origin leg is unencrypted), a bucket named after the hostname, and a public bucket that anyone can hit directly, paying S3 egress.
+    - **A Worker that signs requests to S3:** Workers run before the cache on every request, and the free plan allows 100k requests a day, which polling day exceeds. That means new spend and code.
+    - **R2 instead of S3:** free egress and no second cache layer, but the data moves outside the AWS account. It also needs the write routes on a separate hostname (with CORS), and SPA fallback and the 410s done as rules. It undoes decided work for little gain.
+    CloudFront with OAC gives a private bucket, HTTPS to the origin, path routing, and a CloudFront Function for the 410s and rewrites, inside the free tier. **No Origin Shield:** Cloudflare is the real cache.
+  - **Cloudflare cache rules respect origin headers** with "use Cache-Control if present, bypass if not". The publisher sets one header per file class, and CloudFront and Cloudflare both follow it. A file with a missing header goes uncached to CloudFront, which is safe. The alternative, fixed edge TTLs in the rule, keeps TTLs visible in Terraform and immune to header bugs, but they live in two places and can serve stale unversioned files (`index.html`, the upcoming file) for the TTL. Cloudflare's docs don't say whether `stale-if-error` from the origin is honoured, so CloudFront keeps that job (7.1).
 
 
 | Option | Per month | ~3 months |
