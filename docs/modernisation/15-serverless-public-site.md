@@ -931,8 +931,14 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Cookies:** fetch's default `credentials: 'same-origin'` sends no cookies cross-origin, so public writes carry no session and DRF's CSRF check (session-authenticated users only) doesn't apply. The `X-CSRFToken` header logic finds no cookie and does nothing.
   - **Client IP:** the path is Cloudflare → nginx → Django, as today, so `CF-Connecting-IP` and nginx's Cloudflare `set_real_ip_from` list work unchanged. No visitor-IP header is needed.
   - **nginx:** one server block for `backend.` that allows only the public write routes (`/api/0.1/stalls*` and the opt-out route) and 404s everything else.
-  - **Cloudflare:** the one rate-limit rule moves to `backend.`'s write paths. The old write URLs on the public hostname return 410 from the CloudFront Function (tabs open across the switchover reload). CloudFront has no write behaviours.
+  - **Cloudflare:** the one rate-limit rule moves to `backend.`'s write paths. The old write URLs on the public hostname just 404 (round 149). CloudFront has no write behaviours.
   - **Part C:** where the write functions live (for example API Gateway on its own hostname) is decided then. The site only changes `VITE_API_BASE_URL` again.
+- **Round 149: what the CloudFront Function still does,** now that writes don't go through CloudFront:
+  1. **Query-string rewrites for the compat GETs** (`/api/0.1/map/?election_id=58` → a file path; S3 ignores query strings).
+  2. **Deep-link fallback:** known app routes get `index.html`. CloudFront's own error-page fallback would apply to the whole distribution and turn missing data files into `index.html`.
+  3. **Rejecting direct hits** without the secret header (round 146). The only other way is AWS WAF, at about US$5+ a month.
+  4. **410s, for retired third-party GET routes only.** The old write URLs on the public hostname don't get a 410 (maintainer): they fall through to a plain 404. The retired-GET 410s are kept only because the function exists anyway for 1-3; the maintainer would drop them if they were its only job.
+  - **What a CloudFront Function is:** not Lambda. It's a separate, lightweight CloudFront feature: small JavaScript (the `cloudfront-js-2.0` runtime, code up to 10 KB) running at every edge location on the request, in under a millisecond, with no network or file access and no cold starts. 2M invocations a month are free, then US$0.10 a million. Lambda@Edge is the heavier Lambda-based option (network access, more languages, slower and dearer), and isn't needed. It's unit-tested in CI and can be tested against AWS with `aws cloudfront test-function`.
 
 
 | Option | Per month | ~3 months |
