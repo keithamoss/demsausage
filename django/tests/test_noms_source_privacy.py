@@ -67,8 +67,6 @@ def stall(test_election, polling_place):
 def admin_client():
     client = APIClient()
     client.force_authenticate(user=User.objects.create_user(username="admin"))
-    # The history signal reads this header, which nginx always sets (fixed in A3).
-    client.credentials(HTTP_X_FORWARDED_FOR="192.0.2.1")
     return client
 
 
