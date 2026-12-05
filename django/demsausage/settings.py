@@ -49,6 +49,9 @@ SESSION_COOKIE_DOMAIN = get_env("SESSION_COOKIE_DOMAIN")
 CSRF_COOKIE_DOMAIN = get_env("CSRF_COOKIE_DOMAIN")
 
 CORS_ALLOW_HEADERS = default_headers + ("Content-Disposition",)
+# A23: the public site posts JSON to the `backend.` host cross-origin, so each write
+# gets a preflight. Let browsers cache it (Chrome caps this at 2 hours).
+CORS_PREFLIGHT_MAX_AGE = 7200
 
 CONN_MAX_AGE = 10
 
