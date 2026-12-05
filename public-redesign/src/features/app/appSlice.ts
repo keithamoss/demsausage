@@ -1,8 +1,8 @@
 import { type PayloadAction, createSelector, createSlice } from '@reduxjs/toolkit';
 import { values } from 'lodash-es';
 import type { Coordinate } from 'ol/coordinate';
+import type { PublishedPointsFile } from '../../app/services/publishedDataTypes';
 import type { RootState } from '../../app/store';
-import type { IMapPollingPlaceGeoJSONFeatureCollection } from '../map/mapHelpers';
 import type { IMapFilterSettings, IPollingPlace } from '../pollingPlaces/pollingPlacesInterfaces';
 
 export interface AppState {
@@ -10,7 +10,8 @@ export interface AppState {
 		[key: number]: IMapFilterSettings;
 	};
 	searchBarFilterControlState: boolean;
-	pollingPlaces: IMapPollingPlaceGeoJSONFeatureCollection | undefined;
+	/** The map's points file, as loaded by the map, for the cards and searches to reuse (B3). */
+	pollingPlaces: PublishedPointsFile | undefined;
 	mapFeatures: IPollingPlace | null | undefined;
 }
 
@@ -87,7 +88,7 @@ export const appSlice = createSlice({
 		setSearchBarFilterControlState: (state, action: PayloadAction<boolean>) => {
 			state.searchBarFilterControlState = action.payload;
 		},
-		setPollingPlaces: (state, action: PayloadAction<IMapPollingPlaceGeoJSONFeatureCollection | undefined>) => {
+		setPollingPlaces: (state, action: PayloadAction<PublishedPointsFile | undefined>) => {
 			state.pollingPlaces = action.payload;
 		},
 	},
