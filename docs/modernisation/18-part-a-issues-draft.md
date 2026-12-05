@@ -246,8 +246,8 @@ After the switchover, writes go Cloudflare → CloudFront → Cloudflare (`backe
 - Add `get_client_ip(request)` in one shared module, for example `app/sausage/request_ip.py`.
 - When the request carries the secret origin header (setting name `ORIGIN_SECRET_HEADER`, value from the environment):
   - trust `X-DS-Visitor-IP`, set by a Cloudflare transform rule on the public hostname;
-  - fall back to `CF-Connecting-IP` if that header is absent (today's direct path, and admin).
-- Without the secret header, trust `CF-Connecting-IP` as nginx does today for Cloudflare traffic, or else use `REMOTE_ADDR`.
+  - fall back to `CF-Connecting-IP` if that header is absent.
+- Without the secret header, use `REMOTE_ADDR` (as already decided). Check what that holds for admin traffic behind nginx and gunicorn today. If it's nginx's own address, configure nginx and gunicorn so it's the visitor's IP, using nginx's existing Cloudflare `set_real_ip_from` list, rather than trusting a header Django can't verify.
 - Never raise; return `None` if no IP can be found.
 - Replace the code in `signals.py` and any other place that parses `X-Forwarded-For`; grep for it.
 
