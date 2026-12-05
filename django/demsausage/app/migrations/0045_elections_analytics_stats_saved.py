@@ -10,9 +10,7 @@ class Migration(migrations.Migration):
 
     def backfill_true(apps, schema_editor):
         cursor = connection.cursor()
-        cursor.execute(
-            "UPDATE demsausage.app_elections SET analytics_stats_saved = true;"
-        )
+        cursor.execute("UPDATE app_elections SET analytics_stats_saved = true;")
 
     operations = [
         migrations.AddField(

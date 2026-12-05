@@ -15,17 +15,16 @@ from demsausage.app.enums import (
     PollingPlaceState,
     PollingPlaceStatus,
 )
-from demsausage.app.models import (
-    MetaPollingPlaces,
-    MetaPollingPlacesTasks,
-    PollingPlaces,
-)
 from demsausage.app.sausage.polling_places import find_by_distance
 
 
 def create_mpp(
-    id, name, premises, jurisdiction, overseas, geom_location, wheelchair_access
+    apps, id, name, premises, jurisdiction, overseas, geom_location, wheelchair_access
 ):
+    # A21: historical models, so a fresh database can run this migration.
+    MetaPollingPlaces = apps.get_model("app", "MetaPollingPlaces")
+    MetaPollingPlacesTasks = apps.get_model("app", "MetaPollingPlacesTasks")
+
     # Create the MPP
     mpp = MetaPollingPlaces(
         name=name,
@@ -70,6 +69,10 @@ class Migration(migrations.Migration):
     ]
 
     def populate_meta_polling_places(apps, schema_editor):
+        # A21: the historical model, not the live one, whose later columns
+        # don't exist yet at this point in a fresh database.
+        PollingPlaces = apps.get_model("app", "PollingPlaces")
+
         matched_ids = []
         output = []
 
@@ -102,6 +105,7 @@ class Migration(migrations.Migration):
 
                 # Create the MPP and its Task
                 mpp = create_mpp(
+                    apps,
                     pp.id,
                     pp.name,
                     pp.premises if pp.premises is not None else pp.name,
