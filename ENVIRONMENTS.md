@@ -48,10 +48,10 @@ To require TLS:
 
 1. On the Postgres server, check TLS is on: `psql -c 'SHOW ssl;'` should say `on`.
 2. Add `DB_SSLMODE=require` to `sausage-db.env`.
-3. Restart the Django and RQ containers.
-4. Check Django connects over TLS: `docker exec <django container> python manage.py shell -c "from django.db import connection; connection.ensure_connection(); print(connection.connection.info.ssl_in_use)"` should print `True`.
+3. Recreate the Django and RQ containers with `docker compose up -d` (from the stack's folder). A plain `docker restart` keeps the old environment, so the change wouldn't apply.
+4. Check the setting reached Django and it connects over TLS: `docker exec <django container> python manage.py shell -c "from django.conf import settings; from django.db import connection; connection.ensure_connection(); print(settings.DATABASES['default']['OPTIONS']['sslmode'], connection.connection.info.ssl_in_use)"` should print `require True`.
 
-If Django can't connect after step 3, remove the line and restart to go back to `prefer`.
+If Django can't connect after step 3, remove the line and recreate the containers again to go back to `prefer`.
 
 ## Redis
 
