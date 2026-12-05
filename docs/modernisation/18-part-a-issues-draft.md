@@ -14,6 +14,8 @@ Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are 
 - Each behaviour change comes with tests (pytest, in `django/tests/`). `ruff check` and `ruff format` must be clean.
 - Nothing may change what the public site or admin sees, unless the issue says so. Part A ships to production early, before the switchover.
 - Don't log or commit personal data: emails, IPs, or `stall.source` values.
+- Agents never get staging or production credentials (round 119).
+- Where behaviour changes, update `ARCHITECTURE.md` and the runbook in the same PR (round 119).
 
 ---
 
@@ -136,6 +138,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - Install with `uv sync --frozen` and run `pytest` and `ruff check`.
 - Cache uv.
 - Give the workflow read-only `permissions:`.
+- Add `.github/workflows/copilot-setup-steps.yml` with the same Postgres/PostGIS and Redis services and `uv sync`, so GitHub Copilot's agent can run the tests (round 119).
 
 **Acceptance:**
 - The workflow passes on `staging` as it stands.

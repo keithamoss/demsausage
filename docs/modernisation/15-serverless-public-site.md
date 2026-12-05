@@ -761,6 +761,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **At most 2-3 build sessions run at once.**
   - **Ready PRs are announced in the coordinating session,** with the PR link and what to check, plus GitHub's review request.
   - **Every agent PR gets an agent code review first,** and its findings are fixed before the maintainer reviews it.
+- **Round 119:**
+  - **Protecting the `staging` branch is decided after NSW.**
+  - **A `copilot-setup-steps` workflow goes in the A1 PR,** reusing A1's Postgres/PostGIS and Redis services so Copilot can run the tests itself.
+  - **Build agents never get staging or production credentials:** anything touching real infrastructure goes through CI or the maintainer.
+  - **Each PR updates `ARCHITECTURE.md` and the runbook where behaviour changes;** doc 15 stays the design record.
 
 
 | Option | Per month | ~3 months |
