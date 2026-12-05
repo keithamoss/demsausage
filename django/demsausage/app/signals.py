@@ -77,6 +77,18 @@ def clear_elections_json(sender, instance, created, **kwargs):
     clear_elections_cache()
 
 
+@receiver(post_save, sender=Elections)
+def publish_election_on_save(sender, instance, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
+    # A14: only the publish worker writes elections.json, so a save queues a
+    # publish rather than building the file here. The worker writes the
+    # publish columns with .update(), which doesn't fire this signal.
+    queue_election_publish(instance.id)
+
+
 @receiver(post_save, sender=User)
 def create_user(sender, instance, created, **kwargs):
     # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.

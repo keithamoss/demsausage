@@ -150,5 +150,7 @@ def test_saving_a_stale_election_keeps_the_publish_state(synthetic_small, delay)
 
     election = Elections.objects.get(id=NSW_ELECTION_ID)
     assert election.polling_places_loaded is False
-    assert election.data_version == 1
+    # 1 from the approval, plus 1 from the save itself (A14 queues a publish on
+    # every election save); the stale 0 was not written back.
+    assert election.data_version == 2
     assert election.data_changed_at is not None

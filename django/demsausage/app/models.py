@@ -1,6 +1,3 @@
-from datetime import datetime
-
-import pytz
 from django.contrib.auth.models import User
 from django.contrib.gis.db import models
 from django.contrib.postgres.indexes import GinIndex
@@ -144,9 +141,6 @@ class Elections(models.Model):
                 and field.name not in ELECTION_PUBLISH_STATE_FIELDS
             ]
         super().save(*args, **kwargs)
-
-    def is_active(self):
-        return datetime.now(pytz.utc).date() <= self.election_day.date()
 
 
 class PollingPlaceFacilityType(models.Model):
