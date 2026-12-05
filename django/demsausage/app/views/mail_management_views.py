@@ -16,6 +16,27 @@ from demsausage.app.serializers import MailgunEventsSerializer
 from demsausage.util import get_or_none
 
 
+def _parse_timestamp(value: object) -> int | None:
+    """Read a Mailgun webhook timestamp: an integer, or a string of digits.
+
+    Returns None for anything else (fractions, booleans, missing or junk values),
+    so the webhook can reject it with a 406.
+
+    Example: _parse_timestamp("1733411755") == 1733411755; _parse_timestamp(1.5) is None
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        try:
+            return int(value)
+        except ValueError:
+            # More digits than Python will convert from a string.
+            return None
+
+    return None
+
+
 class MailManagementViewSet(viewsets.ViewSet):
     schema = None
     permission_classes = (AllowAny,)
@@ -60,16 +81,13 @@ class MailManagementViewSet(viewsets.ViewSet):
 
         signature_data = request.data.get("signature", None)
         if isinstance(signature_data, dict):
-            try:
-                timestamp = int(signature_data.get("timestamp"))
-            except (TypeError, ValueError, OverflowError):
-                timestamp = None
+            timestamp = _parse_timestamp(signature_data.get("timestamp"))
             token = signature_data.get("token")
             signature = signature_data.get("signature")
 
         event_data = request.data.get("event-data", None)
-        if isinstance(event_data, dict):
-            event_type = event_data.get("event")
+        if isinstance(event_data, dict) and isinstance(event_data.get("event"), str):
+            event_type = event_data["event"] or None
 
         if (
             timestamp is None

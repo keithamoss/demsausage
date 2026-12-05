@@ -91,6 +91,24 @@ def test_webhook_with_valid_signature_is_recorded(mailgun_key):
             id="infinite-timestamp",
         ),
         pytest.param(_webhook_body(10**400), id="huge-timestamp"),
+        # A fresh fractional timestamp, signed for its integer part.
+        pytest.param(
+            _webhook_body(
+                int(time.time()) + 0.5,
+                signature=generate_signature("x", f"{int(time.time())}synthetic-token"),
+            ),
+            id="fractional-timestamp",
+        ),
+        *[
+            pytest.param(
+                {
+                    **_webhook_body(str(int(time.time()))),
+                    "event-data": {"event": event},
+                },
+                id=f"bad-event-{name}",
+            )
+            for name, event in [("empty", ""), ("object", {}), ("list", [])]
+        ],
         pytest.param({}, id="empty"),
         pytest.param([], id="list-body"),
     ],
