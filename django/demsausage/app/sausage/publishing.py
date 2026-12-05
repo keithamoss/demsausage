@@ -63,7 +63,7 @@ CARD_FILE_SIZE = 100
 PRUNE_AFTER = timedelta(hours=24)
 
 # A version folder's name, v{n}-{yyyymmddHHMMSS} (round 158).
-VERSION_FOLDER_NAME = re.compile(r"^v\d+-(\d{14})$")
+VERSION_FOLDER_NAME = re.compile(r"^v(\d+)-(\d{14})$")
 
 
 class Sink(Protocol):
@@ -477,30 +477,37 @@ def build_points_and_cards(booths: list[PollingPlaces]) -> tuple[dict, dict]:
     return points, cards
 
 
-def _folder_published_at(name: str) -> datetime | None:
+def _folder_order(name: str) -> tuple[datetime, int] | None:
     """
-    Return a version folder's publish time from its name, or None if the
-    name isn't a version folder's.
+    Return a version folder's (publish time, version) from its name, or None
+    if the name isn't a version folder's.
+
+    Folders sort by this: times are whole seconds, so a small election can
+    publish twice in one second, and the version breaks the tie (as a number,
+    so v10 comes after v9).
 
     Example:
-        >>> _folder_published_at("v143-20270116093012")
-        datetime.datetime(2027, 1, 16, 9, 30, 12, tzinfo=datetime.timezone.utc)
+        >>> _folder_order("v143-20270116093012")
+        (datetime.datetime(2027, 1, 16, 9, 30, 12, tzinfo=datetime.timezone.utc), 143)
     """
     match = VERSION_FOLDER_NAME.match(name)
     if not match:
         return None
-    return datetime.strptime(
-        match.group(1), publish_keys.VERSION_FOLDER_TIMESTAMP_FORMAT
+    published = datetime.strptime(
+        match.group(2), publish_keys.VERSION_FOLDER_TIMESTAMP_FORMAT
     ).replace(tzinfo=timezone.utc)
+    return published, int(match.group(1))
 
 
-def _version_folders(sink: Sink, election_folder: str) -> list[tuple[datetime, str]]:
-    """Return an election's version folders as (publish time, name), oldest first."""
+def _version_folders(
+    sink: Sink, election_folder: str
+) -> list[tuple[tuple[datetime, int], str]]:
+    """Return an election's version folders as ((time, version), name), oldest first."""
     folders = []
     for name in sink.list_folders(election_folder):
-        published = _folder_published_at(name)
-        if published:
-            folders.append((published, name))
+        order = _folder_order(name)
+        if order:
+            folders.append((order, name))
     return sorted(folders)
 
 
@@ -511,7 +518,7 @@ def _delete_folder(sink: Sink, folder: str) -> None:
 
 
 def _delete_unlisted_versions(
-    sink: Sink, election_id: int, previous_published_at: datetime | None
+    sink: Sink, election_id: int, previous: tuple[datetime, int] | None
 ) -> None:
     """
     Delete an election's version folders newer than its listed version.
@@ -519,32 +526,32 @@ def _delete_unlisted_versions(
     Only a failed publish leaves one: it uploaded, but `elections.json` never
     named it. Left there, pruning would take it for a successor and cut the
     listed version's 24 hours short. This runs before the upload, while
-    `previous_published_at` still names what `elections.json` lists, so a
-    later failure can't make an unlisted folder look listed.
+    `previous` still names what `elections.json` lists, so a later failure
+    can't make an unlisted folder look listed.
 
     The sink's `elections.json` decides what's listed when it has the
     election: a run may have written it and died before recording that in
     Postgres, and a staging refresh restores Postgres columns that don't match
-    the bucket. `previous_published_at` is used only when it doesn't.
+    the bucket. `previous` is used only when it doesn't.
 
     Args:
         sink: where the files are.
         election_id: the election.
-        previous_published_at: `Elections.published_at` before this publish,
-            or None. If neither it nor `elections.json` names a version,
-            every folder goes.
+        previous: `(Elections.published_at, Elections.published_version)`
+            before this publish, or None if `published_at` is unset. If
+            neither it nor `elections.json` names a version, every folder goes.
     """
     # The sink's own elections.json says what's listed; Postgres is the
     # fallback when it doesn't list the election.
-    listed_at = previous_published_at
+    listed = previous
     manifest = sink.get(publish_keys.ELECTIONS)
     for entry in json.loads(manifest) if manifest else []:
         if entry["id"] == election_id:
-            listed_at = _folder_published_at(entry["version_folder"])
+            listed = _folder_order(entry["version_folder"])
 
     election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
-    for published, name in _version_folders(sink, election_folder):
-        if listed_at is None or published > listed_at:
+    for order, name in _version_folders(sink, election_folder):
+        if listed is None or order > listed:
             _delete_folder(sink, f"{election_folder}{name}/")
 
 
@@ -569,7 +576,7 @@ def _prune_superseded_versions(
     """
     election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
     folders = _version_folders(sink, election_folder)
-    for (_, name), (successor_published, _) in zip(folders, folders[1:]):
+    for (_, name), ((successor_published, _), _) in zip(folders, folders[1:]):
         if name != current and now - successor_published > PRUNE_AFTER:
             _delete_folder(sink, f"{election_folder}{name}/")
 
@@ -750,7 +757,12 @@ def publish_election(
         # Upload: the version folder, before elections.json names it. First
         # clear any folder a failed publish left (see the helper).
         if is_public:
-            _delete_unlisted_versions(sink, election_id, election.published_at)
+            previous = (
+                (election.published_at, election.published_version)
+                if election.published_at
+                else None
+            )
+            _delete_unlisted_versions(sink, election_id, previous)
         for key, body in version_files.items():
             put(key, body, CACHE_IMMUTABLE, content_encoding="br")
 
