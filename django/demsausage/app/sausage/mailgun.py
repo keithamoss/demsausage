@@ -1,10 +1,14 @@
 import hashlib
 import hmac
+import os
 import time
 from random import getrandbits
+from urllib.parse import urlparse
 
 import requests
 from django.forms.models import model_to_dict
+from django.utils.html import conditional_escape
+from django.utils.safestring import mark_safe
 from rest_framework.exceptions import APIException
 
 from demsausage.app.admin import (
@@ -19,7 +23,9 @@ from demsausage.app.enums import (
     StallTipOffSource,
 )
 from demsausage.app.sausage.polling_places import getFoodDescription
-from demsausage.util import get_env, get_url_safe_election_name
+from demsausage.util import get_env, get_url_safe_election_name, make_logger
+
+logger = make_logger(__name__)
 
 
 class MailgunException(APIException):
@@ -31,6 +37,19 @@ def create_stall_edit_url(site_url, election_name_url_safe, stall_id, token, sig
 
 
 def send(body):
+    """Send an email through Mailgun.
+
+    Outside production, only addresses in EMAIL_ALLOWLIST are sent to; the rest
+    are skipped with a log line that doesn't name them (A10). If nobody is left,
+    nothing is sent. In development the email is printed instead of sent.
+
+    Args:
+        body: Mailgun message fields, at least "to" (one address, or several
+            separated by commas), "subject" and "html".
+
+    Returns:
+        True when the email was sent, printed or skipped.
+    """
     if is_development() is True:
         print(
             f"Mailgun Dev Wrapper: Subject = {body['subject']}, To = {body['to']}, HTML = {body['html']}"
@@ -38,6 +57,28 @@ def send(body):
         return True
 
     else:
+        # A10: staging must never email real people.
+        if is_production() is False:
+            allowlist = {
+                address.strip().lower()
+                for address in get_env("EMAIL_ALLOWLIST", "").split(",")
+            }
+            recipients = [
+                address.strip() for address in body["to"].split(",") if address.strip()
+            ]
+            allowed = [
+                address for address in recipients if address.lower() in allowlist
+            ]
+
+            if len(allowed) < len(recipients):
+                logger.info(
+                    "Skipped %d email recipient(s) not in EMAIL_ALLOWLIST",
+                    len(recipients) - len(allowed),
+                )
+            if len(allowed) == 0:
+                return True
+            body = {**body, "to": ", ".join(allowed)}
+
         r = requests.post(
             get_env("MAILGUN_API_BASE_URL") + "/messages",
             auth=("api", get_env("MAILGUN_API_KEY")),
@@ -48,6 +89,8 @@ def send(body):
                 },
                 **body,
             },
+            # A10: (connect, read) seconds, so a slow Mailgun can't hang a worker.
+            timeout=(5, 10),
         )
 
         if r.status_code != 200:
@@ -58,10 +101,45 @@ def send(body):
 
 
 def get_mail_template(template_name, params=None):
-    with open(
-        "/app/demsausage/app/sausage/mail_templates/{}.html".format(template_name)
-    ) as f:
-        return f.read().format_map(params)
+    """Fill in an HTML email template from `mail_templates/`.
+
+    Every value is HTML-escaped here, the single substitution point (A6), so
+    user input such as a stall name can't add markup to the email. Values we
+    build as HTML ourselves are passed through `mark_safe()` and left as is.
+
+    Args:
+        template_name: the file name in `mail_templates/`, without ".html".
+        params: the values for the template's {PLACEHOLDERS}.
+
+    Returns:
+        The email's HTML.
+    """
+    path = os.path.join(
+        os.path.dirname(__file__), "mail_templates", f"{template_name}.html"
+    )
+    with open(path) as f:
+        return f.read().format_map(
+            {key: conditional_escape(value) for key, value in (params or {}).items()}
+        )
+
+
+def get_linkable_website(website: str) -> str:
+    """Return the stall's website if it's an http(s) URL, otherwise "".
+
+    Mail clients turn URLs into links, so only show addresses that are safe
+    to link to (A6).
+
+    Example: "https://example.com" is kept; "javascript:alert(1)" gives "".
+    """
+    try:
+        parsed = urlparse(website.strip())
+    except ValueError:
+        # Malformed URLs such as "https://[" raise here; don't let them break the email.
+        return ""
+
+    if parsed.scheme.lower() in ("http", "https") and parsed.hostname:
+        return website
+    return ""
 
 
 def send_stall_submitted_email(stall):
@@ -86,7 +164,7 @@ def send_stall_submitted_email(stall):
                 "STALL_NAME": stall.name,
                 "STALL_DESCRIPTION": stall.description,
                 "STALL_OPENING_HOURS": stall.opening_hours,
-                "STALL_WEBSITE": stall.website,
+                "STALL_WEBSITE": get_linkable_website(stall.website),
                 "DELICIOUSNESS": getFoodDescription(stall),
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
@@ -180,7 +258,7 @@ def send_stall_approved_email(stall):
                 "STALL_NAME": stall.name,
                 "STALL_DESCRIPTION": stall.description,
                 "STALL_OPENING_HOURS": stall.opening_hours,
-                "STALL_WEBSITE": stall.website,
+                "STALL_WEBSITE": get_linkable_website(stall.website),
                 "DELICIOUSNESS": getFoodDescription(stall),
                 "STALL_PERMALINK": "{site_url}/{election_name}/stalls/{stall_id}".format(
                     site_url=get_env("PUBLIC_SITE_URL"),
@@ -317,7 +395,10 @@ def get_edited_stall_promotion_html(stall, promote_text):
         return ""
 
     permalink = get_stall_permalink(stall)
-    return f'<strong>Promoting your stall</strong>\n<br />\n{promote_text} <a href="{permalink}">{permalink}</a>\n<br />\n<br />\n'
+    # Built here from our own URL, so it's marked safe to skip escaping in get_mail_template.
+    return mark_safe(
+        f'<strong>Promoting your stall</strong>\n<br />\n{promote_text} <a href="{permalink}">{permalink}</a>\n<br />\n<br />\n'
+    )
 
 
 def send_stall_edited_email(stall):
@@ -340,7 +421,7 @@ def send_stall_edited_email(stall):
                 "STALL_NAME": stall.name,
                 "STALL_DESCRIPTION": stall.description,
                 "STALL_OPENING_HOURS": stall.opening_hours,
-                "STALL_WEBSITE": stall.website,
+                "STALL_WEBSITE": get_linkable_website(stall.website),
                 "DELICIOUSNESS": getFoodDescription(stall),
                 "STALL_PROMOTION": get_edited_stall_promotion_html(
                     stall,

@@ -27,6 +27,8 @@ def send_discord_webhook_message(content):
                         "content": f"{environmentPrefix}{content}",
                     }
                 ),
+                # A10: (connect, read) seconds, so a slow Discord can't hang a worker.
+                timeout=(5, 10),
             )
         except requests.RequestException as exc:
             logger.warning("Failed to send Discord webhook (%s)", type(exc).__name__)
