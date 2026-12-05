@@ -7,6 +7,10 @@ import { reportRtkQueryRejectedAction } from './rtkQueryErrorReporting';
 export const api = createApi({
 	baseQuery: fetchBaseQuery({
 		baseUrl: `${getAPIBaseURL()}/0.1/`,
+		// Round 148: the stall writes go cross-origin to `backend.`. 'same-origin' (fetch's default, set here so it
+		// stays that way) sends no cookies there, so public writes carry no session and need no CSRF token
+		// (doc 15 §6.0). Django's CORS_ALLOW_CREDENTIALS doesn't matter for these requests.
+		credentials: 'same-origin',
 		prepareHeaders: (headers) => {
 			const token = Cookies.get('csrftoken');
 			if (token) {
