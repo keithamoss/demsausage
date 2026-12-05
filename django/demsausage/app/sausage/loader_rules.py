@@ -416,7 +416,7 @@ def _coordinate_is_valid(value: Any, low: float, high: float) -> bool:
     return math.isfinite(number) and low <= number <= high
 
 
-def row_problems(row: Row) -> list[str]:
+def row_problems(row: Row) -> list[str]:  # noqa: C901
     """Find validation problems that can be checked without the database.
 
     Args:

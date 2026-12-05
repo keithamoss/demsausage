@@ -444,7 +444,7 @@ class MetaPollingPlacesViewSet(viewsets.ModelViewSet):
         methods=["post"],
     )
     @transaction.atomic
-    def rearrange_from_mpp_review(self, request):
+    def rearrange_from_mpp_review(self, request):  # noqa: C901
         ######################
         # IMPORTANT!
         # We're using `BadRequest` throughout rather than nicer `HttpResponseBadRequest`

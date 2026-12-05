@@ -139,7 +139,7 @@ def clean_filename(filename, whitelist=None, replace=" "):
     return cleaned_filename[:char_limit]
 
 
-def merge_and_sum_dicts(dict_list):
+def merge_and_sum_dicts(dict_list):  # noqa: C901
     merged_dict = {}
 
     for d in dict_list:
