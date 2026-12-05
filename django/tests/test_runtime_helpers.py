@@ -61,6 +61,16 @@ def test_discord_webhook_preserves_environment_prefix(mocker):
     }
 
 
+def test_discord_webhook_sets_a_timeout(mocker):
+    mocker.patch.object(discord, "get_env", return_value="https://example.invalid/hook")
+    mocker.patch.object(discord, "is_production", return_value=True)
+    post = mocker.patch.object(discord.requests, "post")
+
+    discord.send_discord_webhook_message("New stall")
+
+    assert post.call_args.kwargs["timeout"] == (5, 10)
+
+
 def test_discord_webhook_logs_network_failures_without_exposing_urls(mocker, caplog):
     mocker.patch.object(discord, "get_env", return_value="https://example.invalid/hook")
     mocker.patch.object(discord, "is_production", return_value=True)
