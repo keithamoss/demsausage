@@ -72,4 +72,9 @@ The agent's first Terraform PR covers:
 - That root MFA is done and the budget and anomaly alerts are set.
 
 ## 9. Cloudflare (for part D, not this week)
-Terraform needs a Cloudflare API token scoped to the Democracy Sausage zone, with permission to edit zone settings, DNS, cache rules, rulesets and Access. It's created later in the Cloudflare dashboard and stored as a GitHub Actions secret, never in the repo.
+Terraform uses two custom API tokens (doc 15 round 152). Create them later in the Cloudflare dashboard (My Profile → API Tokens → Create Token → Custom token). Never put either in the repo or chat.
+- [ ] **Plan token (read only):** Zone Read, Zone Settings Read, DNS Read, Zone WAF / rulesets Read (cache, transform, rate limiting, redirect), Logs Read, and Access: Apps and Policies Read. Zone resources: only `democracysausage.org`. Save it as the GitHub **repository secret** `CLOUDFLARE_API_TOKEN_PLAN`.
+- [ ] **Apply token (edit):** the same permissions at Edit level, plus Account: Access edit if Access is managed at account level. Same zone only. In GitHub → Settings → Environments, create **`cloudflare-apply`**, set deployment branches to **`staging` only**, and save the token there as the **environment secret** `CLOUDFLARE_API_TOKEN`.
+- [ ] Optionally set an expiry on both, with a calendar reminder to replace them.
+
+The agent's Terraform PR lists the exact permissions it ends up needing. Adjust the tokens to match.
