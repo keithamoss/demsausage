@@ -217,9 +217,9 @@ def _check_stalls_pass_the_view_serializers(fixture: str):
     from demsausage.app.models import Stalls
     from demsausage.app.sausage.elections import is_it_election_day
     from demsausage.app.serializers import (
-        StallsOwnerManagementSerializer,
+        StallsOwnerSubmissionSerializer,
         StallsOwnerUserEditSerializer,
-        StallsTipOffManagementSerializer,
+        StallsTipOffSubmissionSerializer,
         StallsTipOffUserEditSerializer,
     )
 
@@ -232,9 +232,9 @@ def _check_stalls_pass_the_view_serializers(fixture: str):
         is_owner = data["submitter_type"] == StallSubmitterType.OWNER
 
         create = (
-            StallsOwnerManagementSerializer
+            StallsOwnerSubmissionSerializer
             if is_owner
-            else StallsTipOffManagementSerializer
+            else StallsTipOffSubmissionSerializer
         )(data=data)
         assert create.is_valid(), (row["pk"], create.errors)
 

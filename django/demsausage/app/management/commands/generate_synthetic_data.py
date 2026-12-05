@@ -534,8 +534,8 @@ class Generator:
         is_owner = submitter_type == StallSubmitterType.OWNER
 
         # As the real forms save them: owners must give a name and description
-        # (StallsOwnerManagementSerializer); tip-offs have no text fields
-        # (StallsTipOffManagementSerializer), so they're left blank.
+        # (StallsOwnerSubmissionSerializer); tip-offs have no text fields
+        # (StallsTipOffSubmissionSerializer), so they're left blank.
         if is_owner:
             owner_text = {
                 **text,
