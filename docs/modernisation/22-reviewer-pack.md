@@ -34,7 +34,7 @@ For NSW the public map becomes a **static site reading published files** from Am
 | People | One maintainer, part-time. Code is mostly written by AI agents (Claude, GitHub Copilot) from drafted issues, reviewed by the maintainer. |
 | Budget | Estimated AWS cost is well under US$1 a month, even in an election month (doc 15 §7). The new account has a US$20 monthly budget alert and a cost-anomaly alert. The original goal was at most US$5 idle and US$30 in an election month. |
 | Deadline | Switchover by 16-17 January 2027; polling day 27 March 2027 can't move. |
-| Load | Near zero most of the year, with a sharp spike on polling day. Estimate for NSW, scaled from Victoria 2022 by population (about 1.2x): about 2.6M requests and 70 GB at Cloudflare in the election month, a third of it on polling day. CloudFront sees about 0.5M requests, because Cloudflare serves the rest from cache. |
+| Load | Near zero most of the year, with a sharp spike on polling day. Estimate for NSW, scaled from Victoria 2022 by population at each election (about 1.3x: Victoria 6.6M in 2022, NSW about 8.8M by March 2027, ABS): about 2.8M requests and 75 GB at Cloudflare in the election month, a third of it on polling day. CloudFront sees about 0.5M requests, because Cloudflare serves the rest from cache. |
 | Outages | Reads must survive a VM or database outage. Submissions may fail during one for NSW. |
 | Freshness | Ideally 5-15 seconds from an admin approval to the public map; 30-60 seconds is acceptable. |
 | Database | Postgres accepts connections only from allowlisted IPs. Nothing may need an open database. |
