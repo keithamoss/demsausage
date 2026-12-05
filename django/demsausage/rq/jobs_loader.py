@@ -10,8 +10,9 @@ from demsausage.util import make_logger
 logger = make_logger(__name__)
 
 
+# A13: on the slow queue, so a long load doesn't hold up publishing (round 135).
 @job(
-    "cache_hydration",
+    "slow",
     timeout=900,
     retry=Retry(max=1),
     meta={

@@ -291,7 +291,12 @@ RQ_QUEUES = {
     "cache_hydration": {
         "URL": get_env("RQ_REDIS_URL"),
         "DEFAULT_TIMEOUT": 500,
-    }
+    },
+    # A13: screenshots and the loader, with their own worker (round 135).
+    "slow": {
+        "URL": get_env("RQ_REDIS_URL"),
+        "DEFAULT_TIMEOUT": 500,
+    },
 }
 
 RQ_API_TOKEN = get_env("RQ_API_KEY")
