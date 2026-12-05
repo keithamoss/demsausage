@@ -479,7 +479,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - Leave out `extras`, `facility_type`, `stall.source` and other unread fields.
 - **Naming and versions:** card files are content-hashed and shared between versions; each version is an index of the files it uses.
 - **Pruning (round 134):** after each publish, delete version folders older than 24 hours, except the current one.
-- **Compression:** precompress with brotli-11 and gzip, if the sink supports content-encoding.
+- **Compression (round 125):** store the site's points and card files as brotli-11 only, with `Content-Encoding: br`; Cloudflare decompresses for clients that don't accept br. Never set `Cache-Control: no-transform` on them. The `/api/0.1` copies (A16) are stored uncompressed.
 - The approved-stall ULID lookup (round 66).
 
 **Reference implementation:** `build_layouts.py` in git history at commit `0fd881b2` (`docs/modernisation/experiments/layout_measurement/`) shows the shapes, the Hilbert ordering and the card fields.
