@@ -6,7 +6,7 @@ from django.db.models import Count
 from django.utils import timezone
 
 from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
-from demsausage.app.sausage.publishing import queue_election_publish
+from demsausage.rq.jobs import task_regenerate_cached_election_data
 from demsausage.util import make_logger
 
 logger = make_logger(__name__)
@@ -61,8 +61,11 @@ def is_it_election_day(electionId):
 
 def cache_rehydration_on_init_tasks():
     # Rehydrate the cache for all active elections (starting with the primary election)
+    # A11: deliberately not queue_election_publish(). This runs from ready() before
+    # `migrate`, so bumping data_version here would fail on an unmigrated schema,
+    # and nothing has changed to publish. A25 removes this function.
     for election in get_active_elections().order_by("-is_primary").values("id"):
-        queue_election_publish(election["id"])
+        task_regenerate_cached_election_data.delay(election_id=election["id"])
 
 
 def getGamifiedElectionStats(electionId):
