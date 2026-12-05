@@ -38,6 +38,20 @@ Each public election's map image is at `api/0.1/map_image/{id}.png`, and the pri
   ```
   Without `--force`, elections that are already up to date are skipped.
 
+## Backfill (the switchover)
+
+Publish every public (non-hidden, non-test) election once, synchronously, current elections first:
+```
+python manage.py backfill --sink s3 --force --json
+```
+- **Stop the publish worker first** (the RQ worker that runs publish jobs) and start it again afterwards. The backfill publishes in its own process, and two publishers at once can delete each other's unlisted version folders or roll back each other's `elections.json` entries. Publishes queued meanwhile wait and run when the worker restarts.
+- `--sink` (`local` or `s3`) is required and must match `PUBLISH_SINK`, so the target is stated, not assumed. Publish state (`published_version`, `published_at`) is shared, so a backfill to any other sink is refused. The bucket or folder comes from settings.
+- **Use `--force` for a new or emptied bucket** (the switchover, after a staging refresh). Without it, elections the database already records as published are skipped, and only their map images are written.
+- One JSON line per election (its publish log line, or `publish_skipped` / `publish_failed`), then a `backfill` summary with each election's time and the total.
+- Every public election ends with an image at `api/0.1/map_image/{id}.png` (the fallback card if it has none) and the primary's copy at `api/0.1/current_map_image.png`, even when its publish was skipped. Each publish also queues the usual screenshot job, which writes through the worker's own `PUBLISH_SINK`: expect a long render queue after a full backfill, and possibly `map_image_failures` alarms.
+- A failed election doesn't stop the rest; failures are listed at the end and the command exits non-zero. Re-running is safe: without `--force`, up-to-date elections are skipped.
+- Unlike `republish_all`, which queues jobs for the worker (and includes hidden elections, to delete their files), the backfill publishes in this process and reports as it goes.
+
 ## Settings
 
 - `PUBLISH_TO_SINK=true` turns the publisher on (default off). Off, the job writes memcached as before; production stays off until the switchover. In dev, add it to `secrets/dev/sausage-web.dev.env` once the public site reads `/data/` (part B); before that, the current site still needs memcached.
