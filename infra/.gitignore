@@ -1,0 +1,5 @@
+# Provider downloads and local state never go in the repo. Keep .terraform.lock.hcl.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

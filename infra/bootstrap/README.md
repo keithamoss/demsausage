@@ -1,0 +1,68 @@
+# infra/bootstrap
+
+The GitHub OIDC provider and the roles CI uses to run Terraform (doc 20 D1, doc 19 step 6). The maintainer applies this **once, from their laptop**, with their Identity Center session. Everything else in `infra/` is planned and applied by CI with these roles.
+
+| Role | Who can assume it (`sub` claim) | Permissions |
+|---|---|---|
+| `plan` | `repo:keithamoss/demsausage:*` (any PR, branch or environment job; fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets, and `cloudtrail:LookupEvents` |
+| `apply-staging` | `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:environment:cloudflare-apply` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
+| `apply-production` | `repo:keithamoss/demsausage:ref:refs/heads/production` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
+| `site-deploy-staging` | `repo:keithamoss/demsausage:ref:refs/heads/staging` | `s3:ListBucket` on the staging site bucket; `s3:PutObject`, `s3:DeleteObject` on its objects |
+| `site-deploy-production` | `repo:keithamoss/demsausage:ref:refs/heads/production` | The same, on the production site bucket |
+
+Every role also requires the audience `sts.amazonaws.com`.
+
+## Conventions the other roots follow
+- **State:** one key per root, named after its path under `infra/`: `bootstrap/terraform.tfstate`, `account/terraform.tfstate`, `cloudflare/terraform.tfstate`, `envs/staging/terraform.tfstate`, `envs/production/terraform.tfstate`. Region `ap-southeast-2`, `use_lockfile = true`, and the bucket passed at init with `-backend-config="bucket=..."`.
+- **Log buckets:** every bucket holding logs with visitor IPs (CloudTrail, Logpush, CloudFront standard logs) is named `demsausage-logs-...`, so the `plan` role can't read it.
+
+## Apply (once)
+**First, create the `cloudflare-apply` environment** (GitHub → Settings → Environments → New environment), with deployment branches set to **selected branches: `staging` only**. The secret can wait for doc 19 §9. `apply-staging` trusts any job that names this environment, and GitHub creates a missing environment with no branch rule the first time a workflow names it, so without this step a job on any branch could get `apply-staging`.
+
+Needs Terraform 1.10 or later and the AWS CLI. Replace `<bucket>` with the state bucket from doc 19 step 5, `<profile>` with your Identity Center profile, and `<staging site>`/`<production site>` with the site bucket names from D4's environments. If D4 hasn't named them yet, apply with the names it will use and apply again if they change; the roles only matter once D7 deploys.
+
+```sh
+aws sso login --profile <profile>
+export AWS_PROFILE=<profile>
+cd infra/bootstrap
+
+terraform init -backend-config="bucket=<bucket>"
+
+# Only if you already created the OIDC provider by hand (doc 19 step 6):
+terraform import -var "state_bucket=<bucket>" \
+  -var 'site_buckets={staging="<staging site>",production="<production site>"}' \
+  aws_iam_openid_connect_provider.github \
+  "arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):oidc-provider/token.actions.githubusercontent.com"
+
+terraform plan -var "state_bucket=<bucket>" \
+  -var 'site_buckets={staging="<staging site>",production="<production site>"}' \
+  -out bootstrap.tfplan
+terraform apply bootstrap.tfplan
+terraform output
+```
+
+The plan should show only the OIDC provider, the five roles, their policy attachments and their inline policies.
+
+Then put the outputs in GitHub (Settings → Secrets and variables → Actions → Variables): `site_deploy_role_arns` as `SITE_DEPLOY_ROLE_ARN_STAGING` and `SITE_DEPLOY_ROLE_ARN_PRODUCTION`, for D7.
+
+## Check it
+Push a branch with a throwaway workflow and open a PR from it (delete both afterwards):
+
+```yaml
+on: pull_request
+permissions: { id-token: write, contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "arn:aws:iam::<account id>:role/plan", aws-region: ap-southeast-2 }
+      - run: aws sts get-caller-identity
+      - uses: aws-actions/configure-aws-credentials@v4
+        continue-on-error: true
+        id: apply
+        with: { role-to-assume: "arn:aws:iam::<account id>:role/apply-staging", aws-region: ap-southeast-2 }
+      - run: test "${{ steps.apply.outcome }}" = failure
+```
+
+The `plan` step prints the assumed role; the `apply-staging` step must fail.
