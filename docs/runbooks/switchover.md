@@ -35,8 +35,9 @@ NGINX=<nginx service>
 
 **Ready when:**
 - A16 and A27 merged into `staging`; A25 approved but not merged.
-- D4 PR 2 applied (`staging.` is an alias on staging's CloudFront, with the staging certificate).
-- D6 PR 2 (the `staging.` record → staging CloudFront) open, with its plan reviewed: it shows only that record, imported or replaced.
+- D4 PR 2 (#4747) merged and `infra/envs/staging` applied with its alias (`staging.` on staging's CloudFront, with the staging certificate). D6 PR 2 (#4752) reads `envs/staging`'s state, so its plan needs this first.
+- D6 PR 2's workflow line (`CLOUDFLARE_STAGING_RECORD_ID`) landed on `staging` before the rehearsal: any change to `terraform.yml` applies every staging-side root.
+- D6 PR 2 (the `staging.` record → staging CloudFront) open, with its plan re-run and reviewed: it shows only that record, imported or replaced ([`infra/cloudflare` README](../../infra/cloudflare/README.md#the-staging-flip-d6-pr-2-the-timed-rehearsal)).
 - Staging's `PUBLISH_SINK=s3`, its bucket and key set on the Pi (`infra/envs/staging/README.md`), and `PUBLISH_TO_SINK=true` until A25.
 
 ### 1. Refresh staging from production and migrate
@@ -141,7 +142,13 @@ Every item ticked, on staging, before the window starts (doc 15 §9.4; doc 20 §
 - [ ] **The window prep done (doc 20 §4.1).** Check each:
   - the production env changes drafted on your laptop, never in the repo ([step 2](#2-vm-prep)'s list);
   - the VM's certificate covers `backend.` ([backend-host.md](backend-host.md#1-check-the-certificate-covers-the-host) step 1, run on the VM);
-  - the image record works: run [step 2](#2-vm-prep)'s first command on the VM and check it prints an image id for every container.
+  - the image record works: run [step 2](#2-vm-prep)'s first command on the VM and check it prints an image id for every container;
+  - the DNS prep for steps 3 and 9 (D6 PRs 3 and 4, [`infra/cloudflare` README](../../infra/cloudflare/README.md#the-switchover-window-step-3-preview-and-backend-d6-pr-3)):
+    - the PRs' workflow lines (`TF_VAR_backend_vm_ip`, `TF_VAR_apex_record_id`, `TF_VAR_www_record_id`) landed on `staging` in a small PR of their own. Any change to `terraform.yml` applies every staging-side root, which mustn't happen inside the window;
+    - the repository secret `BACKEND_VM_IP` set (never written anywhere else);
+    - no hand-made `preview.` or `backend.` record, or a note to delete it just before step 3;
+    - the apex and `www` record ids in `CLOUDFLARE_APEX_RECORD_ID` and `CLOUDFLARE_WWW_RECORD_ID`, and any extra `A`/`AAAA`/`CNAME` on either name deleted (leave `MX` and `TXT` alone);
+    - Redirect Rules empty, and any hand-made `www` forwarding Page Rule noted, to delete at step 9.
 - [ ] **Production's new nginx config tested against the VM's server blocks**, so step 10 isn't untested. Check: on the VM, copy the server blocks except the public ones (with `include /etc/nginx/django_memcached.conf`) into a scratch folder, then run the Dockerfile's base image with `staging`'s `nginx-prod/nginx` and those blocks, on the stack's network so upstream names resolve:
   ```
   git clone --depth 1 -b staging https://github.com/keithamoss/demsausage /tmp/ds
@@ -235,11 +242,17 @@ In parallel with step 3, on the VM.
 
 ### 3. D6 PR 3: `preview.` and `backend.`
 
-After step 1's apply (the PR reads `infra/envs/production`'s state). If DNS → Records already has a hand-made `preview.` or `backend.` record, delete it just before the merge. Merge D6 PR 3 into `staging`; `apply-cloudflare` creates `preview.` → production CloudFront and `backend.` → the VM, both proxied. Its plan shows only those two records. Then:
+D6 PR 3 is #4748; details in the [`infra/cloudflare` README](../../infra/cloudflare/README.md#the-switchover-window-step-3-preview-and-backend-d6-pr-3).
 
-```
-curl -s https://backend.democracysausage.org/api/0.1/health/    # {"ok": true} once step 6 is done; a 404 from the old Django until then is fine
-```
+1. Wait for step 1's `apply-production` to finish: the PR reads `infra/envs/production`'s state, and its plan fails until then.
+2. Re-run the PR's plan. It must show exactly 2 to add (`cloudflare_dns_record.preview`, `cloudflare_dns_record.backend`), 0 to change, 0 to destroy. Anything else: stop.
+3. If DNS → Records has a hand-made `preview.` or `backend.` record, delete it now.
+4. Merge into `staging`; `apply-cloudflare` creates `preview.` → production CloudFront and `backend.` → the VM, both proxied. Record the time.
+5. Check:
+   ```
+   curl -sI https://backend.democracysausage.org/ | head -1    # answered by the VM's nginx (step 2's block), not a 52x or Access
+   curl -s https://backend.democracysausage.org/api/0.1/health/    # {"ok": true} once step 6 is done; a 404 from the old Django until then is fine
+   ```
 
 `preview.` is behind Access: open it in a browser and log in. The site loads, but has no data until step 4.
 
@@ -320,16 +333,22 @@ On `preview.`, before the DNS flip. Each item has its check:
 
 ### 9. DNS flip: D6 PR 4
 
-Merge D6 PR 4 into `staging`. `apply-cloudflare` points the apex at production CloudFront and `www` (proxied), adds the `www` → apex redirect, and widens the cache and secret-header rules to the apex. The hand-made apex and `www` records are handled as D6 PR 2 handled `staging.` at the rehearsal: either the PR's `import` blocks take them over by record id (the ids recorded in December, doc 20 §4.1), or you delete them in DNS → Records just before the merge. A replace in the plan (for example an `A` record becoming a `CNAME`) means a few seconds with no record; a delete first means no record until the apply finishes.
+D6 PR 4 is #4754; details in the [`infra/cloudflare` README](../../infra/cloudflare/README.md#the-switchover-window-step-9-the-dns-flip-d6-pr-4). It points the apex at production CloudFront and `www` (proxied), adds the `www` → apex redirect, and widens the cache and secret-header rules to the apex. Use the rehearsal's `staging.` flip times for the estimate.
 
-Check the plan before merging: only those records and rule changes. Time from the merge to the first good response:
+1. Re-run the PR's plan. Expect: the apex and `www` records imported (by the record-id variables) and updated in place, or **replaced** if the type changes from `A` to `CNAME` (a gap of seconds); `cloudflare_ruleset.redirect` created; `.cache` and `.transform` updated in place with the apex added; the rate-limit rule unchanged. Anything else: stop.
+2. Merge into `staging`; `apply-cloudflare` runs. Time from the merge to the first good response.
+3. Delete any hand-made `www` forwarding Page Rule.
+4. **Caching → Purge Everything**, so the VM's cached favicon, `robots.txt` and images under the apex don't outlive the flip.
+5. Check:
+   ```
+   curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/            # 200, no Access
+   curl -sI https://democracysausage.org/ | grep -i '^x-amz-cf-id\|^cf-cache-status' # through Cloudflare to CloudFront
+   curl -sI 'https://www.democracysausage.org/some/path?x=1' | grep -i '^location\|^HTTP'   # 301 to the apex, same path and query
+   curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/        # 403
+   ```
+6. If a record was replaced, clear its record-id variable afterwards.
 
-```
-curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/    # 200
-curl -sI https://democracysausage.org/ | grep -i '^x-amz-cf-pop\|^via'    # served by CloudFront
-```
-
-**No rollback to Django for reads after this.** Fix forward (doc 15 §9.4).
+**No rollback to Django for reads after this.** Fix forward (doc 15 §9.4). In an emergency before step 10, reverting #4754's merge on `staging` puts the apex back on an `A` record to the VM (another seconds-long gap), but that only reaches the degraded old site: Django's public reads have been gone since step 6.
 
 ### 10. VM clean-up
 
