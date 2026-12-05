@@ -10,8 +10,8 @@ The checks live in the maintainer's Cronitor account and are set up by hand in i
 |---|---|---|---|---|
 | **elections.json** (new) | `https://democracysausage.org/data/elections.json` | 5 min | Status 200, and the body is valid JSON | The site's entry file. If it's missing or broken, the map and election list don't load. Replaces the `lookup/` check |
 | **Map image** (keep) | `https://democracysausage.org/api/0.1/current_map_image/` (unchanged) | 5 min | Status 200 | Social previews and embeds. After the switchover, CloudFront serves it from the data bucket |
-| **Backend health** (new) | `https://backend.democracysausage.org/api/0.1/health/` | 5 min | Status 200, and the body contains `"ok": true` | The VM and Postgres. The other two are served from S3, so they keep passing when the VM or database is down (round 160). The route runs `SELECT 1`: 200 when the database answers, 503 when it doesn't (A23) |
-| ~~Lookup~~ (retire) | `…/api/0.1/polling_places/lookup/?…` | | | Paused in the switchover window (step 10); it now needs a login, and the public route returns 410. Delete it once the new checks have run for a week |
+| **Backend health** (new) | `https://backend.democracysausage.org/api/0.1/health/` | 5 min | Status 200 | The VM and Postgres. The other two are served from S3, so they keep passing when the VM or database is down (round 160). The route runs `SELECT 1`: 200 `{"ok": true}` when the database answers, 503 when it doesn't (A23) |
+| ~~Lookup~~ (retire) | `…/api/0.1/polling_places/lookup/?…` | | | Paused in the switchover window's VM clean-up; it now needs a login, and the public route returns 410. Delete it |
 
 All three alert the same Discord channel the map image check uses today.
 
@@ -25,12 +25,9 @@ In the Cronitor dashboard, for each new check:
 4. **Assertions:**
    - all checks: response status code is `200`;
    - `elections.json`: the body is valid JSON. If the assertion list has no "valid JSON" option, use a JSON assertion on the first entry (for example `$[0].id` exists), or the body contains `"id"`;
-   - backend health: the body contains `"ok": true`.
 5. **Name:** `elections.json`, `backend health`. Use the same names in the Discord alerts so they're recognisable on a lock screen.
 6. **Notify:** the existing Discord integration (the one the map image check uses).
 7. Save, and confirm the first run passes.
-
-Cronitor may also accept monitors as YAML (its CLI or API). It couldn't be checked while writing this, so it isn't used: the dashboard steps above are the setup.
 
 ## Prove each check alerts (D13 acceptance)
 

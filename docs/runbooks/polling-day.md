@@ -35,7 +35,7 @@ The checks are listed in [uptime-checks.md](uptime-checks.md). Sentry has the er
 ## 3. Map images
 
 - A failed render keeps the last good image; nothing is broken for visitors. Retry by republishing the election (§2.3).
-- Images not updating while publishes work: the `slow` queue's worker (`demsausage_python_rq_slow`, log `rq_workers_slow.log`) has stopped. Restart the worker container.
+- Images not updating while publishes work: the `slow` queue's worker (`demsausage_python_rq_slow`, log `rq_workers_slow.log`) has stopped. The workers run under supervisord in the Django container, so restart it: `docker compose restart django`. Writes and admin blip for a few seconds.
 - Details: [publishing.md](publishing.md#map-images).
 
 ## 4. Cloudflare dashboard
