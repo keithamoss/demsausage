@@ -93,6 +93,31 @@ def test_publish_writes_the_fallback_card_for_a_new_election(synthetic_small, si
     assert sink.get(CURRENT) is None
 
 
+def test_fallback_card_clears_a_stale_image_key(synthetic_small, sink):
+    # Hiding deleted the rendered image but left the column set.
+    Elections.objects.filter(id=FEDERAL).update(map_image_key=image_key(FEDERAL))
+
+    publish(FEDERAL, sink)
+
+    assert Elections.objects.get(id=FEDERAL).map_image_key == ""
+
+
+def test_pruning_failure_still_queues_the_screenshot(synthetic_small, sink):
+    with (
+        patch(
+            "demsausage.app.sausage.publishing.task_generate_election_map_screenshot"
+        ) as task,
+        patch(
+            "demsausage.app.sausage.publishing._prune_superseded_versions",
+            side_effect=OSError("prune failed"),
+        ),
+        pytest.raises(OSError),
+    ):
+        publish(NSW, sink)
+
+    task.delay.assert_called_once_with(election_id=NSW)
+
+
 def test_publish_keeps_a_rendered_image(synthetic_small, sink):
     sink.put(image_key(FEDERAL), b"rendered", "image/png", "")
 

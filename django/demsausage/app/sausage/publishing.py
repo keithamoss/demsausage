@@ -776,6 +776,10 @@ def publish_election(
             if image is None:
                 image = draw_fallback_card(election.name)
                 put(image_key, image, CACHE_SHORT, content_type=PNG_CONTENT_TYPE)
+                # The key now holds the card, not a render (hiding deleted it,
+                # or a staging refresh copied the column), so A17 sees it as
+                # still needing an image.
+                Elections.objects.filter(id=election_id).update(map_image_key="")
             if election.is_primary:
                 put(
                     publish_keys.CURRENT_MAP_IMAGE,
@@ -804,6 +808,11 @@ def publish_election(
                 published_at=published_at,
                 last_publish_error="",
             )
+
+            # Doc 15 §5.2: the screenshot runs in its own job after the flip,
+            # so a publish never waits on Selenium. Queued before pruning: a
+            # retry after a pruning failure is skipped as up to date.
+            task_generate_election_map_screenshot.delay(election_id=election_id)
 
         # Prune: superseded versions of a public election (round 134); all of a
         # hidden or test election's files (round 161).
@@ -859,11 +868,6 @@ def publish_election(
         "total": round(time.monotonic() - started, 3),
     }
     logger.info(json.dumps(record))
-
-    # Doc 15 §5.2: the screenshot runs in its own job after the flip, so a
-    # publish never waits on Selenium. Hidden and test elections have no image.
-    if is_public:
-        task_generate_election_map_screenshot.delay(election_id=election_id)
     return record
 
 
