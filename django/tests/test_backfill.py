@@ -145,8 +145,10 @@ def test_diff_reports_changed_missing_and_unexpected_copies(sink):
     PollingPlaces.objects.filter(id=booth.id).update(premises="Synthetic Changed Hall")
     sink.delete("api/0.1/export/2.json")
     sink.put("api/0.1/map/3.json", b"{}", "application/json", "")
+    # A deleted election's copy.
+    sink.put("api/0.1/elections/99/stats.json", b"{}", "application/json", "")
 
-    with pytest.raises(CommandError, match="4 compat copies differ"):
+    with pytest.raises(CommandError, match="5 compat copies differ"):
         call_command("backfill", "--sink", "local", "--diff", stdout=io.StringIO())
     differences = {d["key"]: d for d in diff()["differences"]}
 
@@ -158,6 +160,7 @@ def test_diff_reports_changed_missing_and_unexpected_copies(sink):
     ]
     assert differences["api/0.1/export/2.json"]["difference"] == "missing"
     assert differences["api/0.1/map/3.json"]["difference"] == "unexpected"
+    assert differences["api/0.1/elections/99/stats.json"]["difference"] == "unexpected"
 
 
 def test_diff_ignores_test_elections_in_the_public_list(sink):

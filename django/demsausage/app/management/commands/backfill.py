@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from datetime import timedelta
 
@@ -179,8 +180,8 @@ def diff_compat_copies(sink: Sink) -> dict:
     rendered as the copy was (_api_json_bytes()) and compared byte for byte.
 
     Public, non-test elections are compared on their map, export and stats
-    copies; any of those copies left for a hidden or test election is
-    reported as unexpected. Map images aren't compared: the views render
+    copies; any of those copies left for a hidden, test or deleted election
+    is reported as unexpected. Map images aren't compared: the views render
     them on request.
 
     Args:
@@ -247,6 +248,24 @@ def diff_compat_copies(sink: Sink) -> dict:
         except Exception:
             stats = None
         compare(stats_key, stats, sink.get(stats_key))
+
+    # A deleted election's copies: nothing removes them, so they'd still be
+    # served. publish_keys builds every key from an int id, so this is exact.
+    election_ids = set(Elections.objects.values_list("id", flat=True))
+    templates = (
+        publish_keys.COMPAT_MAP,
+        publish_keys.COMPAT_EXPORT,
+        publish_keys.COMPAT_STATS,
+    )
+    patterns = [
+        re.compile(re.escape(t).replace(re.escape("{election_id}"), r"(\d+)") + "$")
+        for t in templates
+    ]
+    for key in sink.list("api/0.1/"):
+        for pattern in patterns:
+            match = pattern.match(key)
+            if match and int(match.group(1)) not in election_ids:
+                compare(key, None, sink.get(key))
 
     key = publish_keys.COMPAT_ELECTIONS_PUBLIC
     public = _live_json("/api/0.1/elections/public/")
