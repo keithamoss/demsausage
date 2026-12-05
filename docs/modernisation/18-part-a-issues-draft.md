@@ -2,6 +2,8 @@
 
 Status: **draft, 2026-12-04.** For the maintainer to edit before any issues are created (round 105). Once agreed, each becomes a GitHub issue under the **NSW 2027** milestone with the label **part-a**.
 
+**The cross-part plan** (milestones, critical path, week-by-week, and the part B and D issues) is [doc 20](20-nsw-implementation-plan.md).
+
 **How to read this:**
 - Each issue is written to be picked up cold by Claude or GitHub Copilot.
 - Line numbers were checked on the `claude/magical-johnson-9w2hp8` branch on 2026-12-04. Re-check them before editing: they drift.
@@ -73,6 +75,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | 14 Dec | A4+A5; A9; A6+A10; A3+A21 (one PR each pair) | Staging buckets and CloudFront |
 | 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17, A22, A23 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
 | 4 Jan | A16 (moved before the switchover, round 153) | Stats page and embeds on the new files; basic load test, a switchover dry run on staging, go/no-go |
+| 11 Jan | Buffer: fixes from the dry run | Final go/no-go by Fri 15 Jan (doc 20) |
 | 16-17 Jan | **Switchover** | |
 | 18 Jan to 6 Feb | A13, rest of A18 | The `elections.json` Cronitor check, Web Vitals, sizing load test |
 | After NSW | A2, A8 | Shadow mode, extended load tests, content hashing, share card |

@@ -27,6 +27,7 @@ The plan was split from one document, so section numbers (1 to 15) are kept and 
 | [17-openfreemap-fallback-basemap.md](17-openfreemap-fallback-basemap.md) | n/a | Post-NSW: OpenFreeMap as a fallback base map alongside Mapbox, and whether to build in a toggle |
 | [18-part-a-issues-draft.md](18-part-a-issues-draft.md) | n/a | Draft part A GitHub issues (Django prep for NSW 2027), self-contained, for review before creation |
 | [19-aws-account-setup.md](19-aws-account-setup.md) | n/a | Maintainer checklist for creating and locking down the new AWS account (root MFA, budget, state bucket, OIDC bootstrap) |
+| [20-nsw-implementation-plan.md](20-nsw-implementation-plan.md) | n/a | NSW 2027 implementation plan: milestones and gates, critical path, week-by-week plan, and the part B and part D issue drafts |
 | [experiments/](experiments/) | n/a | Throwaway scripts behind the matcher and detector evidence |
 
 ## Notes

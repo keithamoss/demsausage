@@ -91,7 +91,7 @@ Django after ingest ─► Discord ping with the pending count
   
   Left out of site files: `extras`, `facility_type`, `stall.source`, `polling_place`, `deleted`, `favourited`, `extra_info`, `first_report`, `latest_report` and booth `opening_hours` (round 60). They stay in the compat copies where today's API returns them, except `stall.source`.
 - **For NSW, every version writes its card files in full.** Content-hashed files shared between versions are post-NSW (doc 18 triage), together with stable chunking (13).
-- **Publishing order** (round 128): write every file of the new version, then write `elections.json` last (to a temporary key, then into place). If a storage write fails, the whole publish is retried, 3 times with backoff; a half-written version is never visible. After the retries, `last_publish_error` is recorded and the lag alarm fires.
+- **Publishing order** (round 128): write every file of the new version, then write `elections.json` last (to a temporary key, then into place). If a storage write fails, the whole publish is retried, 3 times with backoff; a half-written version is never visible. After the retries, `last_publish_error` is recorded and shown by the publish-lag runbook command (no alarm for NSW, round 155).
 - **Pruning** (round 134): after each publish, delete version folders older than 24 hours, except the current one. The 24 hours protect open tabs, which keep asking for their own version's card files. Rollback means republishing.
 - **No versioning on the data bucket** (rounds 53, 82): everything in it can be republished from Postgres. Terraform's `prevent_destroy` stops the bucket itself being deleted by a bad plan (round 150).
 - **Compression** (round 125): the site's points and card files are stored as **brotli-11 only**, with `Content-Encoding: br`. Cloudflare decompresses them for clients that don't send `br`. Any device that can run today's app can decode brotli: Vite 6's default target (Chrome 87, Firefox 78, Edge 88, Safari 14) is well past every engine's first brotli version. Two conditions: never set `Cache-Control: no-transform`, and keep Cloudflare's content-rewriting features (Rocket Loader, Email Obfuscation, Automatic HTTPS Rewrites and similar) off for `/data/*`. **The `/api/0.1` compat copies are stored uncompressed**, and Cloudflare compresses them to suit each client.
@@ -456,7 +456,7 @@ Today's nginx access logs are kept forever. The equivalent after the switchover:
   - staging's Django sends email **only to an allowlist** (A10), logging everything else;
   - staging goes behind **Cloudflare Access** with part D (round 141), with a service token for automated tests;
   - after NSW, the refresh script also scrubs emails.
-- **Logs:** access logs as in 7.5. Function logs (part C) in CloudWatch with no expiry for NSW. IP addresses can be personal information. **Democracy Sausage is a volunteer-run group with no legal entity and no turnover** (round 57), so it most likely falls outside the Privacy Act (not legal advice). The design still follows the APPs as good practice, revisited if the small-business exemption is removed or the project incorporates.
+- **Logs:** access logs as in 7.5. Function logs (part C) in CloudWatch with no expiry for NSW. IP addresses can be personal information. **Democracy Sausage is a volunteer-run group with no legal entity and no turnover** (round 57), and the small-business exemption is confirmed (round 156). The design still follows the APPs as good practice, revisited if the small-business exemption is removed or the project incorporates.
 - **Privacy wording** on the site is updated at the switchover (round 82): analytics, Sentry for errors, what submitters' emails are used for, and access logs with IPs kept indefinitely.
 - **Edit and opt-out tokens in logs:** today's links carry tokens in the query string. Accepted for NSW (round 65): they stop working when the election ends and only the maintainer can read the logs. Part C's links carry them in the URL fragment.
 - **NSW success means all four** (round 122): no outage on polling day; freshness held (5-15 s); AWS cost within the US$20 budget; and less of the maintainer's time on polling day. **A post-NSW review** the week after, drafted by Claude from logs, alarms, Sentry and the maintainer's notes, measured against those four (rounds 122-123).
@@ -482,7 +482,7 @@ Today's nginx access logs are kept forever. The equivalent after the switchover:
 
 ### 9.1 Parts
 The build is four parts, tracked as GitHub issues under an **NSW 2027** milestone with a label per part:
-- **A. Django prep,** shipped to production as each piece is ready (round 48). Drafted in [doc 18](18-part-a-issues-draft.md): automation to `staging` and `AGENTS.md` (A0), CI (A1), the client IP helper (A3), the stall endpoint fixes (A4-A7), hiding `stall.source` (A9), the staging email allowlist and timeouts (A10), the publishing chain (A11-A17), small fixes (A18), the Azure AD login fix (A19), the `browserslist` leftover (A20) and synthetic data (A21). **Deferred to after NSW:** A2 (Python 3.12; Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2) and A8 (stall ULIDs) (round 116).
+- **A. Django prep,** shipped to production as each piece is ready (round 48). Drafted in [doc 18](18-part-a-issues-draft.md): automation to `staging` and `AGENTS.md` (A0), CI (A1), the client IP helper (A3), the stall endpoint fixes (A4-A7), hiding `stall.source` (A9), the staging email allowlist and timeouts (A10), the publishing chain (A11-A17), small fixes (A18), the Azure AD login fix (A19), the `browserslist` leftover (A20), synthetic data (A21), stall emails linking to booths (A22) and the `backend.` hostname's Django and nginx side (A23). **Deferred to after NSW:** A2 (Python 3.12; Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2) and A8 (stall ULIDs) (round 116).
 - **B. Read path:** the site reading `elections.json`, the points and card files, client-side nearby, lookup and by-ids, permalinks, then embeds and the stats page.
 - **C. Write path** (stretch): schema, functions, store, queue, ingest, ULID links, templates.
 - **D. Infrastructure and switchover:** Terraform (7.4), staging, Logpush, load tests, the switchover.
@@ -490,13 +490,15 @@ The build is four parts, tracked as GitHub issues under an **NSW 2027** mileston
 **Django stays on 4.2 through NSW** (round 107) despite its known advisories; exposure narrows when public reads leave Django, and the rate-limit rule covers the write routes.
 
 ### 9.2 Schedule
+**The cross-part implementation plan** (milestones, gates, critical path, week-by-week, and the part B and D issue drafts) is [doc 20](20-nsw-implementation-plan.md).
+
 The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142). In outline:
 
 | When | Work |
 |---|---|
 | Week of 7 Dec | A0; A1 with the Copilot setup and the Redis swap; A19; A7+A20. Terraform bootstrap and account baseline after doc 19's steps. |
 | Week of 14 Dec | A4+A5; A9; A6+A10; A3+A21. Staging buckets and CloudFront. |
-| 21 Dec to 3 Jan | A12+A11, A14, A15, A17. Part B's core read path; Cloudflare rules, compat rewrites, `backend.` and Logpush. |
+| 21 Dec to 3 Jan | A12+A11, A14, A15, A17, A22, A23. Part B's core read path; Cloudflare rules, compat rewrites, `backend.` and Logpush. |
 | Week of 4 Jan | A16 (moved before the switchover, round 153). Part B's stats page and embeds on the new files. Basic load test, a switchover dry run on staging, go/no-go. |
 | **16-17 Jan** | **Switchover.** If bucket 1 slips, move to 30-31 January rather than cut more. |
 | 18 Jan to 6 Feb | A13, rest of A18. The `elections.json` Cronitor check, Web Vitals, sizing load test. |
