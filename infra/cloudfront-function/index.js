@@ -27,18 +27,65 @@ var RETIRED = [
   "/api/0.1/polling_places/stall_lookup/",
 ];
 
-// The route shapes in public-redesign/src/app/routing/routes.tsx. Election
-// names never contain a dot, so a one-segment path with a dot (favicon.ico,
-// index.html) isn't an election.
-var ELECTION = "/[^/.]+";
-var APP_ROUTES = [
-  /^\/$/,
-  /^\/(elections|embed|about|media|debug)\/?$/,
-  /^\/(sausagelytics|add-stall|edit-stall)(\/.*)?$/,
-  new RegExp("^" + ELECTION + "/?$"),
-  new RegExp("^" + ELECTION + "/(m|place|gps|by_ids|search|polling_places)(/.*)?$"),
-  new RegExp("^" + ELECTION + "/stalls/[^/]+/?$"),
+// The route shapes in public-redesign/src/app/routing/routes.tsx, matched in
+// full so an unknown path still gets a 404. ":" is one path segment and a
+// trailing "?" makes a segment optional. The one-segment election route,
+// /:election_name, is checked in isAppRoute.
+var APP_SHAPES = [
+  "/",
+  "/elections",
+  "/sausagelytics/:?",
+  "/embed",
+  "/about",
+  "/media",
+  "/debug",
+  "/add-stall",
+  "/add-stall/:",
+  "/add-stall/:/search/place/:/:?",
+  "/add-stall/:/search/gps/:?",
+  "/add-stall/:/polling_places/:/:/:?",
+  "/add-stall/:/polling_places/:/:/:?/submitter/:",
+  "/add-stall/:/location/:/:/:/:",
+  "/add-stall/:/location/:/:/:/:/submitter/:",
+  "/add-stall/:/submitted",
+  "/edit-stall",
+  "/edit-stall/:",
+  "/edit-stall/:/submitted",
+  "/:/m/:?",
+  "/:/place/:/:?/m/:",
+  "/:/gps/:/m/:",
+  "/:/by_ids/:/m/:",
+  "/:/search",
+  "/:/search/m/:",
+  "/:/search/place/:/:?/m/:",
+  "/:/search/gps/:?/m/:",
+  "/:/search/by_ids/:/m/:",
+  "/:/polling_places/:/:/:?/m?/:?",
+  "/:/stalls/:",
 ];
+
+/** Turn a route shape such as "/:/m/:?" into a regular expression. */
+function shapeToRegExp(shape) {
+  var pattern = "";
+  var parts = shape.split("/");
+  for (var i = 1; i < parts.length; i++) {
+    if (parts[i] === "") {
+      continue;
+    }
+    var optional = parts[i].slice(-1) === "?";
+    var name = optional ? parts[i].slice(0, -1) : parts[i];
+    var segment = "/" + (name === ":" ? "[^/]+" : name);
+    pattern += optional ? "(?:" + segment + ")?" : segment;
+  }
+  return new RegExp("^" + pattern + "/?$");
+}
+
+var APP_ROUTES = APP_SHAPES.map(shapeToRegExp);
+
+// Election names can contain dots (get_url_safe_election_name keeps them), so
+// a one-segment path is an election unless it ends in a real asset extension.
+var ONE_SEGMENT = /^\/[^/]+\/?$/;
+var ASSET = /\.(js|css|map|png|svg|ico|webp|jpg|woff2|json|txt|xml|html|webmanifest)$/;
 
 var NUMERIC = /^\d+$/;
 
@@ -82,12 +129,16 @@ function compatUri(uri, querystring) {
     if (!NUMERIC.test(id)) {
       return false;
     }
-    return "/" + route.key.replace("{election_id}", id);
+    // The old API read "012" as election 12; the keys have no leading zeros.
+    return "/" + route.key.replace("{election_id}", id.replace(/^0+(?=\d)/, ""));
   }
   return null;
 }
 
 function isAppRoute(uri) {
+  if (ONE_SEGMENT.test(uri)) {
+    return !ASSET.test(uri);
+  }
   for (var i = 0; i < APP_ROUTES.length; i++) {
     if (APP_ROUTES[i].test(uri)) {
       return true;
