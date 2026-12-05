@@ -29,27 +29,15 @@ export const sentryInit = () => {
 				// stripBasename,
 			}),
 			sentryFeedback,
-			Sentry.replayIntegration({
-				maskAllText: true,
-				blockAllMedia: true,
-			}),
 		],
 
-		// Set tracesSampleRate to 1.0 to capture 100%
-		// of transactions for performance monitoring.
-		// We recommend adjusting this value in production
-		tracesSampleRate: 0.25,
+		// Round 109: sample about 10-20% of page loads for performance and Web Vitals,
+		// which the router's browser tracing integration reports with each page load.
+		// Round 110: no Session Replay, because the add-stall forms hold names and emails.
+		tracesSampleRate: 0.15,
 
 		// Or however deep you want your Redux state context to be
 		normalizeDepth: 10,
-
-		// This sets the sample rate to be 10%. You may want this to be 100% while
-		// in development and sample at a lower rate in production
-		replaysSessionSampleRate: 0.005,
-
-		// If the entire session is not sampled, use the below sample rate to sample
-		// sessions when an error occurs.
-		replaysOnErrorSampleRate: 1.0,
 
 		beforeSend(event, hint) {
 			// API failures are reported for diagnosis, but shouldn't prompt users for feedback.
