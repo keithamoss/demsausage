@@ -85,7 +85,7 @@ var APP_ROUTES = APP_SHAPES.map(shapeToRegExp);
 // Election names can contain dots (get_url_safe_election_name keeps them), so
 // a one-segment path is an election unless it ends in a real asset extension.
 var ONE_SEGMENT = /^\/[^/]+\/?$/;
-var ASSET = /\.(js|css|map|png|svg|ico|webp|jpg|woff2|json|txt|xml|html|webmanifest)$/;
+var ASSET = /\.(js|css|map|png|svg|ico|webp|jpg|woff2|json|txt|xml|html|webmanifest)\/?$/;
 
 var NUMERIC = /^\d+$/;
 

@@ -92,6 +92,7 @@ const passThrough = [
   ["/manifest.webmanifest", {}],
   ["/index.html", {}],
   ["/404.html", {}],
+  ["/favicon.ico/", {}],
   // Unknown paths.
   ["/no/such/page", {}],
   ["/federal_election_2025/unknown/", {}],
