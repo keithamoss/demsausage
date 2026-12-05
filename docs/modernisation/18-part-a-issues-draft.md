@@ -912,7 +912,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 ## Appendix: agent coding guidance (drafted for A0)
 
-A0 pastes these into the repo as written. They replace `.github/copilot-instructions.md`'s current rules, which are folded in with the docstring rule tightened (the old "parameters, return values and examples on every function" produced long docstrings on trivial code).
+A0 pastes these into the repo as written. They replace `.github/copilot-instructions.md`'s current rules, which are folded in.
 
 ### `AGENTS.md`: "How we write code"
 
@@ -938,7 +938,7 @@ The aim is small, plain, well-named code that a part-time maintainer can review 
 
 **Comments and docstrings.**
 - Comments explain *why* (a constraint, a decision, a non-obvious cause), not what the next line does. Cite the decision round or issue where it helps: `# Round 129: open until the end of polling day in the state's time zone.`
-- Docstrings: one line saying what the function does. Add parameters, return value or an example only when they aren't obvious from the signature.
+- Docstrings on every new or changed function, in plain language: what it does, its parameters and return value, and an example where it helps someone use it. Scale it to the function: a short helper may need one line; a public helper, a rule or anything with edge cases deserves the full version.
 - In longer functions, separate logical steps with a blank line.
 - Update docstrings, `ARCHITECTURE.md` and the runbook when behaviour changes.
 
