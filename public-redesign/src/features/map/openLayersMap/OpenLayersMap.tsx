@@ -373,8 +373,10 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 
 				const features = format.readFeatures(result.data, { featureProjection: projection });
 				vectorSource.addFeatures(features);
-				// A slow file for an election the user has since left mustn't overwrite the current one's.
-				if (election.id === this.props.election.id) {
+				// A slow file for a layer that's since been replaced (another election, or the map unmounted)
+				// mustn't overwrite the current points in the store.
+				const currentLayer = this.map !== null ? this.getLayerByProperties(this.map, 'isSausageLayer', true) : null;
+				if (currentLayer?.getSource() === vectorSource) {
 					onMapDataLoaded(result.data);
 				}
 				success?.(features);
