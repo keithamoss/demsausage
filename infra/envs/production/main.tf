@@ -14,17 +14,25 @@ data "terraform_remote_state" "cloudflare" {
   }
 }
 
+# The secret origin header also comes from infra/cloudflare (D5, D6).
+module "function" {
+  source = "../../modules/cloudfront_function"
+
+  env                 = "production"
+  origin_header_name  = data.terraform_remote_state.cloudflare.outputs.origin_header_name
+  origin_header_value = data.terraform_remote_state.cloudflare.outputs.origin_header_value
+}
+
 module "site" {
   source = "../../modules/static_site"
 
-  env = "production"
+  env          = "production"
+  function_arn = module.function.arn
 
   # preview. is for the go/no-go checks inside the window and is removed the
   # week after (D6 PR 5); the apex takes over at the DNS flip (D6 PR 4).
   aliases         = ["democracysausage.org", "preview.democracysausage.org"]
   certificate_arn = data.terraform_remote_state.cloudflare.outputs.production_certificate_arn
-
-  # function_arn is set by D5 (the CloudFront Function), as for staging.
 }
 
 module "publisher" {

@@ -13,7 +13,7 @@ The production read stack (doc 20 D8; doc 15 §7.1): the same modules as [stagin
 
 ## What it needs first
 - **The production certificate (D6 PR 1).** This root reads `production_certificate_arn` from `infra/cloudflare`'s state (`cloudflare/terraform.tfstate`), so its plan fails until D6 PR 1 has applied and issued the certificate.
-- **The CloudFront Function (D5).** Not attached yet; D5 sets the module's `function_arn` here and in staging. Until then the `*.cloudfront.net` name is open and deep links are 404s, so D5 must be merged before the release.
+- **The CloudFront Function (D5).** Attached as in staging (`demsausage-production-viewer-request`): without Cloudflare's secret header from `infra/cloudflare`'s state every request gets a 403. If that header changes, apply this root again by hand, or production returns 403 (CI applies only the roots a push changes).
 
 ## CloudFront
 As staging (its README). The differences are the two aliases and the certificate (TLS 1.2 minimum, SNI). The aliases need no DNS to exist: `preview.` and the apex point here only when D6 PRs 3 and 4 apply, in the window.
