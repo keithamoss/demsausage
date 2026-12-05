@@ -19,10 +19,15 @@ resource "aws_iam_openid_connect_provider" "github" {
 # Who can assume each role: the `sub` claims GitHub puts in the job's OIDC token.
 locals {
   trust = {
-    # Any PR, branch or environment job in this repo. Fork PRs get no OIDC token.
+    # PR jobs, plus pushes to staging and production (maintainer, 2026-12-05).
+    # Fork PRs get no OIDC token.
     plan = {
-      test     = "StringLike"
-      subjects = ["repo:${local.repo}:*"]
+      test = "StringEquals"
+      subjects = [
+        "repo:${local.repo}:pull_request",
+        "repo:${local.repo}:ref:refs/heads/staging",
+        "repo:${local.repo}:ref:refs/heads/production",
+      ]
     }
 
     # Round 158: the infra/cloudflare job names the cloudflare-apply environment,
@@ -134,10 +139,16 @@ resource "aws_iam_role_policy" "plan" {
   policy = data.aws_iam_policy_document.plan.json
 }
 
+resource "aws_iam_role_policy" "plan_region_lock" {
+  name   = "region-lock"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.region_lock.json
+}
+
 # --- apply-staging and apply-production: admin in the two allowed regions ---
 
-# Global services (IAM, CloudFront, STS's global endpoint) report us-east-1, so
-# they stay allowed.
+# Every role CI assumes gets this deny (doc 19 §7). Global services (IAM,
+# CloudFront, STS's global endpoint) report us-east-1, so they stay allowed.
 data "aws_iam_policy_document" "region_lock" {
   statement {
     sid       = "DenyOtherRegions"
@@ -218,4 +229,12 @@ resource "aws_iam_role_policy" "site_deploy" {
   name   = "site-bucket-write"
   role   = aws_iam_role.site_deploy[each.key].id
   policy = data.aws_iam_policy_document.site_deploy[each.key].json
+}
+
+resource "aws_iam_role_policy" "site_deploy_region_lock" {
+  for_each = var.site_buckets
+
+  name   = "region-lock"
+  role   = aws_iam_role.site_deploy[each.key].id
+  policy = data.aws_iam_policy_document.region_lock.json
 }

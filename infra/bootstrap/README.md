@@ -4,13 +4,17 @@ The GitHub OIDC provider and the roles CI uses to run Terraform (doc 20 D1, doc 
 
 | Role | Who can assume it (`sub` claim) | Permissions |
 |---|---|---|
-| `plan` | `repo:keithamoss/demsausage:*` (any PR, branch or environment job; fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets, and `cloudtrail:LookupEvents` |
+| `plan` | `repo:keithamoss/demsausage:pull_request`, `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:ref:refs/heads/production` (fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets, and `cloudtrail:LookupEvents`; denied outside `ap-southeast-2` and `us-east-1` |
 | `apply-staging` | `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:environment:cloudflare-apply` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
 | `apply-production` | `repo:keithamoss/demsausage:ref:refs/heads/production` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
-| `site-deploy-staging` | `repo:keithamoss/demsausage:ref:refs/heads/staging` | `s3:ListBucket` on the staging site bucket; `s3:PutObject`, `s3:DeleteObject` on its objects |
+| `site-deploy-staging` | `repo:keithamoss/demsausage:ref:refs/heads/staging` | `s3:ListBucket` on the staging site bucket; `s3:PutObject`, `s3:DeleteObject` on its objects; denied outside `ap-southeast-2` and `us-east-1` |
 | `site-deploy-production` | `repo:keithamoss/demsausage:ref:refs/heads/production` | The same, on the production site bucket |
 
 Every role also requires the audience `sts.amazonaws.com`.
+
+Resources here are tagged `project = "demsausage"` and `env = "production"` (doc 19 §7 allows only `staging` or `production`); each role's own `env` tag overrides it.
+
+**One exception to "no long-lived keys" (doc 19):** the VM's and the Pi's publisher IAM users (`demsausage-publisher-production` and `-staging`, `infra/modules/vm_publisher_user`, D4/D8) use access keys. The publishing job runs on the VM, which is neither a person nor CI and can't use GitHub's OIDC. Each key can only write its own environment's data bucket, it's created by hand so it never sits in Terraform state, and it's rotated after NSW or on any suspected leak (`infra/envs/staging/README.md`).
 
 ## Conventions the other roots follow
 - **State:** one key per root, named after its path under `infra/`: `bootstrap/terraform.tfstate`, `account/terraform.tfstate`, `cloudflare/terraform.tfstate`, `envs/staging/terraform.tfstate`, `envs/production/terraform.tfstate`. Region `ap-southeast-2`, `use_lockfile = true`, and the bucket passed at init with `-backend-config="bucket=..."`.
@@ -41,7 +45,7 @@ terraform apply bootstrap.tfplan
 terraform output
 ```
 
-The plan should show only the OIDC provider, the five roles, their policy attachments and their inline policies.
+The plan should show only the OIDC provider, the five roles, their policy attachments and their inline policies (each role CI assumes has a `region-lock` policy).
 
 Then put the outputs in GitHub (Settings → Secrets and variables → Actions → Variables): `site_deploy_role_arns` as `SITE_DEPLOY_ROLE_ARN_STAGING` and `SITE_DEPLOY_ROLE_ARN_PRODUCTION`, for D7.
 
