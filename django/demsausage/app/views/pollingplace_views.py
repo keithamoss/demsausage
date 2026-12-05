@@ -237,7 +237,7 @@ class PollingPlacesViewSet(
         return Response(serializer.data)
 
     @action(detail=True, methods=["get"])
-    def history(self, request, pk=None, format=None):
+    def history(self, request, pk=None, format=None):  # noqa: C901
         pollingPlace = self.get_object()
         history = []
 

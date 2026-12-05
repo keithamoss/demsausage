@@ -22,7 +22,7 @@ def format_bytes(bytes):
 
 
 # Define a function to process nginx log files
-def process_logs(log_path, output_file):
+def process_logs(log_path, output_file):  # noqa: C901
     dt_minimum = datetime(2025, 1, 1, tzinfo=timezone.utc)
 
     # Check if the log_path is a directory or a file, and get a list of files to process

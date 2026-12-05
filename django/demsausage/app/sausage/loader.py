@@ -405,7 +405,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
     reader: Any
     has_config: bool
 
-    def __init__(self, election, file, dry_run, config, user_email=None):
+    def __init__(self, election, file, dry_run, config, user_email=None):  # noqa: C901
         # Initialise new structured log transport first so _log() is available
         # before check_config_is_valid runs.
         self._init_log_transport()
@@ -557,9 +557,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
                 for regex_error in errors:
                     self._log("error", "text", message=regex_error)
                 cleaning_regexes = self.cleaning_regexes or []
-                message = "Ran {} cleaning regexes".format(
-                    len(cleaning_regexes)
-                )
+                message = "Ran {} cleaning regexes".format(len(cleaning_regexes))
 
             self._log("summary", "text", message=message)
 
@@ -579,7 +577,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
 
         self.raise_exception_if_errors()
 
-    def check_file_validity(self):
+    def check_file_validity(self):  # noqa: C901
         def _get_header():
             return self.polling_places[0].keys()
 
@@ -697,7 +695,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
 
         self.raise_exception_if_errors()
 
-    def prepare_polling_places(self):
+    def prepare_polling_places(self):  # noqa: C901
         def _prepare_polling_place(polling_place):
             def get_or_merge_address_fields(polling_place):
                 polling_place, has_address = loader_rules.merge_address(
@@ -764,12 +762,12 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
 
         self.raise_exception_if_errors()
 
-    def geocode_missing_locations(self):
-        def _geocode_polling_places():
+    def geocode_missing_locations(self):  # noqa: C901
+        def _geocode_polling_places():  # noqa: C901
             def _has_blank_coordinates(polling_place):
                 return "geom" not in polling_place
 
-            def _geocode(polling_place):
+            def _geocode(polling_place):  # noqa: C901
                 def _do_geocode(term):
                     def _is_good_result(geocode_result):
                         if len(geocode_result) == 0:
@@ -962,7 +960,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
 
         self.raise_exception_if_errors()
 
-    def dedupe_polling_places(self):
+    def dedupe_polling_places(self):  # noqa: C901
         def _find_home_division(polling_places):
             if (
                 self.multiple_division_handling is not None
@@ -1384,7 +1382,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
             ),
         )
 
-    def migrate_noms(self):
+    def migrate_noms(self):  # noqa: C901
         def _getDistanceThreshold(polling_place):
             threshold = 0.1
 
@@ -1652,7 +1650,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
                     ),
                 )
 
-    def migrate_mpps(self):
+    def migrate_mpps(self):  # noqa: C901
         def _getDistanceThreshold(polling_place):
             threshold = 0.1
 

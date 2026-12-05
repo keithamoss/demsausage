@@ -44,11 +44,12 @@ cloudflare.env
 
 ## Redis
 
-Or it'll complain about some permissions errors.
+Redis runs the official `redis:6.2` image (A18), replacing `bitnami/redis:6.2-debian-10`, which can no longer be pulled. Its compose service needs:
 
-```
-chown 1001:1001 redis
-```
+- `command: ['sh', '-c', 'exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']`, because the official image doesn't read `REDIS_PASSWORD` from `redis.env` itself. Keep `docker-entrypoint.sh` in it: the entrypoint owns `/data` and drops root only when its first argument is `redis-server`, so without it Redis runs as root;
+- the data volume mounted at `/data` instead of `/bitnami/redis/data`.
+
+With that command the image's entrypoint sets the owner of `/data` itself, so the old `chown 1001:1001 redis` step isn't needed. Existing `appendonly.aof` and `dump.rdb` files in the `redis` folder load as before.
 
 # Cloudflare
 
