@@ -23,7 +23,7 @@ The colours and styling mirror the example diagrams on [c4model.com](https://c4m
 ---
 title: "Key for every diagram in this document"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart LR
   P(["<b>Person</b><br/>[Person]<br/><br/>A human user"]):::person
   S("<b>Software system or container</b><br/>[Container: technology]<br/><br/>Part of Democracy Sausage"):::container
@@ -118,7 +118,7 @@ Scope: the whole Democracy Sausage system. At this level, today and NSW look the
 ---
 title: "System context diagram for Democracy Sausage (today and NSW 2027)"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]<br/><br/>Finds sausage sizzles and cake stalls<br/>near a polling place; reports stalls"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]<br/><br/>Load polling places, review<br/>submissions, publish elections"]):::person
@@ -161,7 +161,7 @@ Scope: inside Democracy Sausage as it runs now. Everything public goes through D
 ---
 title: "Container diagram for Democracy Sausage, today (December 2026)"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
@@ -220,7 +220,7 @@ Scope: the staging environment. Production stays exactly as in §2 until the swi
 ---
 title: "Deployment diagram for Democracy Sausage, staging while building"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart TB
   MNT(["<b>Maintainer</b><br/>[Person]"]):::person
 
@@ -288,7 +288,7 @@ Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every requ
 ---
 title: "Container diagram for Democracy Sausage, NSW 2027"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
@@ -353,7 +353,7 @@ Scope: the production environment from the switchover. This maps the containers 
 ---
 title: "Deployment diagram for Democracy Sausage, production, NSW 2027"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart TB
   subgraph CFN[Cloudflare: democracysausage.org zone, Free plan]
     H1("<b>democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Cache rule: follow origin headers;<br/>transform rule: secret header"):::node
@@ -429,7 +429,7 @@ C4 allows dynamic diagrams as sequence diagrams. These show the three flows the 
 ---
 title: "Dynamic diagram for Democracy Sausage: publishing an election (NSW 2027)"
 ---
-%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial','fontSize':'17px'},'themeCSS':'text:not([class]) { font-size: 28px; font-weight: bold; fill: #222; text-anchor: middle; }'}}%%
 sequenceDiagram
   autonumber
   actor A as Admin
@@ -460,7 +460,7 @@ sequenceDiagram
 ---
 title: "Dynamic diagram for Democracy Sausage: submitting a stall (NSW 2027)"
 ---
-%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial','fontSize':'17px'},'themeCSS':'text:not([class]) { font-size: 28px; font-weight: bold; fill: #222; text-anchor: middle; }'}}%%
 sequenceDiagram
   autonumber
   actor P as Public site
@@ -490,7 +490,7 @@ This is the reason for the NSW design: if the DigitalOcean VM (or Postgres) fail
 ---
 title: "Dynamic diagram for Democracy Sausage: the VM is down (NSW 2027)"
 ---
-%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial','fontSize':'17px'},'themeCSS':'text:not([class]) { font-size: 28px; font-weight: bold; fill: #222; text-anchor: middle; }'}}%%
 sequenceDiagram
   autonumber
   actor P as Public site
@@ -517,7 +517,7 @@ sequenceDiagram
   Note over P,SE: Admin and submissions stay down until the VM is back. Nothing new is published, so the map stays at the last version.
 ```
 
-Nothing alerts on a VM outage during NSW: both Cronitor checks are served from S3, and the map image alarm runs on the VM itself. The only signal is the Sentry reports of failed submissions. This is an open question for the plan.
+Nothing alerts on a VM outage during NSW: both Cronitor checks are served from S3, and the map image alarm runs on the VM itself. The only signal is the Sentry reports of failed submissions. This is question 9 in doc 20 §10.
 
 ---
 
@@ -529,7 +529,7 @@ Scope: inside Democracy Sausage once part C, the serverless write path, lands (i
 ---
 title: "Container diagram for Democracy Sausage, before the federal election"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
@@ -588,7 +588,7 @@ Scope: doc 16's sketch, following Mapa's pattern. Every piece that needs a serve
 ---
 title: "Container diagram for Democracy Sausage, target with the VM retired (sketch)"
 ---
-%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
