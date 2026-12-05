@@ -956,6 +956,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
     1. Add the new version scoped to staging's hostname only; production keeps the old one.
     2. Once it works on staging, widen it to production's hostname and remove the old version.
   - **One rule to remember:** a widened Cloudflare change goes live when its PR merges to `staging`, so it mustn't depend on site or backend code that hasn't reached production yet.
+- **Round 152:**
+  - **Local dev doesn't copy the CloudFront Function's routing.** The dev nginx container serves `/data` only. Vite serves deep links in dev, the site never calls the compat routes, and the function's unit tests cover its routing table, so there's no second copy of the rules to drift.
+  - **Unknown URLs get a small branded `404.html` with a real 404 status.** It's built with the site and served by a CloudFront custom error response for any origin 404. Data and compat fetches that 404 still get a 404 status (with an HTML body), which the site already treats as a failure. The function's own 403s and 410s aren't affected.
+  - **No Dependabot for Terraform providers or GitHub Actions until after NSW.** Providers stay pinned by the committed `.terraform.lock.hcl`, and Actions by version.
 
 
 | Option | Per month | ~3 months |
