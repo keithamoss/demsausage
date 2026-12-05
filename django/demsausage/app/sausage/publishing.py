@@ -7,6 +7,7 @@ from typing import Protocol
 
 import boto3
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, transaction
 from django.db.models import F
 from django.utils import timezone
@@ -169,7 +170,10 @@ def get_sink() -> Sink:
     """Return the sink named by the `PUBLISH_SINK` setting ("local" or "s3")."""
     if settings.PUBLISH_SINK == "s3":
         return S3Sink(settings.PUBLISH_S3_BUCKET, settings.PUBLISH_S3_PREFIX)
-    return LocalFolderSink(settings.PUBLISH_LOCAL_FOLDER)
+    if settings.PUBLISH_SINK == "local":
+        return LocalFolderSink(settings.PUBLISH_LOCAL_FOLDER)
+    # A typo mustn't publish to a local folder and mark the election published.
+    raise ImproperlyConfigured(f"Unknown PUBLISH_SINK {settings.PUBLISH_SINK!r}")
 
 
 def queue_election_publish(election_id: int) -> None:

@@ -15,6 +15,7 @@ import boto3
 import pytest
 from botocore.stub import Stubber
 from django.contrib.auth.models import User
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -244,6 +245,20 @@ def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
 
     publish_election(NSW, sink=LocalFolderSink(str(tmp_path)), now=NOW)
     assert Elections.objects.get(id=NSW).last_publish_error == ""
+
+
+def test_unknown_sink_setting_is_recorded_as_an_error(synthetic_small, settings):
+    settings.PUBLISH_SINK = "s4"
+    set_versions(NSW, 3)
+
+    with pytest.raises(ImproperlyConfigured):
+        publish_election(NSW, now=NOW)
+
+    election = Elections.objects.get(id=NSW)
+    assert election.published_version == 0
+    assert (
+        election.last_publish_error == "ImproperlyConfigured: Unknown PUBLISH_SINK 's4'"
+    )
 
 
 def test_s3_sink_sends_headers_and_treats_missing_keys_as_none():
