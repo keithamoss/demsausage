@@ -15,4 +15,4 @@ Cases that Django (pytest) and the public site (Vitest) both run, so they agree.
 - `points`: the election's active booths, as `[id, lon, lat]`;
 - `cases`: each with a `name`, the search point's `lon` and `lat`, and Django's `results`, nearest first, each an `id` and its `distance_km` (rounded to 2 places, as Django returns it).
 
-To regenerate, load the fixture's elections, booths and noms into a test database and call the endpoint for each case with `election_id=1`.
+Only Vitest reads this file: it's Django's output from a one-off run, since the fixture isn't on this branch yet. To regenerate, load the fixture's elections, booths and noms into a test database and call the endpoint for each case with `election_id=1`.
