@@ -190,7 +190,9 @@ class StallsViewSet(viewsets.ModelViewSet):
 
             return PollingPlaceNomsChangeReason.UNKNOWN
 
-        stall = self.get_object()
+        # Lock the row, as decline does, so two simultaneous approvals can't both
+        # succeed and send two emails (A11)
+        stall = Stalls.objects.select_for_update().get(pk=self.get_object().pk)
 
         if stall.status != StallStatus.PENDING:
             return Response(
@@ -223,7 +225,7 @@ class StallsViewSet(viewsets.ModelViewSet):
 
         # Approve the Stall itself
         serializer = StallsManagementSerializer(
-            self.get_object(),
+            stall,
             data={
                 "status": StallStatus.APPROVED,
                 "triaged_on": datetime.now(pytz.utc),
