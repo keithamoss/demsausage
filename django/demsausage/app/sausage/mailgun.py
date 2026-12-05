@@ -435,16 +435,40 @@ def generate_signature(key, msg):
     ).hexdigest()
 
 
+def signatures_match(expected: str, given: object) -> bool:
+    """Compare a signature we computed with one from a request, in constant time.
+
+    Args:
+        expected: the signature or hash we generated.
+        given: the value from the request; may be missing or not a string.
+
+    Returns:
+        True only if `given` is a string equal to `expected`.
+
+    Example:
+        signatures_match(make_confirmation_hash(stall.id, token), signature)
+    """
+    if not isinstance(given, str):
+        return False
+
+    return hmac.compare_digest(expected.encode(), given.encode())
+
+
 # https://documentation.mailgun.com/en/latest/user_manual.html#webhooks
 def verify_webhook(token, timestamp, signature):
     # Check if the timestamp is fresh
     if abs(time.time() - timestamp) > 30:  # seconds
         return False
 
-    return (
-        generate_signature(get_env("MAILGUN_API_KEY"), "{}{}".format(timestamp, token))
-        == signature
-    )
+    try:
+        expected = generate_signature(
+            get_env("MAILGUN_API_KEY"), "{}{}".format(timestamp, token)
+        )
+    except UnicodeEncodeError:
+        # A7: a token Mailgun could never have sent is a bad signature, not a 500.
+        return False
+
+    return signatures_match(expected, signature)
 
 
 def make_confirmation_hash(stall_id, token):

@@ -17,6 +17,9 @@ export default defineConfig(({ command, mode }) => {
 			allowedHosts: ["public.test.democracysausage.org"]
 		},
 		build: {
+			// The supported-browser floor (Vite 6's 'modules' default, written out).
+			// The serverless public site's brotli delivery relies on it: doc 15, round 125.
+			target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
 			outDir: 'build',
 			sourcemap: true,
 			rollupOptions: {
