@@ -1,16 +1,54 @@
 import { createEntityAdapter } from '@reduxjs/toolkit';
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import { selectElectionById } from '../../features/elections/electionsSlice';
+import {
+	findPollingPlaceByLookupTerms,
+	findPollingPlacesByIds,
+} from '../../features/pollingPlaces/pollingPlaceLookups';
 import type { IPollingPlace } from '../../features/pollingPlaces/pollingPlacesInterfaces';
 import type { RootState } from '../store';
 import { api } from './api';
-import { fetchPollingPlaceFromCardFile } from './cardFiles';
+import { CARD_FILE_ERROR, fetchPollingPlaceFromCardFile } from './cardFiles';
+import type { Election } from './elections';
 import { findNearbyFeatures } from './nearby';
 import { loadPointsFile } from './publishedData';
+import type { PublishedPointsFile } from './publishedDataTypes';
 
 export const pollingPlacesAdapter = createEntityAdapter<IPollingPlace>();
 
 const initialState = pollingPlacesAdapter.getInitialState();
 export { initialState as initialPollingPlacesState };
+
+const NOT_FOUND: FetchBaseQueryError = { status: 404, data: 'Not found' };
+// The error `isCardFileVersionPruned()` recognises, for a pruned points file.
+const PRUNED: FetchBaseQueryError = { status: 'CUSTOM_ERROR', error: CARD_FILE_ERROR, data: { isVersionPruned: true } };
+
+/**
+ * Load an election's points file for a booth lookup, sharing the map's request (B5).
+ *
+ * @param state - The store's state, for the elections list.
+ * @param electionId - The election's id.
+ * @returns `{ data }` with the election and its points file, otherwise `{ error }`: a 404 for an
+ *   election that isn't in `elections.json`, the pruned-version error if the points file is gone, or
+ *   the points file's other error.
+ */
+async function loadElectionPoints(
+	state: RootState,
+	electionId: number,
+): Promise<{ data: { election: Election; points: PublishedPointsFile } } | { error: FetchBaseQueryError }> {
+	const election = selectElectionById(state, electionId);
+	if (election === undefined) {
+		return { error: NOT_FOUND };
+	}
+
+	const result = await loadPointsFile(election.files.points);
+	if ('error' in result) {
+		// The URL comes from the tab's own `elections.json`, so a 404 means its version was pruned, as for
+		// a card file (round 134): show the reload message rather than Try again.
+		return result.error.status === 404 ? { error: PRUNED } : result;
+	}
+	return { data: { election, points: result.data } };
+}
 
 export const pollingPlacesApi = api.injectEndpoints({
 	endpoints: (builder) => ({
@@ -46,16 +84,38 @@ export const pollingPlacesApi = api.injectEndpoints({
 			// Occasionally some elections will have no premises names on polling places
 			{ electionId: number; name: string; premises: string | undefined; state: string }
 		>({
-			query: ({ electionId, name, premises, state }) => ({
-				url: 'polling_places/lookup/',
-				params: { election_id: electionId, name, premises, state },
-			}),
+			// A permalink resolves from the points file (doc 15 §4.2); no match, or several, is a 404 as before.
+			queryFn: async ({ electionId, name, premises, state }, { getState }) => {
+				const result = await loadElectionPoints(getState() as RootState, electionId);
+				if ('error' in result) {
+					return result;
+				}
+
+				const feature = findPollingPlaceByLookupTerms(result.data.points.features, { name, premises, state });
+				if (feature === undefined) {
+					return { error: NOT_FOUND };
+				}
+				return fetchPollingPlaceFromCardFile(result.data.election, feature);
+			},
 		}),
 		getPollingPlaceByIdsLookup: builder.query<IPollingPlace[], { electionId: number; pollingPlaceIds: number[] }>({
-			query: ({ electionId, pollingPlaceIds }) => ({
-				url: 'polling_places/search/',
-				params: { election_id: electionId, ids: pollingPlaceIds },
-			}),
+			// Up to 20 booths from the points file, with their cards. Any card file failing fails the search.
+			queryFn: async ({ electionId, pollingPlaceIds }, { getState }) => {
+				const result = await loadElectionPoints(getState() as RootState, electionId);
+				if ('error' in result) {
+					return result;
+				}
+
+				const features = findPollingPlacesByIds(result.data.points.features, pollingPlaceIds);
+				const cards = await Promise.all(
+					features.map((feature) => fetchPollingPlaceFromCardFile(result.data.election, feature)),
+				);
+				const failed = cards.find((card) => 'error' in card);
+				if (failed !== undefined) {
+					return failed;
+				}
+				return { data: cards.map((card) => (card as { data: IPollingPlace }).data) };
+			},
 		}),
 	}),
 });
