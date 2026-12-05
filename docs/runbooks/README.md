@@ -6,12 +6,14 @@ Each PR that changes how something is run updates its runbook here, and `ARCHITE
 
 ## Index
 
-None yet: later part A and D issues add them here (the election runbook, the one-page polling-day runbook and the switchover runbook; doc 20 D12 and D14).
+- [election.md](election.md): running an election, before, on and after polling day (D14).
+- [polling-day.md](polling-day.md): one page for polling day: alerts, publish lag, the consoles, Django or the database down (D14).
+- [uptime-checks.md](uptime-checks.md): the Cronitor checks and how to set them up (D13).
+- [switchover.md](switchover.md): the switchover window (D12).
 
 ## Not yet moved here
 
 These older guides at the repo root still apply until a runbook replaces them:
 
-- [`FEDERAL_ELECTIONS.md`](../../FEDERAL_ELECTIONS.md) and [`STATE_ELECTIONS.md`](../../STATE_ELECTIONS.md): setting up and running an election. They fold into the one election runbook (D14).
 - [`UNOFFICIAL_STALLS_ADMIN.md`](../../UNOFFICIAL_STALLS_ADMIN.md): triaging stalls before polling places are loaded.
 - [`ENVIRONMENTS.md`](../../ENVIRONMENTS.md): the staging server.
