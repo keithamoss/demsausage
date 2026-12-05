@@ -20,6 +20,10 @@ from demsausage.rq.jobs import task_regenerate_cached_election_data
 
 @receiver(post_save, sender=PollingPlaceNoms)
 def regenerate_geojson_for_noms_change(sender, instance, created, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     # We only need to update when the "noms" field of an existing noms record changes
     # The other post_save() and post_delete() signals below takes care of regenerating GeoJSON for
     # newly created or deleted noms records. We handle it this way because this post_save() triggers before the post_save() that actually links the polling_place and noms records.
@@ -31,6 +35,10 @@ def regenerate_geojson_for_noms_change(sender, instance, created, **kwargs):
 
 @receiver(post_save, sender=PollingPlaceNoms)
 def regenerate_geojson_for_noms_soft_delete(sender, instance, created, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     # Regenerate GeoJSON when a noms gets soft deleted by an admin
     if created is False and instance.tracker.has_changed("deleted") is True:
         task_regenerate_cached_election_data.delay(
@@ -57,6 +65,10 @@ def regenerate_geojson_for_noms_deletion(sender, instance, **kwargs):
 def regenerate_geojson_for_new_polling_place_or_noms_link(
     sender, instance, created, **kwargs
 ):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     if instance.status == PollingPlaceStatus.ACTIVE:
         if created is True or instance.tracker.has_changed("noms") is True:
             task_regenerate_cached_election_data.delay(election_id=instance.election_id)
@@ -66,11 +78,19 @@ def regenerate_geojson_for_new_polling_place_or_noms_link(
 @receiver(post_delete, sender=Elections)
 def clear_elections_json(sender, instance, **kwargs):
     # A18: post_delete sends no `created`, so it mustn't be a named parameter.
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     clear_elections_cache()
 
 
 @receiver(post_save, sender=User)
 def create_user(sender, instance, created, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     if created:
         is_approved = True
         Profile.objects.create(user=instance, is_approved=is_approved)
@@ -78,6 +98,10 @@ def create_user(sender, instance, created, **kwargs):
 
 @receiver(post_save, sender=User)
 def save_user_profile(sender, instance, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     instance.profile.save()
 
 
@@ -94,6 +118,10 @@ def pre_create_historical_record_callback(sender, **kwargs):
 
 @receiver(pre_save, sender=Stalls)
 def pre_save_stall_track_previous_status(sender, instance, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     if instance.tracker.has_changed("status") is True:
         try:
             old_instance = Stalls.objects.get(id=instance.id)
@@ -104,6 +132,10 @@ def pre_save_stall_track_previous_status(sender, instance, **kwargs):
 
 @receiver(post_save, sender=Stalls)
 def post_save_stall_status_changed_to_pending(sender, instance, created, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     if (
         instance.tracker.has_changed("status") is True
         and instance.status == StallStatus.PENDING
@@ -124,6 +156,10 @@ def post_save_stall_status_changed_to_pending(sender, instance, created, **kwarg
 
 @receiver(post_save, sender=Stalls)
 def post_save_stall_status_changed_to_not_pending(sender, instance, created, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
     if (
         instance.tracker.has_changed("status") is True
         and instance.status != StallStatus.PENDING
