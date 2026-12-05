@@ -41,6 +41,16 @@ locals {
       test     = "StringEquals"
       subjects = ["repo:${local.repo}:ref:refs/heads/production"]
     }
+
+    site-deploy-staging = {
+      test     = "StringEquals"
+      subjects = ["repo:${local.repo}:ref:refs/heads/staging"]
+    }
+
+    site-deploy-production = {
+      test     = "StringEquals"
+      subjects = ["repo:${local.repo}:ref:refs/heads/production"]
+    }
   }
 }
 
@@ -175,4 +185,37 @@ resource "aws_iam_role_policy" "apply_production_region_lock" {
   name   = "region-lock"
   role   = aws_iam_role.apply_production.id
   policy = data.aws_iam_policy_document.region_lock.json
+}
+
+# --- site-deploy-staging and site-deploy-production: D7's deploy workflow ---
+
+# Each writes only its own environment's site bucket, never the data bucket.
+data "aws_iam_policy_document" "site_deploy" {
+  for_each = var.site_buckets
+
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::${each.value}"]
+  }
+
+  statement {
+    actions   = ["s3:PutObject", "s3:DeleteObject"]
+    resources = ["arn:aws:s3:::${each.value}/*"]
+  }
+}
+
+resource "aws_iam_role" "site_deploy" {
+  for_each = var.site_buckets
+
+  name               = "site-deploy-${each.key}"
+  assume_role_policy = data.aws_iam_policy_document.trust["site-deploy-${each.key}"].json
+  tags               = { env = each.key }
+}
+
+resource "aws_iam_role_policy" "site_deploy" {
+  for_each = var.site_buckets
+
+  name   = "site-bucket-write"
+  role   = aws_iam_role.site_deploy[each.key].id
+  policy = data.aws_iam_policy_document.site_deploy[each.key].json
 }
