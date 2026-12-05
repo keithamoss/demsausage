@@ -1,5 +1,5 @@
 # Dependabot for the live code only, opening PRs against staging (A0).
-# No github-actions or terraform entries until after NSW (doc 15 round 152).
+# No terraform entries until after NSW (doc 15 round 152); github-actions came with D3's SHA pins.
 # Auto-merge is off: every Dependabot PR gets a manual review (round 114).
 version: 2
 updates:
@@ -42,3 +42,13 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+
+  # D3 pins actions to commit SHAs, so Dependabot keeps them current.
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "09:30"
+      timezone: Australia/Perth
