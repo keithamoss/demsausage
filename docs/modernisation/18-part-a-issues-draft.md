@@ -35,7 +35,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | A19 Azure AD login | 1, or sooner | Possible admin takeover today. If the query shows nobody uses Microsoft, it's a one-line removal |
 | A18 Redis image swap | 1 (early) | `bitnami/redis:6.2-debian-10` can't be pulled, so a fresh deploy or rebuild could fail |
 | A18 other small fixes | 2 | Tiny; the dry-run removal follows A11 |
-| A3 client IP helper | 1 | The switchover adds a CloudFront hop; without it every stall write returns a 500 |
+| A3 client IP helper | 1 | Today's parsing 500s on any extra proxy hop or a missing header; writes move to `backend.` at the switchover (doc 15 §6.0) |
 | A11 after-commit queueing and data version | 1 | Publishing correctness |
 | A12 publish-state columns | 1 | A11, A14 and the lag alarm need them |
 | A14 publisher, sinks, `elections.json` | 1 | The switchover itself |
@@ -47,14 +47,14 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | A7 constant-time checks | 1 (early) | Small and independent |
 | A9 hide `stall.source` | 1 (early) | Today's API publishes it now; the base serializer change shapes A16's compat copies, so it goes before them |
 | A10 staging allowlist and timeouts | 1 (early, with A6) | Same send path as A6 |
-| A16 compat copies and stats | 2 | **Cut list:** until it lands, the CDN forwards `/api/0.1/*` and stats to Django, so external users are unaffected. Stats must be live for NSW |
+| A16 compat copies and stats | 2 | **Cut list:** until it lands, Django keeps serving `/api/0.1/*` and stats. *How* after the switchover is an open item (doc 15 §10): CloudFront has no Django origin, and `backend.` allows only write routes. Stats must be live for NSW |
 | A13 screenshot split and second queue | 2 | Keeps publishing fast while screenshots run; relies on the existing RQ deduplication, so there's no throttling code (round 135) |
 | A8 stall ULIDs | **3** | Only part C's edit links need them, and part C is a stretch. Today's permalinks and links keep working |
 | A2 Python 3.12 | **3** | Not needed for reads or the NSW baseline. Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2 (round 107) |
 | B: map, cards, lookup, by-ids, nearby, `elections.json`, permalinks | 1 | The read path |
 | B: embeds and stats page reading the new files | 2 | Must work for NSW; Django serves them until then |
 | B: per-election share card | 3 | Already allowed to slip |
-| D: account, state, OIDC, data and site buckets, CloudFront, Cloudflare rules, `/api/0.1` rewrites, write-route forwarding | 1 | The switchover itself |
+| D: account, state, OIDC, data and site buckets, CloudFront and its function, Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname, Logpush | 1 | The switchover itself |
 | D: basic load test (read burst, submissions through Django) | 1 | Keep |
 | D: shadow mode, extended load-test scenarios | **3** | Already on the cut list |
 | D: polling-day alarms and paging (round 110) | 2 | Needed by polling day, not the switchover |
@@ -69,7 +69,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 |---|---|---|
 | 7 Dec | A0; A1 + Copilot setup + Redis swap (one PR); A19 (once the Azure query is in); A7+A20 (one PR) | Terraform bootstrap and account baseline, after the doc 19 steps |
 | 14 Dec | A4+A5; A9; A6+A10; A3+A21 (one PR each pair) | Staging buckets and CloudFront |
-| 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, write forwarding |
+| 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
 | 4 Jan | Buffer | Basic load test, a switchover dry run on staging, go/no-go |
 | 16-17 Jan | **Switchover** | |
 | 18 Jan to 6 Feb | A16, A13, rest of A18 | Embeds and stats page on the new files, polling-day alarms and paging, Web Vitals, sizing load test |
@@ -99,8 +99,8 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - **`dependabot.yml`:**
   - `uv` for `/django`;
   - `npm` (which handles pnpm) for `/public-redesign` and `/admin-redesign`;
-  - `github-actions` for `/`;
   - drop the legacy `/admin` and `/public` entries, or leave them until those folders are deleted;
+  - no `github-actions` or `terraform` entries until after NSW (doc 15 round 152);
   - `target-branch: staging`;
   - group patch and minor updates to cut noise, with a sensible `open-pull-requests-limit`.
 - **Auto-merge:** already done. `dependabot-auto-merge.yaml` was deleted in PR #4646 (round 114). Every Dependabot PR into `staging` gets a manual review.
@@ -232,7 +232,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 
 ---
 
-## A3. Shared client IP helper (fixes 500s on stall writes behind CloudFront)
+## A3. Shared client IP helper (fixes 500s on stall writes with extra proxy hops)
 
 **Goal:** get the client IP safely, whatever the number of proxy hops.
 
@@ -472,7 +472,9 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - `publish_election(election_id)` becomes the body of `task_regenerate_cached_election_data` (same job name and meta). In this issue it writes only `elections.json`:
   - built from Postgres;
   - written to a temporary key, then into place;
-  - entries carry `data_version`, `published_at`, file URLs and the submissions-open flag (doc 15 §4.1, §5.3).
+  - entries carry the election's public details, polling day and state, `published_version`, `published_at`, file URLs and the map image URL. **No submissions-open flag:** the site computes the open rule itself (doc 15 §4.1, §5.3; round 129).
+- Also publish **the upcoming file:** every future hidden, non-test election with its public details (id, name, date, jurisdiction); the site filters to 12 weeks (rounds 129-130).
+- Every `put` sets the file class's `Cache-Control` from doc 15 §4.1 (round 144). Never `no-cache`, `must-revalidate`, `s-maxage` or `no-transform`.
 - Republish `elections.json` on every election save.
 - Hidden and test elections are left out.
 - Output is deterministic: sorted keys, ordered by id.
@@ -506,17 +508,15 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - `chance_of_sausage`, `has_approved_subs` (one annotated `Exists`);
   - `stall` with `noms`, `name`, `description`, `opening_hours` and `website`.
   - Leave out `extras`, `facility_type`, `stall.source` and other unread fields.
-- **Naming and versions:** card files are content-hashed and shared between versions; each version is an index of the files it uses.
+- **Naming and versions:** card files are written in full into each version folder (`/data/{id}/v{n}/`). Content hashing is deferred to after NSW (triage above).
 - **Pruning (round 134):** after each publish, delete version folders older than 24 hours, except the current one.
 - **Compression (round 125):** store the site's points and card files as brotli-11 only, with `Content-Encoding: br`; Cloudflare decompresses for clients that don't accept br. Never set `Cache-Control: no-transform` on them. The `/api/0.1` copies (A16) are stored uncompressed.
-- The approved-stall ULID lookup (round 66).
 
 **Reference implementation:** `build_layouts.py` in git history at commit `0fd881b2` (`docs/modernisation/experiments/layout_measurement/`) shows the shapes, the Hilbert ordering and the card fields.
 
 **Acceptance:**
 - **Golden files:** publish a small synthetic fixture election (generated with a fixed seed, committed; round 142) to the local sink and compare every file byte for byte with checked-in expected output (round 124). Part B's tests load the same files (round 127).
 - Tests on a fixture election: every booth is in exactly one card file, file sizes are sensible, and output is deterministic.
-- An unchanged republish writes no new card files.
 - A federal-size publish takes about 6 s or less on staging hardware. Report the time.
 
 **Depends on:** A14.

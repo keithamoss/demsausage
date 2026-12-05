@@ -1,43 +1,66 @@
-# 15. Serverless public site: consolidated design
+# 15. Serverless public site: architecture and implementation plan
 
-Status: design agreed with the maintainer over many rounds of questions (2026-11-30 to 2026-12-03; decision log in section 15). Nothing is built. The platform is decided (Hybrid 1, round 56).
+Status: **current plan as of 2026-12-05**, covering every decision through round 152. **Building starts the week of 7 December 2026.** The platform is decided (Hybrid 1, round 56). How each decision was reached, including every reversal, is in [`15-decision-log.md`](15-decision-log.md); "round N" references point there.
 
-This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded.
+This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded. The part A issues are drafted in [doc 18](18-part-a-issues-draft.md), and the AWS account setup is in [doc 19](19-aws-account-setup.md).
 
 ## 1. Summary
-- **NSW 2027 scope is reads first (round 42).** Given about a day a week of maintainer time, the NSW plan is the static read path (parts A, B and the read-side infrastructure, section 9). Django keeps handling stall submit and edit, with its endpoints fixed in part A. The serverless write path (part C) is a **stretch goal**: built for NSW only if the work is ahead of schedule, otherwise first after NSW. So during an NSW outage the map and every read keep working, but submissions and edits fail until Django is back. The rest of this document describes the full design. **Bringing the write path back into NSW scope stays open**: the go/no-go happens **once parts A and B are merged**.
-- During an election, the **whole public site keeps working with Django, Postgres, Redis and the RQ worker all down**: the site itself, every read, and stall submit, edit, token read and opt-out. Admin is down during an outage. Postgres stays closed to everything except an IP allowlist.
-- **Reads** come from versioned, immutable files in object storage behind a CDN. A short-cached `data/elections.json` names each election's current version.
-- **Writes** go to small serverless functions, which store the stall in a serverless key-value store and put it on a queue. Django ingests from the queue into Postgres when it is up. Admins triage in Postgres as today.
-- **Publishing** stays in Django. For NSW 2027 the existing RQ job calls a new, trigger-agnostic `publish_election()`; doc 13's Postgres publisher replaces only the trigger afterwards.
-- **Target:** live by late January 2027, about two months before NSW polling day (27 March 2027).
-- **Platform: Hybrid 1** (round 56): Cloudflare stays in front; CloudFront, S3, Python Lambdas, API Gateway, DynamoDB and SQS on AWS behind it (section 7).
+- **NSW 2027 scope is reads first** (round 42). The NSW plan is the static read path: parts A, B and the read side of D (section 9). Django keeps handling stall submit and edit, with its endpoints fixed in part A. The serverless write path (part C) **stays a stretch goal** (round 139): built for NSW only if the work is ahead, otherwise before the federal election (round 95). The go/no-go on part C happens once parts A and B are merged (round 45).
+- **During an NSW outage,** the map and every read keep working from cached files. Submissions and edits fail until Django is back. Admin is down. With part C, submit, edit, token read and opt-out would also survive.
+- **Reads** come from versioned files in S3, served through Cloudflare and CloudFront. A short-cached `/data/elections.json` names each election's current version and is written last.
+- **Writes for NSW:** the site posts straight to `backend.democracysausage.org`, proxied by Cloudflare to Django on the DigitalOcean VM (round 148). No CloudFront, Worker or rewrite in the write path.
+- **Publishing stays in Django:** the existing RQ job calls a new `publish_election()` in one module, `app/sausage/publishing.py`, with local and S3 sinks (rounds 128, 136).
+- **Platform: Hybrid 1.** Cloudflare Free stays in front. Behind it, CloudFront (with Origin Access Control) and S3 in a new AWS account in Sydney, all in Terraform (rounds 56, 76). Lambdas, DynamoDB and SQS arrive only with part C.
+- **Dates:** switchover on the weekend of **16-17 January 2027**; NSW submissions open about **6-13 February**; polling-day dress rehearsal on staging **20-21 February**; code freeze from the **end of February**; polling day **27 March 2027** (rounds 102, 113).
 
 ## 2. Goals and constraints
 
 | Topic | Decision |
 |---|---|
-| Survives an outage | Full design: everything public. **NSW baseline: every read**; submit and edit need Django (round 42). Admin is down. While Django is down the map stays at its last published version; submissions queue durably and the map catches up when Django returns. |
-| Deadline | NSW state election, 27 March 2027. Switchover by late January 2027. |
-| Budget | At most US$5/month idle and US$30/month in an election month. A Raspberry Pi between elections is deferred to the post-NSW list (revisit if idle costs rise). |
+| Survives an outage | **NSW baseline: every read** (round 42). Submit and edit need Django. Admin is down. While Django is down the map stays at its last published version. With part C, submissions also queue durably and the map catches up when Django returns. |
+| Deadline | NSW state election, 27 March 2027. Switchover 16-17 January 2027, complete before NSW submissions open (hard deadline, round 38). |
+| Budget | The original constraint: at most US$5 a month idle and US$30 in an election month (round 1). The new AWS account has a **US$20 monthly budget plus a cost-anomaly alert** (round 112), and election-month costs are also checked by hand (round 123). |
 | Database | Postgres only accepts allowlisted IPs. Nothing serverless may need an open database. |
-| Data residency | Australia preferred, flexible where a service isn't offered there. |
-| Freshness | Ideally 5-15 s from an approval to it being public; 30-60 s acceptable if much simpler or cheaper. |
+| Data residency | Australia preferred (Sydney, `ap-southeast-2`), flexible where a service isn't offered there. |
+| Freshness | Ideally 5-15 s from an approval to it being public; 30-60 s acceptable if much simpler or cheaper. Measured after NSW from the publish columns (round 123). |
 | No cache misses | No user ever sees a missing or partial file. The previous version is served until the next is fully written. |
-| External API users | Keep `/api/0.1` URLs and response shapes working, ideally. Breaking them with notice is acceptable if necessary. No new documented open-data feed. |
+| External API users | Keep the fixed `/api/0.1` reads working with today's shapes (round 134). Query reads are retired with a 410 (round 58). No new documented open-data feed. |
+| Data handling | Build agents get **synthetic data only**, never production data, even scrubbed (round 139). Staging and dev hold copies of production data (round 138). |
 
 ## 3. Architecture
 
-```
-Browser ─► CDN ─┬─ site (HTML, JS)        ─► object storage
-                ├─ /data/*                 ─► object storage (versioned, immutable; elections.json ~5 s cache)
-                ├─ /api/0.1/<fixed reads>  ─► rewritten to static files in storage
-                ├─ /api/0.1/<query reads>  ─► read function over storage (only if logs show it's needed)
-                ├─ /api/0.1/stalls*, opt-out ─► write functions ─► key-value store + queue
-                └─ admin, other /api       ─► Django on the VM
+**As built for NSW:**
 
-Queue ─► Django ingest (pull from the VM, or a push function; section 7.2) ─► Postgres ─► admin triage
-Django (RQ job) ─► publish_election() ─► object storage
+```
+Browser ── reads ──► democracysausage.org (Cloudflare Free zone)
+                      │  cache rules follow the origin's Cache-Control (round 143)
+                      │  transform rule adds the secret origin header (round 146)
+                      │  Logpush: every request ──────────────► S3 log bucket (kept forever)
+                      ▼
+                     CloudFront (price class All, OAC, no Origin Shield)
+                      │  one CloudFront Function (rounds 145, 149):
+                      │    403 without the secret header
+                      │    /api/0.1 compat query strings → file paths
+                      │    known app routes (deep links) → index.html
+                      │    410 for retired third-party GET routes
+                      │  custom error response: branded 404.html (round 152)
+                      ▼
+                     S3 site bucket (app build)   S3 data bucket (/data/..., compat copies)
+
+Browser ── writes ─► backend.democracysausage.org (Cloudflare, the one rate-limit rule)
+                      ▼
+                     nginx on the DigitalOcean VM (write routes only) ─► Django ─► Postgres
+
+Admins ────────────► admin.democracysausage.org (Cloudflare) ─► VM ─► Django   (no AWS involved)
+
+Django RQ job ─► publish_election() ─► S3 data bucket   (VM uses a scoped IAM user key)
+Django RQ job (second queue) ─► map screenshot, loader
+```
+
+**Later (part C, a stretch for NSW):** the site's API base URL moves from `backend.` to the write functions:
+
+```
+Browser ─► write functions (Lambda) ─► DynamoDB + SQS ─► Django on the VM pulls from SQS ─► Postgres ─► admin triage
 Notifier function ─► submitter confirmation email
 Django after ingest ─► Discord ping with the pending count
 ```
@@ -45,11 +68,14 @@ Django after ingest ─► Discord ping with the pending count
 ## 4. Read path
 
 ### 4.1 Published layout
-- Per election, under a version folder: the points file, booth detail objects (per-booth or tiles, see 4.4), lookups, approved-stall lookups, stats, and the national map image.
-- **`data/elections.json` is the manifest.** Each election's entry carries its current data version and file paths. It is fetched first, as the elections list already is today. It is not called `manifest.json` because `public-redesign/public/manifest.json` is the PWA web app manifest.
-- **Publishing order:** write the full new version, then rewrite `elections.json` last (to a temporary key, then into place). Readers always get a complete set.
-- **Each election entry in `elections.json` also carries:** its current data version and the URLs of its points file, card files and stats; the current national map image URL (content-hashed); a **submissions-open flag** derived from the election day; and the **published-at time** (so the site can show "updated 2 min ago"). The flag is advisory, for the form's wording: the functions enforce the rules themselves. Because it changes at a date boundary rather than on a data change, `elections.json` is also rewritten at local midnight on the relevant days.
-- **Coordinates in the site's points file are rounded to 6 decimal places** (about 10 cm). Measured on the Federal 2025 fixture (6,966 booths, today's six properties, synthetic noms on 35% of booths; `experiments/points_coordinate_precision.py`):
+- **Version folders** are named by the published version number, for example `/data/58/v143/` (round 128), matching `published_version`. Each holds that election's points file, card chunk files and stats.
+- **`/data/elections.json` is the manifest.** It isn't called `manifest.json`, because `public-redesign/public/manifest.json` is the PWA web app manifest. Each election's entry carries its id and public details, its polling day and state (for the time zone), its current published version, `published_at`, its file URLs and its national map image URL.
+  - **No submissions-open flag and no midnight rewrite** (round 129). The site works out whether an election is open from its polling day and state time zone, using the same rule as Django (5.3).
+  - `published_at` is still published, but the site shows no "updated N minutes ago" text (round 122).
+  - Built from Postgres on every publish and every election save, never from the old file. Output is deterministic (sorted keys, ordered by id).
+- **The upcoming file** lists every **future hidden, non-test election** with its public details (id, name, date, jurisdiction). The site picks which to show, within 12 weeks (rounds 129-130). Hidden elections become visible in this file as soon as they exist with a future date. That's accepted: `is_hidden` means "set up, not live yet". To keep an election private while preparing it, leave it as `is_test`.
+- **Hidden elections' booth data and every test election are never published** (rounds 10, 138). There's no setting to publish test elections anywhere. `elections/public/` includes non-hidden test elections today, so its compat copy drops them, a small shape change.
+- **Points file:** today's property names (`id` at the feature level, `noms`, `name`, `premises`, `state`, `ec_id`) plus `cf`, the key of the booth's card file (round 127). Short keys are post-NSW speed work. Coordinates are rounded to 6 decimal places. Measured on the Federal 2025 fixture (6,966 booths, today's six properties, synthetic noms on 35% of booths; `experiments/points_coordinate_precision.py`):
 
   | Coordinates | Raw | gzip-6 | brotli-5 | brotli-11 |
   |---|---|---|---|---|
@@ -57,46 +83,64 @@ Django after ingest ─► Discord ping with the pending count
   | 6 decimals | 1,851 KB | 235 KB | 205 KB | 165 KB |
   | 5 decimals | 1,841 KB | 228 KB | 199 KB | 158 KB |
 
-  Six decimals gives most of the saving (about 12-15% compressed); five saves only about 3% more.
-- **Card files are addressed from the points file:** each point carries its card file's content hash, and the browser fetches `/cards/{hash}.json` (or the equivalent tile) directly, with no separate index.
-- **Caching:** versioned files are immutable and cached indefinitely. `elections.json` is cached about 5 s at the CDN and in browsers, and the CDN **serves a stale copy if storage is briefly unreachable** (`stale-if-error`, plus `stale-while-revalidate`), so a storage blip never breaks the site. No purge calls. Freshness is the build time (about 6 s for a federal election) plus up to 5 s.
-- **Takedowns:** removing a stall publishes a new version; older versions that still contain it age out under the normal rule (no purge). Accepted: they're reachable only by tabs already on them or by guessing URLs.
-- **No versioning or deletion protection on the data bucket:** everything in it can be republished from Postgres with "republish all".
-- **Versions kept: by age and count.** A version is deleted only once it is **over 24 hours old and not among the last 5**. The last 5 allow rollback by pointing `elections.json` at an earlier one; the 24 hours protect open tabs. An open map doesn't refresh itself, so a tab opened at 10:00 on v42 still asks for v42's booth or tile files when someone clicks at 10:20, by which time election-night publishing may be at v150.
-- **Content-hashed files.** Booth or tile files are named by a hash of their contents and shared between versions; each version is an index of the files it uses. A publish writes only the files that changed, which also cuts write costs a lot. A file is deleted only when no kept version refers to it.
-- **`stall.source` is not published (round 54).** The maintainer's check (`experiments/source_summary.sql`, counts only) found 89 distinct values containing `@` (230 stalls) and 365 URLs or domains (479 stalls), alongside fixed labels. The public site never displays it. So it is left out of every published file, including the `/api/0.1` compatibility copies, and stays in Postgres and admin.
-- **A second file for card details is expected.** Today's points file holds only `id`, `noms`, `name`, `premises`, `state` and `ec_id` (`serializers.py:777-783`, about 290 KB gzipped for 6,630 booths), while the card (`pollingPlaceCard.tsx`) also needs `address`, `booth_info`, `entrance_desc`, `divisions`, the wheelchair fields and the stall's name, description, opening hours and noms, several of them free text.
-- **Data attribution** for electoral commission data stays as today, as a note on the site; the published files carry none.
-- **Hidden and test elections are never published.** (There is no admin preview of hidden elections today; the public site only loads `elections/public/`.) Note `elections/public/` currently includes non-hidden *test* elections, so the compat copy drops them: a small shape change.
-- **Card fields** must include everything the UI reads, not only the list above: also `chance_of_sausage` (`pollingPlaceCard.tsx:252`) and `has_approved_subs` (add-stall owner form, `stallOwnerForm.tsx:148`, today only from `lookup/`). The publisher computes `has_approved_subs` with one annotated `Exists`, not today's per-booth history query.
-- **Upcoming elections:** today `elections/upcoming/` returns *hidden* elections due within 12 weeks (`election_views.py:91-102`), shown by the upcoming-elections panel (`upcomingElections.tsx`) and the add-stall "no live election" screen. Publish a small upcoming file with only their public details (id, name, date, jurisdiction; the panel uses `id`, `upcomingElections.tsx:74`), plus a compat copy at `/api/0.1/elections/upcoming/`. No booth data for hidden elections. Today's view has **no lower date bound** (`election_views.py:96-98`), so it also returns every past hidden election, and its full shape includes `geom`, `is_hidden` and `is_test`; the published version adds a lower bound and keeps details only, so the compat copy is not byte-identical (see section 10).
-- **Public fields:** the `/api/0.1` compatibility copies carry exactly what today's public API returns (minus `stall.source`, round 54). The site's own files carry only what the UI reads, leaving out `extras`, `facility_type` and the other unread fields (round 60, 4.4).
-- **The site's points file is separate from the external one.** The site gets an optimised file (for example shorter keys, rounded coordinates, references to the content-hashed card files); external users get today's exact `/api/0.1/map/` shape from a separate copy.
+- **Card files:** booths in **Hilbert-curve order, about 100 per file** (rounds 83, 131). Each file maps booth id to card. A card holds every field the UI reads:
+  - `name`, `premises`, `state`, `geom`, `address`, `divisions`, `entrance_desc`, `booth_info`;
+  - `wheelchair_access` and `wheelchair_access_description` (the card reads its `.length` and crashes without it, `pollingPlaceCard.tsx:422`; publish `""` when empty);
+  - `chance_of_sausage`, and `has_approved_subs` (computed with one annotated `Exists`, not today's per-booth history query);
+  - the stall's `noms`, `name`, `description`, `opening_hours` and `website`.
+  
+  Left out of site files: `extras`, `facility_type`, `stall.source`, `polling_place`, `deleted`, `favourited`, `extra_info`, `first_report`, `latest_report` and booth `opening_hours` (round 60). They stay in the compat copies where today's API returns them, except `stall.source`.
+- **For NSW, every version writes its card files in full.** Content-hashed files shared between versions are post-NSW (doc 18 triage), together with stable chunking (13).
+- **Publishing order** (round 128): write every file of the new version, then write `elections.json` last (to a temporary key, then into place). If a storage write fails, the whole publish is retried, 3 times with backoff; a half-written version is never visible. After the retries, `last_publish_error` is recorded and the lag alarm fires.
+- **Pruning** (round 134): after each publish, delete version folders older than 24 hours, except the current one. The 24 hours protect open tabs, which keep asking for their own version's card files. Rollback means republishing.
+- **No versioning on the data bucket** (rounds 53, 82): everything in it can be republished from Postgres. Terraform's `prevent_destroy` stops the bucket itself being deleted by a bad plan (round 150).
+- **Compression** (round 125): the site's points and card files are stored as **brotli-11 only**, with `Content-Encoding: br`. Cloudflare decompresses them for clients that don't send `br`. Any device that can run today's app can decode brotli: Vite 6's default target (Chrome 87, Firefox 78, Edge 88, Safari 14) is well past every engine's first brotli version. Two conditions: never set `Cache-Control: no-transform`, and keep Cloudflare's content-rewriting features (Rocket Loader, Email Obfuscation, Automatic HTTPS Rewrites and similar) off for `/data/*`. **The `/api/0.1` compat copies are stored uncompressed**, and Cloudflare compresses them to suit each client.
+- **Cache headers, one per file class** (round 144). Both Cloudflare and CloudFront follow them:
+
+  | Files | `Cache-Control` |
+  |---|---|
+  | Versioned data files, hashed JS and CSS | `public, max-age=31536000, immutable` |
+  | `elections.json`, the upcoming file, compat copies | `public, max-age=5, stale-while-revalidate=30, stale-if-error=86400` |
+  | `index.html` | `public, max-age=0, stale-if-error=86400` (revalidated on every request, but a stale copy is served if the origin errors) |
+
+  Never use `s-maxage`, `must-revalidate` or `no-cache` on anything that should survive an origin error: they switch off serving stale. No purge calls. Freshness is the build time (about 6 s for a federal election) plus up to 5 s.
+- **Takedowns:** removing a stall publishes a new version. Older versions that still contain it age out under the normal rule, with no purge. They're reachable only by tabs already on them or by guessing URLs.
+- **`stall.source` is never published** (round 54). It holds emails and URLs, and the site never shows it. It stays in Postgres and admin.
+- **Public fields:** the compat copies carry exactly what today's public API returns, minus `stall.source`. The site's own files carry only what the UI reads.
+- **Data attribution** for electoral commission data stays as today, as a note on the site.
+- **No format version in the files** (round 124): the site and its data deploy together.
 
 ### 4.2 Client behaviour
-- **Open tabs and embeds update only on reload** for NSW: no polling and no re-check on interaction (how tabs should refresh is decided after NSW).
-- **If a file of the tab's version has been pruned** (a tab open across about a day while that booth changed), the card shows a message asking the user to reload the page. No automatic refetch.
-- **If `elections.json` can't be loaded**, the site uses today's error handling for a failed API call.
-- **Deep links:** known app route shapes get `index.html` (200), and the app shows its own "not found" for bad names; any other unknown path gets a real 404.
-- **Same-origin data paths:** the site always fetches `/data/...` from its own host, and each environment (Vite dev server, staging CDN, production CDN) serves it there, so one build works everywhere with no per-environment data URL.
-- Nearby search is computed in the browser from the points file.
-- `/by_ids/` is capped at **20** ids today, matching the map click (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`, silently dropping the rest). **The cap stays at 20** (round 70, reversing round 62): a 50-booth click measured ~1.5 s when it comes before the cards have loaded, against today's ~1.15 s (4.4.1).
-- Stall permalinks resolve **approved stalls only**, by ULID. **Old numeric stall permalinks break**, including for past elections; no numeric lookup is published.
-- **ULIDs arrive in part A, not part C** (round 66): a ULID column on stalls, backfilled for existing stalls, Django's emails switched to ULID permalinks (`mailgun.py:185-301`), and an approved-stall ULID lookup published. Otherwise every NSW email in the reads-first baseline would carry a numeric permalink that the site can no longer resolve (`stall_lookup/` returns 410). Part C reuses the same ids.
-- Booth ids stay as today's numeric ids. **No redirects** when the Booth/Venue model (doc 02) changes them: old booth permalinks and shared `/by_ids/` links may break then.
-- No live updates: an open map gets new data on reload, as today.
-- Mapbox address search stays a direct browser call.
-- When a submit or edit fails, the form shows an error, as today.
-- Offline support (a service worker caching the app shell and the last points file) is wanted **after NSW**.
+- **Card loading is kept simple for NSW** (round 133), about 40-50 lines in the site, written by us rather than with OpenLayers' loading strategies (round 131):
+  1. Load the points file and draw the map.
+  2. After the first draw, fetch the card files covering the view (the measured "bg-view", 4.4.1).
+  3. After a pan or zoom settles, fetch any newly visible card files.
+  4. On a click, use the cached file, join its in-flight request, or fetch it. Retry twice with a short backoff, then show today's "hit a snag" card with a Try again button (round 70).
+
+  There's no download queue, priority or concurrency limit: a view needs a handful of small files, and HTTP/2 fetches them in parallel. Margin prefetch, priority hints and cancelling background fetches are post-NSW, only if a measurement shows they help.
+- **Card-file failures go to Sentry twice** (round 137): on the first failure, and again if it still fails after the retries. Each event carries the URL, status and attempt number.
+- **Open tabs and embeds update only on reload** for NSW (round 52). If a tab's version has been pruned, the card asks the user to reload.
+- **If `elections.json` can't be loaded,** the site uses today's error handling for a failed API call.
+- **Same-origin data paths:** the site always fetches `/data/...` from its own host, and every environment serves it there (round 51). Locally, an nginx container in the dev compose stack serves the local sink's folder with production-like headers (round 127). It doesn't copy the CloudFront Function's routing: Vite serves deep links in dev, and the function has its own unit tests (round 152).
+- **Deep links:** known app route shapes get `index.html`, from the CloudFront Function; the app shows its own "not found" for bad names. Any other unknown path gets the branded `404.html` with a real 404 status (round 152).
+- **Writes** go to `backend.democracysausage.org` through the site's existing `VITE_API_BASE_URL` (round 148, 6.0).
+- **Nearby search** is computed in the browser from the points file.
+- **The click cap stays at 20** (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`) (round 70).
+- **Polling-place permalinks** resolve in the browser by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match).
+- **Stall permalinks:** the target is approved stalls by ULID, with old numeric links breaking. Stall ULIDs (A8) are deferred to after NSW (doc 18 triage), so how stall permalinks resolve for NSW is an open item (10).
+- **Booth ids** stay as today's numeric ids, with no redirects when the Booth/Venue model (doc 02) changes them.
+- **Mapbox** stays the base map and the address search, called directly from the browser. OpenFreeMap as a fallback base map is post-NSW (doc 17).
+- **Analytics stay as they are** (round 122): Google Analytics and Cloudflare Web Analytics in the static build. **Sentry browser performance and Web Vitals** are on, sampled at about 10-20% of page loads (round 109). **No Sentry Session Replay** (round 110): the add-stall form holds names and emails.
+- **public-redesign keeps RTK Query,** with endpoints pointed at the published files. Part B switches outright, with no build flag for today's API (round 109).
+- When a submit or edit fails, the form shows an error, as today. Offline support is post-NSW.
 
 ### 4.3 External API compatibility
-- **Retired `/api/0.1` routes** (neither rewritten to files nor forwarded to Django) return **410 Gone** with a short JSON body naming the replacement, or saying the route is retired, and the contact address **help@democracysausage.org** (round 59). **The 410 body is the only notice** to outside users (round 59, replacing round 47's emails and site note): the logs found no contactable outside callers.
-- **Published stats keep today's exact `/elections/{id}/stats/` shape**, for the current charts and any external users.
-- Fixed-shape reads (`map`, `export`, `elections/public`, `upcoming`, stats, map images) are published as static files at, or rewritten from, the existing URLs. `/api/0.1/elections/public/` is served from a copy in today's exact shape, without the version fields.
-- **CORS: our own domains only**, matching today. Django allows only the origins in `ALLOWED_HOSTS_AND_WHITELIST` (`settings.py:42`), and the memcached-served responses send no CORS headers (`nginx-prod/nginx/django_memcached.conf`). Server-side callers aren't affected by CORS.
-- **Embeds use the same files and bundle as the main site**, sharing its cache.
-- **Embeds: anyone may embed** the map (`?embed=1`), as today. No `frame-ancestors` restriction; embedding sites are tracked through the referrer analysis, not blocked.
-- **Query reads (`nearby`, `lookup`, `search`, `stall_lookup`) get no read function (round 58).** They return the 410 message to the public and stay on the admin host behind login. The one outside caller (below) is retired along with them.
+- **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `export`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
+- **The CloudFront Function maps their query strings to file paths,** since S3 ignores query strings (for example `/api/0.1/map/?election_id=58`). It ignores other parameters, such as the old site's `s=` cache-buster.
+- **Retired query reads** (`nearby`, `lookup`, `search`, `stall_lookup`) **return 410 Gone** with a short JSON body naming the replacement or saying the route is retired, and **help@democracysausage.org** (rounds 58, 59). That body is the only notice to outside users. They stay on the admin host behind login, for admin-redesign.
+- **The old write URLs on the public hostname just 404** (round 149): the site posts to `backend.` now.
+- **CORS for the compat copies matches today** (round 137): only the origins Django allows (`ALLOWED_HOSTS_AND_WHITELIST`), set at the edge. Server-side callers aren't affected.
+- **Embeds** use the same files and bundle as the main site. Anyone may embed the map (`?embed=1`); embedding sites are tracked through the referrer analysis, not blocked.
 - **Log analysis results (2026-12-03),** from nginx logs covering 30 Dec 2022 to 29 Nov 2026 (`log_analysis/serverless_api_usage.py`; reports kept by the maintainer, not committed):
   - **No other website calls the data API.** Requests with another site's referrer only ever fetch map images. Embeds load the `?embed` page (69K page loads in Federal 2025) and then call the API as the site itself.
   - **The map image routes are used widely by link previews** (Facebook, Twitter, Slack, Teams, Yammer, SharePoint, Outlook, Google): `current_map_image/` (up to 43K a period), `map_image/` and `map_image/{id}/`. All three keep working (4.5).
@@ -108,41 +152,18 @@ Django after ingest ─► Discord ping with the pending count
   - **Bot storms reach the origin today:** 29 May 2026 had 129,934 page loads from 390 clients. Once reads are static files, Cloudflare's cache absorbs these, so the one rate-limit rule stays on writes (round 59).
   - **Logs are kept forever** today: one uncompressed file per period, split by hand (11 May 2025).
 
-### 4.4 Tiles vs a fuller points file
-- Per-booth fan-out (up to 20 requests per cluster click or nearby search) is not the default.
-- Measure all three: a light points file with **spatial tiles**, a light points file with **per-booth files**, and a **fuller points file** carrying every card field. A second file is expected to win (4.1), but the measurement confirms it.
-- **Decided by measured load time:** first map plus first click, on Federal 2025 booths with synthetic stalls matching real distributions (`experiments/booth_stats.sql`).
-- **Real distributions received (2026-12-03),** in [`experiments/booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv). What the synthetic data must reflect:
-  - 6,744 active booths; **3,628 (54%) have a stall record**, more than the 35% the precision test assumed. Every stall record has noms; most are noms-only (only 1,352 have a name and 1,370 a description), so most cards are small. 792 stalls are "nothing" (a red cross).
-  - Noms keys per stall: mostly 1-3 (1,494 / 915 / 580), tailing off to 8. `bbq` 2,698, `cake` 1,542, `free_text` 1,119 (median 24 characters, p99 214).
-  - Long tails are rare but real: stall description median 82 characters, p99 603, max 910.
-  - Booth `extras` (six AEC fields on every booth, about 135 characters of JSON each, published today as `extras_*`) and `entrance_desc` (median 59) are the biggest per-booth text. Together they are roughly 1.3 MB raw across the election, so they belong in card files, not the points file.
-  - Booth `opening_hours` and `wheelchair_access_description` are always empty. `opening_hours` can be left out of the files; `wheelchair_access_description` must stay (as `""`), because `pollingPlaceCard.tsx:422` reads its `.length` and the card crashes without it (found by the measurement, 2026-12-03). 96% of booths have one division.
-  - `chance_of_sausage` is set on 4,568 booths (0-4, plus null). It's a candidate for the points file if the map styles by it.
-- **Plan after the architect review** ([`experiments/layout-measurement-review.md`](experiments/layout-measurement-review.md), round 60):
-  - **Harness: the real `public-redesign` app on a throwaway branch, never merged.** One build per layout; the RTK Query lookups in `src/app/services/pollingPlaces.ts` swapped for `queryFn`s returning today's `IPollingPlace` shape (layout 2 reads from the points data, layouts 3-5 share one adapter); components unchanged. Layout 1 is the unmodified build against a static server that maps today's query strings to recorded files. `performance.mark()`s for points ready, first map render, click and card rendered.
-  - **Scenarios:** first map; a **single-booth click** (today's `lookup/` path); a **20-booth click in a city** (a fixed Sydney view) and **zoomed out** (a fixed state-wide view), plus a **50-booth zoomed-out click** on the new layouts to pick the raised cap (round 62); a **rural nearby search** (15 booths, today's 50 km then 1,000 km fallback, done client-side).
-  - **Cut:** warm cache and repeat visits, embed mode, election-day CDN churn. Bundle size is one number from `vite build` (no route splitting).
-  - **Site files leave out `extras` and `facility_type`** (never read by the public UI); they stay in the `/api/0.1` compatibility copies. Also left out: `stall.source`, `polling_place`, `deleted`, `favourited`, `extra_info`, `first_report`, `latest_report`, booth `opening_hours`. **Kept:** `wheelchair_access_description` (the card reads it; see above).
-  - **Compression: both** worked out from byte sizes (gzip-6, brotli-5, brotli-11) **and** the full browser matrix for every layout.
-  - **Method:** CDP network and 4x CPU throttling with Lighthouse's browser-side figures, nginx with HTTP/2 and TLS (reusing `project_cache/bench/`), fresh context per run, Mapbox, Sentry and GA blocked. 15+ runs per scenario per layout, interleaved in random order; median, IQR and a bootstrap CI on the difference from today. CDP's per-request latency flatters fan-out, so per-booth results are checked against a round-trip estimate.
-  - **Pass mark, fixed before running:** the median difference from today is within **5% or 100 ms, whichever is larger**, at 95% confidence.
-  - **Synthetic text** from word lists and sentence templates (content drives compression), lengths from the stats; noms drawn to match the real marginals. Nothing recorded from production or staging; generated data not committed.
-- **The site's own JavaScript bundle is measured too** (size per route), since the shell drives first-load time and cost as much as the data files.
-- **Layouts compared:** today's setup (reproduced as recorded responses: the `/map/` GeoJSON plus per-click lookup responses, generated from the same data and served statically); a fuller points file; a light points file with spatial tiles; with **per-booth** card files; and with **fixed-size spatial chunks** of about 100 booths.
-- **Benchmark profile:** slow 4G on a mid-range phone (Lighthouse mobile defaults: about 1.6 Mbps, 150 ms round trip, 4x CPU slowdown), Playwright against a local static server.
-- **Pass mark:** no slower than today's setup on first map and first click (tolerance in the plan above). No fixed time budget.
-- **Compression** is measured in the same run: on-the-fly CDN compression vs pre-compressed brotli. Pre-compressed objects are served as stored, so non-brotli clients (IE11, old WebViews, curl without `--compressed`, Python `requests` without `brotli`, older libraries used by external API users) would need fallbacks.
+### 4.4 Choosing the layout
+The layout was decided by measured load time (round 83): first map plus first click, on a slow 4G mid-range phone profile (Lighthouse mobile defaults), Federal 2025 booths with synthetic stalls matching real distributions. The pass mark, fixed before running, was no slower than today: the median difference within 5% or 100 ms, whichever is larger, at 95% confidence.
+
+**Real distributions** (Federal 2025, [`experiments/booth_stats_federal_2025.csv`](experiments/booth_stats_federal_2025.csv)). The synthetic-data generator (A21) must reflect them:
+- 6,744 active booths; **3,628 (54%) have a stall record.** Every stall record has noms; most are noms-only (1,352 have a name, 1,370 a description). 792 stalls are "nothing" (a red cross).
+- Noms keys per stall: mostly 1-3 (1,494 / 915 / 580), tailing off to 8. `bbq` 2,698, `cake` 1,542, `free_text` 1,119 (median 24 characters, p99 214).
+- Stall description: median 82 characters, p99 603, max 910.
+- Booth `extras` (about 135 characters of JSON each) and `entrance_desc` (median 59) are the biggest per-booth text, together roughly 1.3 MB raw per election, so they belong in card files.
+- Booth `opening_hours` and `wheelchair_access_description` are always empty. 96% of booths have one division. `chance_of_sausage` is set on 4,568 booths (0-4, plus null).
 
 #### 4.4.1 Measurement results (2026-12-03)
-The harness and raw timings were deleted once the layout was decided (round 70). They're in git history at commit `0fd881b2`, under `docs/modernisation/experiments/layout_measurement/` (`results/main-summary.txt`, `results/enc-summary.txt`). 510 runs, no errors: 15 interleaved rounds of every layout × scenario, plus 15 rounds of first map under each encoding.
-
-**What changed from the plan while building it:**
-- **The points data is real**, at the maintainer's suggestion: the public Federal 2025 map file (`/api/0.1/map/?election_id=58`, no personal data, one read request). Ids, positions, names, premises, state and noms are real. Card text (addresses, entrance text, stall name, description, hours, website, free_text wording) stays synthetic. Neither file is committed.
-- **Today is served as the live site serves it.** The live map file is **341 KB gzip**: never brotli, not cached by Cloudflare (`cf-cache-status: DYNAMIC`). The harness serves it as gzip level 1 (321 KB).
-- **Today's server time is included.** It was measured on the live site with read-only requests, as each endpoint's TTFB minus the uncached map request's TTFB: lookup ~115 ms, 20-id search ~135 ms, nearby ~160 ms (rural fallback ~265 ms). The 50-id search uses the 20-id figure, which slightly favours today, as does a quiet-day sample.
-- **Harness:** a throwaway copy of `public-redesign` with an overlay (`overlay/apply.mjs`), not a branch. A Node HTTP/2 TLS server (`server.mjs`) replaces nginx. Throttling is Lighthouse-like: 562.5 ms added latency per request, 1,475/675 kbps, 4x CPU. The viewport is 412×823. The city view is Sydney at zoom 10, because zoom 11 never puts 20 booths under one click.
-- **Found on the way:** the booth card reads `wheelchair_access_description` (4.4, above).
+The harness and raw timings were deleted once the layout was decided (rounds 70, 98). They're in git history at commit `0fd881b2`, under `docs/modernisation/experiments/layout_measurement/`. In brief: the real `public-redesign` app with an overlay per layout, served over HTTP/2 and TLS with Lighthouse-like throttling (562.5 ms added latency, 1,475/675 kbps, 4x CPU) at 412×823, 15 interleaved rounds per layout and scenario. The points data was the public Federal 2025 map file; card text was synthetic. Today was reproduced as the live site serves it (341 KB gzip map file, uncached), with today's measured server time added.
 
 **First map (points ready), median, vs today's 8.2–8.3 s:**
 
@@ -170,7 +191,7 @@ The harness and raw timings were deleted once the layout was decided (round 70).
 - **No layout passes both tests.** The fuller file wins every click by about 0.6 s but loses about 2 s up front, for 430 KB of card text. The light layouts win first map by 0.6–0.75 s but lose 0.1–0.45 s on multi-booth clicks: a click costs one extra round trip plus card bytes, where today pays one round trip for a small response.
 - **Among the light layouts**, per-booth is best for single clicks and worst at 50 (50 requests). Chunks and tiles are similar. None passes 20-booth clicks.
 - **A cheap win that's independent of the layout:** the live map file is uncached gzip. Sending the same bytes as cached br-11 would make first map ~0.6 s faster today.
-- **Untested candidate that should pass both:** light points first, then load the cards in the background once the map is drawn (all cards, ~430 KB br-11, or the chunks covering the view). First map keeps the light layouts' win. A click after the background load finishes behaves like the fuller file (~0.3 s). A click before it finishes is no worse than the light layouts. **Not measured yet: the maintainer decides whether to run it** (about an hour).
+- **Untested candidate that should pass both:** light points first, then load the cards in the background once the map is drawn (all cards, ~430 KB br-11, or the chunks covering the view). First map keeps the light layouts' win. A click after the background load finishes behaves like the fuller file (~0.3 s). A click before it finishes is no worse than the light layouts. It was then measured, below.
 - **Raised cap:** at 50 booths, the fuller file (and so the background-load candidate, once loaded) is 0.5 s, against today's 1.15 s. The light layouts without background loading are 1.5–1.6 s.
 
 **Background loading (225 more runs, 15 rounds, same method; `results/bg-summary.txt`).** Two variants of light points plus chunks: **bg-all** loads one file holding every card (530 KB br-11), and **bg-view** loads the chunks covering the visible map. Both start once the points are drawn. The test clicks about 1.5 s later, so it's close to a worst case.
@@ -190,87 +211,71 @@ First map is unchanged by either: about 7.45 s, against today's 8.2 s.
 - **Result: bg-view is the layout** (round 69: decided from the results). That is light points (`cf` key per booth), card files in Hilbert chunks of about 100 booths, the chunks in view loaded in the background once the map is drawn, and on-demand chunk fetches otherwise. The fuller points file and bg-all are dropped. The cap stays at 20 (round 70).
 
 ### 4.5 Map images and share cards
-- **Share cards are per election only.** No per-booth or edge-rendered HTML. The maintainer's concern: a rich card answers the question without a click-through. **The per-election share card** is a static `index.html` per election route with that election's title and map image (no edge code); it **slips to after NSW** if time is short; the map image itself stays for NSW.
-- **National map image per election** for NSW, written to storage at a stable URL. The old `/api/0.1/map_image/` and `current_map_image/` routes are rewritten to it.
-- **Per-electorate images later** (after NSW), for the embed builder and social sharing. Per-booth images are dropped.
-- **If a render fails, the election's last good image stays.** Before an election's first successful render (a new election), its image URL serves a **branded fallback card**: the site's logo and the election name (for example "NSW 2027") drawn by Pillow on a plain background, written when the election is created (round 65). This replaces today's fixed 2019 federal PNG (doc 13 defect 6).
-- **Three failed renders in a row for one election raise a Discord alarm** (round 65); single failures only go to Sentry.
-- Selenium stays for NSW, in its own job (5.2). Doc 14's Pillow render comes after NSW.
+- **National map image per election** for NSW, written to storage at a stable URL. The old `map_image/` and `current_map_image/` routes are rewritten to it. They're widely used by link previews (4.3).
+- **The screenshot leaves the publish job** and is queued after each publish, on the second queue with its own worker (round 135, 5.2). Selenium stays for NSW. Doc 14's Pillow render is post-NSW.
+- **If a render fails, the election's last good image stays.** Before an election's first successful render, its image URL serves a **branded fallback card** (the site's logo and the election name, drawn by Pillow), written when the election is created (round 65). Past elections get the fallback card at backfill (round 67).
+- **Three failed renders in a row** for one election raise a Discord alarm (round 65); single failures go to Sentry.
+- **The per-election share card** (a static `index.html` per election route with its title and map image) may slip to after NSW. Per-booth images and edge-rendered cards are dropped; per-electorate images are post-NSW.
 
 ### 4.6 OpenFreeMap evaluation (2026-12-03)
-Rounds 74, 75 and 90. Scripts, raw timings and the summary are in [`experiments/openfreemap/`](experiments/openfreemap/) (`results/summary.txt`). The timing runs used the layout measurement harness, which is now deleted; to rerun them, restore it from commit `0fd881b2`. **Not decided here:** the maintainer judges the look. **Follow-up:** OpenFreeMap as a post-NSW fallback base map alongside Mapbox, possibly with a toggle: [doc 17](17-openfreemap-fallback-basemap.md) (round 100).
-
-**Method:**
-- **Today's look:** 10 read-only page views of the live site (5 views × phone 412×823 and desktop 1280×800). GA, GTM and Sentry were blocked. The only non-GET requests were Cloudflare's challenge beacons. Views: Sydney CBD z15, Greater Sydney z10, Dubbo z13, NSW z6, Australia z4.
-- **OFM build:** a copy of the harness app with OFM's Positron style, recoloured toward today's grey (`recolour.py`). The base map is drawn by `ol-mapbox-style` (`MapboxVectorLayer`, `apply.mjs`). `ol-mapbox-style@12.0.0` is the newest that types against ol 8.1. The OpenFreeMap / OpenMapTiles / OpenStreetMap attribution comes from the tile source.
-- **Timing:** the §4.4.1 harness (same throttling, phone viewport, Sydney z11, `bgview` layout). `run.mjs` now takes `PORT`, `ALLOW` (hosts let through, here `tiles.openfreemap.org`) and `BASEMAP=1`. `BASEMAP=1` records the first OpenLayers `rendercomplete` after the base layer has loaded tiles. 10 interleaved rounds against the build with no base map, then 10 against the OFM build. 40 runs, no errors.
-
-**Bundle:** the vendor chunk grows by **+43.9 KB gzip-6 / +36 KB br-11** (541 → 585 KB gzip). The index chunk is unchanged.
-
-**Timings (median, vs today's points-ready of 8,180 ms with no base map; the pass mark is +409 ms):**
-
-| Measure | Median | vs today | Pass? |
-|---|---|---|---|
-| bgview, no base map: points ready | 7,463 ms | −717 (−781 to −659) | pass |
-| **bgview + OFM: points ready** | 7,695 ms | **−485 (−528 to −398)** | **pass** |
-| today's layout + OFM: points ready | 8,662 ms | +482 (+413 to +560) | fail |
-| **bgview + OFM: base map rendercomplete** | 12,034 ms | +3,854 (+3,779 to +3,931) | see below |
-
-- **OFM costs bgview about 0.23 s of its points-ready win** (bundle size, and tiles sharing the throttled connection). bgview with OFM still beats today's points-ready by about 0.5 s.
-- **The base map finishes about 4.3 s after the points.** A single-run timeline (`timeline.cjs`) shows a serial chain. The JS finishes at 4.4 s. Then come the style (5.6–6.2 s), the TileJSON and sprite (6.2–8.1 s), and the tiles (8.1–11.3 s). The tiles are six z10 tiles, about 440 KB, the largest 166 KB, sharing 1.47 Mbps with the points file and card chunks. A load moves about 1.37 MB with OFM, against 0.74 MB without a base map.
-- **Today's Mapbox base map can't be timed in the harness.** There's no token, and production tiles mustn't be recorded. Instead, live Mapbox raster tiles per view (count and KB, phone / desktop): Sydney CBD 4 / 445 and 6 / 661; Greater Sydney 6 / 482 and 8 / 679; Dubbo 4 / 167 and 8 / 239; NSW 4 / 194 and 8 / 262; Australia 6 / 364 and 12 / 619. That's the same order of bytes as OFM's ~440 KB at the harness view. So today's base map plausibly also arrives seconds after the points under this throttling, but **that's an inference, not a measurement**.
-
-**Verdict against round 74's mark:** **pass on first map (points ready)**, by about 0.5 s with bgview. **Base map included, there's no like-for-like comparison.** OFM's base map completes at about 12.0 s, while today's Mapbox time is unmeasured, with similar tile bytes.
-
-**Screenshots** (side by side, today on the left, OFM on the right) were sent to the maintainer for judging. They aren't committed. Differences seen: Mapbox has hill shading and more town labels at z10. OFM shows state and local government boundaries and labels water bodies more. Colours and roads are close.
-
-**Limits:**
-- OFM tiles came over the real internet, through the session proxy from a US container, on top of the CDP throttling. That adds noise compared with Australian users.
-- The recolour is approximate.
-- **Fonts:** `ol-mapbox-style` fetches Noto Sans CSS from `cdn.jsdelivr.net`. The harness blocked it, so labels used a fallback font and the font download isn't in the timings. Before shipping, labels should use a self-hosted or system font (`webfonts` option), which would also avoid a new third-party origin.
-- **Untested speed-ups:** bundling the style instead of fetching it, and a `preconnect` to `tiles.openfreemap.org`. Each could save about one round trip (~0.6 s throttled) off the base map.
-- **Collapsed attribution:** the OFM build shows attribution behind OpenLayers' "i" button, whereas today shows "© Mapbox © OpenStreetMap contributors" expanded. The licence terms may want it expanded.
-
-**Terms (read 2026-12-03 from openfreemap.org, its terms page and quick start):**
-- **Usage:** free, with no limits on map views or requests, no keys and no registration. Commercial use is allowed. The only numeric limits are on offline downloads, which we don't do. Automated data collection is otherwise not allowed.
-- **No guarantees:** provided as-is with no SLA; it "may discontinue it at any time without notice", with changes announced on X and Bluesky. It's run by one person's company (Hyperknot Software Kft., Hungary) and funded by donations.
-- **Attribution:** "© OpenMapTiles" and "Data from OpenStreetMap" are required, each linked; "OpenFreeMap" is optional. The terms don't say whether a collapsed attribution is acceptable, so show it in full.
-- **Vector only:** no image (raster) tiles. OpenLayers uses `ol-mapbox-style`, as the evaluation build did. A customised style must be hosted by us, which fits bundling the style into the app.
-- **Fallback:** the code and full setup are open source, with weekly planet downloads (about 170 GB), so self-hosting or a switch back to a paid provider is possible if the public instance goes away.
+Rounds 74, 75 and 90; scripts and results in [`experiments/openfreemap/`](experiments/openfreemap/). NSW keeps Mapbox unchanged. OpenFreeMap is a candidate **post-NSW fallback base map** (round 100), written up in [doc 17](17-openfreemap-fallback-basemap.md).
+- **Speed:** with the bg-view layout, points ready took 7,695 ms with OpenFreeMap against today's 8,180 ms, still a pass. Its base map finished at about 12.0 s. Today's Mapbox base map couldn't be timed, but its tile bytes per view are similar.
+- **Bundle:** `ol-mapbox-style` adds about 36 KB brotli-11.
+- **Look:** close in colour and roads after an approximate recolour. Mapbox has hill shading and more town labels at middle zooms.
+- **Terms:** free, no request limits or keys, commercial use allowed; no SLA, and it may stop without notice; attribution "© OpenMapTiles" and "Data from OpenStreetMap" required; vector tiles only; open source and self-hostable.
 
 ## 5. Publishing
 
 ### 5.1 Approach for NSW: keep RQ
-Outage survival doesn't depend on the publisher: when Django is down, nothing publishes whichever publisher is used, and the last version keeps being served. So for NSW the existing RQ job feeds the static site, and doc 13's Postgres publisher comes later, swapping only the trigger.
+Outage survival doesn't depend on the publisher: when Django is down, nothing publishes whichever publisher is used, and the last version keeps being served. So for NSW the existing RQ job feeds the static site. After NSW the trigger moves to SQS on commit plus a 1-minute scheduled sweep (round 83), replacing doc 13's LISTEN/NOTIFY publisher.
 
-Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_election_data` builds the GeoJSON and flat JSON, writes memcached, then takes the screenshot. It's queued from signals, the loader, and a few views. Deduplication skips a new job only while one is queued, so an edit during a rebuild queues exactly one more: coalescing already works.
+Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_election_data` builds the GeoJSON and flat JSON, writes memcached, then takes the screenshot. It's queued from signals, the loader and a few views. The repo's own RQ deduplication (`CustomQueue.enqueue_call`, `_ensure_task_is_unique_in_scheduled_jobs`) keeps it to at most one running and one waiting job per election (round 135).
 
 ### 5.2 Changes for NSW
 
 | Change | Decision and reason |
 |---|---|
-| `publish_election(election_id)` | **Build.** Provider-agnostic: build every published file for one election, write a new version, rewrite `elections.json` last, prune old versions (24 h and last 5, 4.1). Lives in `app/sausage/publishing.py` behind a settings-selected sink (local folder, memcached, object storage). It becomes the body of the existing `task_regenerate_cached_election_data` (same job name and meta, so call sites and dedup are unchanged); no parallel job. Reuses the existing serializers and `get_active_polling_place_queryset()`; output is deterministic (sorted keys, ordered by id); `elections.json` is built from Postgres, never from the old file. |
-| Publish state in Postgres | **Add columns on `Elections`** (following doc 13 §4.2): `data_version`, `data_changed_at`, `published_version`, `published_at`, `last_publish_error`, `map_image_key`. The lag alarm and the status page read these, and doc 13's trigger swap later stays trigger-only. |
-| Second RQ queue and worker | **Add.** Screenshots and the loader run on their own queue and worker, so a publish never waits behind Selenium or a 15-minute load. RQ stays in production through NSW. |
-| Small fixes while touching this code | `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:64-67`). `get_default_election()` uses `.get()` and raises instead of returning `None` (`elections.py:43-44`). Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` makes unnecessary. |
-| Queue jobs only after commit | **Fix.** One helper (for example `queue_election_publish(election_id)`) wraps `.delay()` in `transaction.on_commit` at every publish call site (`signals.py`, `loader.py`, `election_views.py:186`, `pollingplace_views.py:515`). The loader-start call (`election_views.py:139`) stays as is: it returns the job id and isn't in a transaction. `approve` (`stall_views.py:181-241`) saves noms (the signal queues the job), then saves the stall and sends the email before committing, so the worker can publish pre-approval data. With durable storage that would persist until the next edit. Add a regression test. |
-| Screenshot in its own job | **Split, keep Selenium.** The job already exists (`task_generate_election_map_screenshot`); remove the duplicated screenshot code from the regeneration job and enqueue the existing job after the flip, on the second queue. Bursts are absorbed by the existing RQ deduplication (at most one running and one waiting per election; round 135). It writes through the sink and sets `map_image_key`. |
-| `elections.json` | **Republish on every election save**, and whenever any election's data is published. |
-| Stats | **Republished with each data publish.** Measure the query; if it pushes freshness past the target, run it after the `elections.json` flip in the same job. |
-| Stale data | **Alarm only.** Alarm on publish lag; republish by hand (runbook). No scheduled sweep. |
-| Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10`. The password config (bitnami env vars) and data path (`/bitnami/redis/data`) change with it. |
-| Hiding a published election | **Dropped from `elections.json`**; its files expire through normal pruning, so open tabs keep working. |
-| Storage writes before switchover | **Staging only.** Production keeps memcached until the switchover. |
-| Backfill | **Every past election published once** at migration, so old permalinks, Sausagelytics and embeds keep working. **Past elections get the branded fallback card** as their map image (round 67), not a Selenium render. |
+| `publish_election(election_id)` | **Build** (A14, A15). One module, `app/sausage/publishing.py` (round 136), behind a settings-selected `Sink` (`put`, `delete`, `list`). Two sinks: **local folder** (dev, tests, the Vite dev server) and **S3** (bucket and prefix from settings, boto3's default credential chain). **No memcached sink:** production keeps today's job body until the switchover and moves to the new publisher through one setting. `publish_election()` becomes the body of `task_regenerate_cached_election_data` (same job name and meta, so call sites and dedup are unchanged). It reuses the existing serializers and `get_active_polling_place_queryset()`, and skips when `published_version >= data_version`. |
+| Publish order, retry and pruning | As in 4.1: files first, `elections.json` last, whole-publish retry 3 times with backoff, prune folders older than 24 hours except the current one (rounds 128, 134). |
+| Logging | **One structured JSON log line per run** (round 127): election, version, booth count, files written, bytes, and timings per stage (query, build, upload, flip, prune). It feeds the freshness chart and the dashboard. |
+| Tests | **Golden files** (round 124): a small synthetic fixture election is published to the local sink and every file is compared byte for byte with checked-in expected output, so any shape change shows in the PR diff. Part B's tests load the same files (round 127). The site's TypeScript types are hand-written for NSW. |
+| Publish state in Postgres | **Add columns on `Elections`** (A12, following doc 13 §4.2): `data_version`, `data_changed_at`, `published_version`, `published_at`, `last_publish_error`, `map_image_key`. |
+| Queue jobs only after commit | **Fix** (A11). One helper, `queue_election_publish(election_id)`, bumps `data_version` in the caller's transaction and wraps `.delay()` in `transaction.on_commit` at every publish call site (`signals.py`, `loader.py`, `election_views.py:186`, `pollingplace_views.py:515`). The loader-start call (`election_views.py:139`) stays as is. Today `approve` (`stall_views.py:181-241`) can publish pre-approval data; add a regression test. |
+| Second RQ queue and worker | **Add** (A13). Screenshots and the loader run on their own queue and worker, so a publish never waits behind Selenium or a long load. **No throttling code:** the existing dedup absorbs screenshot bursts (round 135). Whether back-to-back screenshots are too much load on polling day is checked in the sizing load test. |
+| Screenshot in its own job | **Split, keep Selenium.** Remove the duplicated screenshot code from the regeneration job and enqueue the existing `task_generate_election_map_screenshot` after the flip. It writes through the sink and sets `map_image_key`. |
+| Republish controls | Admin's "clear cache" action becomes a **"Republish" button** on the election, calling `queue_election_publish()`, plus a **`republish_all` management command** for the backfill and emergencies, queuing one job per election, current elections first (rounds 51, 136). |
+| `elections.json` | **Republished on every election save**, and whenever any election's data is published. |
+| Stats | **Republished with every publish** (round 134), if A16 measures the query as fast; otherwise run after the `elections.json` flip in the same job. |
+| Stale data | **Alarm only** on publish lag; republish by hand (runbook). No scheduled sweep for NSW. |
+| Small fixes | `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:64-67`). `get_default_election()` uses `.get()` and raises instead of returning `None` (`elections.py:43-44`). Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` makes unnecessary (A18). |
+| Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10` (A18, early). The password config and data path change with it. |
+| Hiding a published election | **Dropped from `elections.json`**; its files expire through normal pruning. |
+| Storage writes before the switchover | **Local and staging only.** Production keeps memcached until the switchover. |
+| Backfill | **Every past election published once** before the switchover (A17), so old permalinks, Sausagelytics and embeds keep working, with the branded fallback card as each past election's map image. Its `--diff` mode (each compat file against Django's live response) waits for A16. |
+
+**NSW polling places are probably loaded about 5 weeks before polling day** (around 20 February 2027), after the switchover (round 120). Before then, stalls arrive through the usual unofficial-stalls path: admin approval creates the polling place (`stall_unofficial_views.py:257`), and its post-save signal already queues a publish (round 121). The NSW load runs on staging first, then production, the same day, with the same file. The rehearsal includes a federal-size load on staging beforehand. Fixes to loading and publishing are exempt from the freeze (round 121).
 
 ### 5.3 Election lifecycle
 - **Active:** publishing on every change; submissions and edits accepted (run-out and red-cross tip-offs on polling day only).
-- **One "open" rule** replaces today's four (`get_active_elections()`, `Elections.is_active()` on the UTC date, `is_it_election_day` and `is_election_active` on the Perth date): an election is **open until the end of polling day in its state's time zone**; federal uses each booth's state. Django, the functions and the `elections.json` submissions-open flag all use it, pinned by shared test vectors. **The functions compute it themselves** from the election's date and state time zone in `elections.json`; the flag is only a hint for the UI, so nothing depends on a midnight job running.
-- **Finished:** the functions reject submissions and edits, and stall copies in the key-value store expire. **Publishing stays live**, because admins apply a few corrections from email in the days afterwards.
-- **Unofficial booths:** approved unofficial booths (created by `ApproveUnofficialStallView` before an election's official polling places are loaded, as for NSW) are published like official ones, as today. Pending unofficial stalls aren't public.
-- **Past elections** are published once at migration and not touched again unless an admin changes them.
+- **One "open" rule** replaces today's four (`get_active_elections()`, `Elections.is_active()` on the UTC date, `is_it_election_day` and `is_election_active` on the Perth date): an election is **open until the end of polling day in its state's time zone**; federal uses each booth's state. Django, the site and (with part C) the functions all compute it from the election's date and state, pinned by shared test vectors. Nothing depends on a midnight job (round 129).
+- **Finished:** submissions and edits are rejected. **Publishing stays live**, because admins apply a few corrections from email in the days afterwards.
+- **Unofficial booths:** approved unofficial booths are published like official ones, as today. Pending unofficial stalls aren't public.
+- **Past elections** are published once at the backfill and not touched again unless an admin changes them.
 
 ## 6. Write path
+
+### 6.0 NSW baseline: Django through `backend.` (round 148)
+- **The site posts writes straight to `backend.democracysausage.org`** (and `staging-backend.` for staging), proxied by Cloudflare to Django on the DigitalOcean VM. The site already reads its API base from `VITE_API_BASE_URL` (`public-redesign/src/app/services/api.ts`); production builds set it to `https://backend.democracysausage.org/api`. Reads come from same-origin `/data`, so only the write routes (`/api/0.1/stalls*` and the opt-out route) and anything not yet moved to published files use it.
+- **CORS:** Django already uses `django-cors-headers` (`CORS_ALLOWED_ORIGINS` from `ALLOWED_HOSTS_AND_WHITELIST`). The public origin must be on that list and `backend.` in `ALLOWED_HOSTS`. Each JSON POST gets a preflight; set `CORS_PREFLIGHT_MAX_AGE` (browsers cap it, for example Chrome at 2 hours).
+- **Cookies:** fetch's default `credentials: 'same-origin'` sends no cookies cross-origin, so public writes carry no session and DRF's CSRF check (session-authenticated users only) doesn't apply.
+- **Client IP:** Cloudflare → nginx → Django, as today, so nginx's Cloudflare `set_real_ip_from` list and `CF-Connecting-IP` work unchanged. Part A's `get_client_ip()` (A3) makes the parsing robust to extra hops and a missing header.
+- **nginx:** one server block for `backend.`, allowing only the public write routes and returning 404 for everything else (but see 10 on reads Django still serves before A16).
+- **Protections:** the part A fixes (mass assignment allow-list, email HTML escaping, `compare_digest` checks, resubmit status), plus **Cloudflare's one rate-limit rule on `backend.`'s write paths**. No Turnstile for NSW (round 43).
+- **Links:** edit and opt-out emails keep today's link scheme, with the constant-time check from part A.
+- **Mailgun webhook:** moves from the public hostname to the admin host before the switchover (round 63; runbook step). Part A fixes its crash on a call with no signature (`mail_management_views.py:44-56`).
+
+### 6.0a Part C: serverless write path (stretch for NSW, required before the federal election)
+The rest of section 6 is the full design. It's built for NSW only if parts A and B finish early (round 139); otherwise between NSW and the federal election (round 95). When it lands, the site's `VITE_API_BASE_URL` moves to the functions (for example API Gateway on its own hostname, decided then), and Django's public stall endpoints are removed.
 
 ### 6.1 Functions
 
@@ -319,7 +324,6 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Edit link format: a new short path**, `/edit/{ulid}#t={token}&s={signature}` (the token and signature in the fragment, so they never reach a server log; round 65) (about 125 characters, against about 190 today). The token is `secrets.token_urlsafe(16)` (128 bits from a secure source). The signature is HMAC-SHA256 over the ULID, the token and the stall's election, in base64url. The ULID identifies the stall but grants nothing by itself; the signature does. Expiry needs no URL parameter: the function checks whether the signed election has finished, from the published election data. The edit page loads the election from the stall rather than from the path. Today's `/edit-stall/{election}/?stall_id&token&signature` route is retired.
 - **Opt-out link format:** `/opt-out/{ulid}#t={token}&s={signature}` on the public domain, the same scheme as edit links (token in the fragment, round 65) but never expiring. Since the fragment never reaches the server, `/opt-out/` is a site page that reads it and sends it to the opt-out function in a POST, which also stops email link scanners from opting people out by prefetching the link. Today's `/api/0.1/mail/opt_out/` route is retired.
 - **One hand-written JSON Schema** defines the submission, with an allow-list of fields, used by the form, the functions and Django's ingest, with contract tests in CI. This fixes the mass-assignment findings (doc 06) in the new path. Django's public stall endpoints are **fixed in place in part A** and **removed when part C lands**.
-- **NSW baseline protections:** HTML escaping and the other part A fixes, plus the CDN rate-limiting rule; no Turnstile (round 43). **Cloudflare Free's single rate-limit rule covers the write routes** (`/api/0.1/stalls*` and opt-out, forwarded to Django) (round 59); static reads are absorbed by Cloudflare's cache, so read bursts cost almost nothing.
 - **Protections with the write path (part C):** Turnstile on submit and edit; HTML escaping of every user field in emails (doc 06 #2); a CDN firewall rate-limiting rule switched on in election months. No in-function per-IP limit or idempotency keys in the first version. Turnstile fails closed on an invalid token and fails open with a flag if Cloudflare is unreachable (doc 09 §10.3).
 
 ### 6.5 Notifications and email
@@ -329,16 +333,26 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Email templates are refreshed** while porting (a Claude session drafts the wording, the maintainer edits it in the PR): rewritten wording, a plain-text version, clearer edit instructions, and every user field escaped.
 - **Email event logs** (delivered, bounced, opened): for NSW, only the maintainer looks them up, in the provider's own tools. Mailgun has a per-message log in its console. SES has no message log console, so with SES the "basic log pipeline" (event publishing to CloudWatch Logs, queried with Logs Insights) is what plays that role. Showing events per stall in the admin site is on the post-NSW list.
 - **Email provider: Mailgun for NSW**, for Django and the functions alike, so the existing `mailgun_webhook` and `MailgunEvents` log keep working. **The Mailgun webhook is kept as is** (round 63): all seven event types (clicked, complaints, delivered, opens, permanent and temporary failures, unsubscribes), stored in full, existing rows kept. Its URL is `https://democracysausage.org/api/0.1/mail/mailgun_webhook/` on the public hostname, so **it's repointed to the admin host before the switchover** (runbook step; Mailgun dashboard, Sending → Webhooks for `mail.democracysausage.org`). Part A fixes the view crashing with a 500 when a call has no signature (`mail_management_views.py:44-56`). **SES after NSW** (section 13). Declining a stall sends no email today (`stall_views.py:245-270`), and that stays.
-- **public-redesign keeps RTK Query:** the same hooks and caching, with endpoints pointed at the published files. For NSW the points file keeps today's property names plus `cf` (round 127); short keys are a post-NSW speed-work option.
-- **Shared Python package.** The functions are **Python**, sharing one pure-Python package with Django: the schema, signed links, the open rule, tip-off and noms rules, and email rendering from a plain dict (the "edit received" email is rendered by both the notifier and Django). It lives **inside `django/`** (for example `shared/demsausage_core/`), with no Django imports and a test that imports it with Django unconfigured; the Lambda build copies it in. **Django moves to Python 3.12 first** (part A; `django/Dockerfile:1` is 3.10, end of life October 2026), so Django and the functions run the same version. One test-vector file for the open rule, tip-off rules and HMAC is used by both test suites. The frontend gates submissions on the `elections.json` flag, not its own date helpers (`electionHelpers.ts:7-27`).
+- **Shared Python package.** The functions are **Python**, sharing one pure-Python package with Django: the schema, signed links, the open rule, tip-off and noms rules, and email rendering from a plain dict (the "edit received" email is rendered by both the notifier and Django). It's a top-level package, `shared/demsausage_core/`, with its own `pyproject.toml` (round 84), no Django imports and a test that imports it with Django unconfigured; the Lambda build copies it in. Django and the functions should run the same Python version: A2 (Python 3.12) is deferred to after NSW (round 116), so it lands before or with part C. One test-vector file for the open rule, tip-off rules and HMAC is used by both test suites. The site computes the same open rule (round 129), replacing its own date helpers (`electionHelpers.ts:7-27`).
+
+### 6.6 Part C operations
+- **Ingest speed:** Django picks up queued submissions within seconds when it's up (long-poll).
+- **Dead letters:** a message that can't be ingested goes to a dead-letter queue, raises a Discord alarm, and is replayed by hand with a command after the fix.
+- **Queue retention: 14 days** for the main and dead-letter queues, so the design survives a Django or Postgres outage of up to 14 days.
+- **Secrets** (HMAC key, Mailgun key, Turnstile secret) in **SSM Parameter Store**, read at cold start and cached.
+- **Lambda functions ship as container images** (round 78), stored in ECR with a lifecycle rule keeping the last ~10 (round 79). The stall-submit function gets provisioned concurrency (1 instance) around polling day, as a Terraform variable flipped by PR (round 80).
+- **Sentry in the functions** doesn't copy Django's `send_default_pii=True`, and strips `t` and `s` tokens from URLs before reporting.
+- **Turnstile in local dev and CI** uses Cloudflare's published test keys.
+- **Email-only pause switch:** a flag in a small config file in storage, read by the notifier (cached about 30 s) and flipped with a command. Submissions keep being accepted; only emails stop.
+- **Tests:** contract tests (the same payloads accepted or rejected by the functions and by Django ingest), function tests with pytest and moto or straight against staging (decided when part C starts), and shadow mode in staging.
 
 ## 7. Platform
 
 ### 7.1 Platform: Hybrid 1 (decided, round 56)
-**Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost, weighted equally: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14.
-- **Hybrid 1:** Cloudflare stays in front as today (DNS, proxy, Turnstile, rate-limit rule, caching of immutable files); behind it CloudFront, S3 (separate site and data buckets), Python Lambdas behind API Gateway, DynamoDB with strong reads, SQS, and the VM long-polling SQS. Its estimated cost is about $0.46 quiet, $1.60 state, $2.62 federal, because Cloudflare absorbs most traffic.
+**Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14. Older cost comparisons are in [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md).
+- **Hybrid 1:** Cloudflare Free stays in front (DNS, proxy, cache, the rate-limit rule, Logpush, Access, and Turnstile with part C). Behind it: CloudFront and S3 (separate site and data buckets) for NSW; Python Lambdas, DynamoDB and SQS with part C.
+- **A new AWS account** in Sydney, with staging and production in the same account as separate, prefixed stacks (rounds 47, 76). Account setup: [doc 19](19-aws-account-setup.md).
 - **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
-- **Its risks:** two cache layers (both follow the origin's Cache-Control and both serve stale on error; round 144 replaced the earlier plan of Cloudflare bypassing the short-cache files); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
 - **Traffic figures received (2026-12-03):**
 
   | | Victoria 2026 state election (30 Oct to 29 Nov 2026) | Federal 2025 (27 Apr to 4 May 2025) |
@@ -351,244 +365,296 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 
   - **Ratios from Victoria:** zone visits are about 4.4x Web Analytics visits (bots, scripts, ad blockers); about 10 requests and about 275 KB per zone visit; a third of the month's visits came on election day.
   - **Federal, estimated** by scaling Victoria by Web Analytics visits (7.6x): about 1.6M zone visits, 17M requests and 440 GB served at the edge, in one week.
-  - **What this means for Hybrid 1:** Cloudflare serves the cacheable traffic at no cost; CloudFront sees about 2 requests per visit (the bypassed `elections.json`, `index.html` and `/api/0.1/map/`), so about 0.4M for a state election and about 3.2M for a federal one, inside CloudFront's 10M free requests and 1 TB free transfer. NSW 2027 is a state election, comparable to Victoria. The figures **confirm the review's estimates** (under $3 a month even federal); pure AWS would be the option at risk, since it pays for all 17M federal requests and 440 GB.
+  - **What this means for Hybrid 1:** Cloudflare serves the cacheable traffic at no cost; CloudFront sees about 2 requests per visit (short-cache files revalidating, plus cache misses), so about 0.4M for a state election and about 3.2M for a federal one, inside CloudFront's 10M free requests and 1 TB free transfer. NSW 2027 is a state election, comparable to Victoria. The figures **confirm the review's estimates** (under $3 a month even federal); pure AWS would be the option at risk, since it pays for all 17M federal requests and 440 GB.
   - **Costs rerun with these figures:** [`experiments/cost-with-real-traffic.md`](experiments/cost-with-real-traffic.md), excluding email (Mailgun, existing) and secrets (SSM, free). Per month, quiet / NSW / federal: **Hybrid 1 about $0.06 / $0.30 / $0.65**; pure AWS about $0.06 / $8.20 / $32 (over budget federal, mostly WAF and requests over 10M); pure Cloudflare about $5 / $5 / $5-8 (new spend); Hybrid 2 about $0.05 / $0.10 / $0.10. At double federal traffic Hybrid 1 is unchanged and pure AWS is about $69.
   - Not collected: today's cached share, a quiet month and the federal zone figures (not kept that long). None of them changes the conclusion: the quiet month only affects the idle cost, which is under a dollar either way.
-- **Decided: Hybrid 1** (round 56, 2026-12-03), after the traffic figures and the cost rerun above. The read-side infrastructure is needed for staging by early-to-mid January.
-- **The admin side is meant to go serverless later on Mapa's AWS pattern** (section 13), which counts toward the AWS-side options.
-- **Judge the platform on the full design, write path included.** The reads-first baseline (round 42) is a schedule decision, and the maintainer may bring the write path back into NSW scope, so the platform must suit it either way.
-- **Also decided:** Python functions; Mailgun for NSW; a **new AWS account** in **Sydney** (`ap-southeast-2`) and the VM authenticates with a **scoped IAM user key** (one queue, the data bucket only). The VM pulls from the queue (7.2). **The GitHub OIDC trust is scoped per environment** (round 59): the staging deploy role trusts only the `staging` branch and the production role only `production`, unlike Mapa's `repo:*`. (Dependabot auto-merge was removed in round 114.) The budget is incremental, on top of the droplets and the database EC2.
-- **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet (`README.md`), the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs, rechecked 2026-12-03: "An IPv6 address persists when you stop and start, or hibernate and start, your instance, and is released when you terminate your instance"), so resizing for elections doesn't break an IPv6 allowlist. It does change if the address is unassigned or the instance is terminated or rebuilt as a new instance (for example a restore into a new instance), so the runbook for any such rebuild includes updating the allowlist; the auto-assigned public IPv4 does change (no Elastic IP: repointing by hand stays, maintainer's choice).
+- **Database host facts:** Postgres is on an AWS EC2 instance, separate from the DigitalOcean droplet, the same host Mapa allowlists. Its **IPv6 address persists across stop and start** (AWS docs, rechecked 2026-12-03), so resizing for elections doesn't break an IPv6 allowlist. It changes if the instance is terminated or rebuilt, so the runbook for a rebuild includes updating the allowlist. The public IPv4 changes on stop and start (no Elastic IP, maintainer's choice).
+- **The admin side is meant to go serverless later** on Mapa's AWS pattern (13).
 
-Earlier comparison, kept for reference:
-Verified costs, USD per month ([`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md)):
+#### Why CloudFront stays (round 143)
+On the Free plan, Cloudflare's Origin Rules can only override the destination port; Host header, SNI and DNS-record overrides are Enterprise-only (Cloudflare docs, checked 2026-12-05). So Cloudflare alone can't route paths on one hostname to different origins, or reach a private S3 bucket over HTTPS. The alternatives were worse:
+- **Cloudflare straight to a public S3 bucket:** HTTP only to the website endpoint, a public bucket anyone can hit directly, paying S3 egress.
+- **A Worker that signs requests to S3:** Workers run before the cache on every request, and the free 100k requests a day wouldn't last polling day.
+- **R2 instead of S3:** free egress, but the data leaves the AWS account and decided work would be redone.
 
-| Scenario | AWS pay-as-you-go | AWS CloudFront Pro flat rate | Cloudflare |
-|---|---|---|---|
-| Idle | ~$0.55 | ~$0 | $0 (or $5 to keep Workers Paid, which the maintainer doesn't pay for today: new spend) |
-| Election, 300k sessions | ~$5.45 (+~$10 firewall) | ~$19.90 | ~$7.45 |
-| Election, 1M sessions | ~$5.75 (+~$14 firewall) | ~$20.20 | ~$7.45 |
+**CloudFront setup:**
+- **Price class All** (round 143): only it includes Australia and New Zealand. With 100 or 200, Cloudflare's Sydney edge would fetch misses from overseas. CloudFront's always-free tier (1 TB and 10M requests a month) covers our traffic, since Cloudflare absorbs most of it.
+- **No Origin Shield:** Cloudflare is the real cache.
+- **Origin Access Control** keeps both buckets private. CloudFront's role also gets **`s3:ListBucket`**, so missing files are real 404s rather than 403s; error responses are cached for about 10 seconds (round 145). Listing is a side effect, but everything in the buckets is public.
+- **One CloudFront Function** (rounds 145, 146, 149, 150): JavaScript in the lightweight `cloudfront-js-2.0` runtime (not Lambda; up to 10 KB, under a millisecond, no network access, no cold starts). It:
+  1. returns 403 without the secret origin header, on every behaviour, so all traffic goes through Cloudflare's cache, rate limit and Logpush (the only alternative, AWS WAF, costs about US$5+ a month);
+  2. maps compat query strings to file paths;
+  3. sends known app routes to `index.html`;
+  4. returns the 410s for retired third-party GET routes.
+  
+  It's unit-tested in CI and can be tested against AWS with `aws cloudfront test-function`. 2M invocations a month are free, then US$0.10 a million; federal scale is about 3.2M.
+- **Custom error response:** origin 404s get the branded `404.html` with a 404 status (round 152). The function's own 403s and 410s aren't affected.
+- **CloudFront standard logs** go to S3 and are kept 30 days, as an origin-debugging aid (round 145). They see only Cloudflare's cache misses, and their client IP is Cloudflare's edge.
 
-- Requests per session: about 7-9 on a first visit, about 4 on a repeat, plus 1-3 per map interaction with tiles. Cost depends on sessions, not page views.
-- AWS is cheapest while an election month stays under CloudFront's 10M free requests, then about $1.25 per extra million. Cloudflare is flat whatever the traffic.
-- Originally to be decided by the Cloudflare traffic figures (section 10); superseded by Hybrid 1, which takes the AWS column for functions, store, queue and infrastructure and keeps Cloudflare's free rate-limit rule instead of AWS WAF:
+**Cloudflare cache rules respect origin headers** (round 143), with "use Cache-Control if present, bypass if not", so a file missing its header goes uncached to CloudFront, which is safe. **Cloudflare honours `stale-if-error` and `stale-while-revalidate` on every plan** for origin 500, 502, 503 and 504 (round 144). Two things turn that off and are avoided: **Always Online** (Terraform turns it off explicitly) and the directives listed in 4.1. Whether stale serving also covers Cloudflare failing to connect at all (52x) isn't documented; the staging test in 10 settles it.
 
-| | If AWS | If Cloudflare |
-|---|---|---|
-| Functions | Lambda, probably Python (reuses Django validation and HMAC code) | Workers, TypeScript |
-| Store and queue | DynamoDB, SQS (with dead-letter queue) | KV or D1, Queues |
-| Infrastructure | **Terraform** for AWS and Cloudflare (round 76; was CDK, reusing Mapa's OIDC pattern) | Wrangler or Terraform |
-| Firewall | WAF in election months (~$10-14) | Rate-limiting rule (free) |
-| Email | SES | SES or Mailgun from a Worker |
-| Local dev | Shortcut plus staging (emulation is weaker) | `wrangler dev` (close to production) |
-
-### 7.2 Reaching Postgres
-**Decided: the VM pulls from the queue** (round 48). The other two are kept as documented fallbacks:
-- **The VM pulls from the queue** (outbound only; no change to the allowlist).
-- **AWS, Mapa's approach:** an ingest Lambda in a dual-stack VPC with no NAT gateway connects over IPv6. The database allowlists the subnets' IPv6 `/64`s. The database host has IPv6. Only the ingest function goes in the VPC, because without NAT it can probably reach only IPv6-capable services. A NAT gateway (~$47/month) is ruled out.
-- **Cloudflare:** Hyperdrive through Cloudflare Tunnel, with `cloudflared` on the VM (acceptable to the maintainer). Tunnel is free.
+### 7.2 Reaching Postgres (part C)
+**Decided: the VM pulls from the queue** (round 48): outbound only, no change to the allowlist. Documented fallbacks:
+- **AWS, Mapa's approach:** an ingest Lambda in a dual-stack VPC with no NAT gateway connects over IPv6, with the database allowlisting the subnets' IPv6 `/64`s. A NAT gateway (~US$47 a month) is ruled out.
+- **Cloudflare:** Hyperdrive through Cloudflare Tunnel, with `cloudflared` on the VM.
 
 ### 7.3 Domain layout
-- **Admin is already on its own host** in production (as in dev and the env templates), behind Cloudflare. So the move is mostly the public domain; the admin host already exists.
-- **The public domain moves entirely to the CDN.** It serves the site, the published data, rewrites of the fixed `/api/0.1` public reads, the 410s for retired routes, and the write routes (forwarded to Django for NSW, the write functions with part C).
-- **Everything Django serves stays on the admin host**, pointing straight at the VM: the admin site, the admin API, Azure AD login, and the mail webhooks. Admin doesn't depend on the CDN. **Checked (round 64):** admin-redesign's API base URL is `https://admin.democracysausage.org/api`, and Google OAuth's registered callbacks are on the admin hosts only (production, `staging-admin.` and `admin.test.`). The one Django route found on the public hostname is the Mailgun webhook, repointed before the switchover (round 63).
-- **The lookups kept for admin require login** after the switchover (`search/`, `lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today). External users get the published files; there is no public read function (round 58).
-- **Cloudflare stays as the proxy in front of CloudFront** (Hybrid 1, round 56).
-- **`www.democracysausage.org` redirects to the apex** with a Cloudflare redirect rule (free), set up at the switchover (round 67). No other hostname serves the public site: `public.democracysausage.org` and the legacy public site aren't in use.
+- **`democracysausage.org`** moves entirely to Cloudflare → CloudFront: the site, the published data, the compat rewrites and the 410s.
+- **`www.democracysausage.org` redirects to the apex** with a Cloudflare redirect rule, set up at the switchover (round 67). No other hostname serves the public site.
+- **`backend.democracysausage.org`** (and `staging-backend.`): Cloudflare → nginx on the VM, public write routes only (round 148).
+- **The admin host** (`admin.democracysausage.org`, plus `staging-admin.` and `admin.test.`) stays pointing at the VM through Cloudflare, untouched by AWS: the admin site, the admin API, Google and Azure AD login, and the Mailgun webhook (moved there before the switchover). Checked (round 64): admin-redesign's API base is the admin host and the OAuth callbacks are on the admin hosts only.
+- **The lookups kept for admin require login** after the switchover (`search/`, `lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today).
+- **Staging** keeps today's hostnames (round 53). Django runs on the Raspberry Pi through Cloudflare Tunnel; the cloud side is a second stack in the same AWS account. It goes behind **Cloudflare Access** with part D's Terraform (rounds 139, 141), since it holds real personal data.
+
+### 7.4 Infrastructure and CI
+- **Terraform for AWS and Cloudflare** (round 76), replacing CDK. Layout (round 125):
+  - `infra/account`: account-wide settings (CloudTrail, region lock to Sydney plus us-east-1, account-level S3 Block Public Access, Access Analyzer, tags);
+  - `infra/bootstrap`: the OIDC provider and roles, applied once from the maintainer's laptop (doc 19 step 6);
+  - `infra/modules`: shared modules, including a reusable static-site module (public now, admin later) and the VM's IAM user in its own module (round 84);
+  - `infra/envs/staging` and `infra/envs/production`: one root and state per environment, for the AWS side and each environment's DNS records;
+  - **`infra/cloudflare`:** one shared root for the zone-wide settings (round 146).
+- **State:** a versioned, encrypted S3 bucket created by hand, with S3-native locking (round 77; doc 19 step 5). Before NSW, Terraform manages only what the project adds; the existing zone, VM and database are imported after NSW.
+- **The shared Cloudflare root** owns the rulesets, Logpush and Access, because staging and production share one zone, and on Free a subdomain can't be its own zone (Enterprise only) and each zone has one ruleset per phase (rounds 146, 151). **It's applied from the `staging` branch.**
+  - **Rules stay environment-neutral plumbing,** each naming its hostnames in its expression: one cache rule, the secret-header transform rule, the one rate-limit rule (covering `backend.` and `staging-backend.`), the `www` redirect, Logpush and Access. Everything that varies by environment lives in that environment's own AWS root.
+  - **Rule changes roll out by hostname in two PRs:** first a new version scoped to staging's hostname, then, once it works, widened to production's hostname with the old version removed. A widened change goes live when it merges to `staging`, so it mustn't depend on code not yet on production.
+- **Plans run on every PR; applies run automatically on merge** for both staging and production (round 150). Review happens on the PR plan.
+- **`prevent_destroy`** on the data bucket and the access-log bucket (round 150): a plan that would delete either fails instead.
+- **GitHub OIDC, no long-lived keys for people or CI:** a read-only `plan` role any PR in the repo can assume, and `apply-staging` and `apply-production` roles trusted only from their branches (round 59; doc 19).
+- **Two Cloudflare API tokens,** both scoped to the zone (round 152): a **read-only plan token** as a repository secret, and an **edit token** in a `cloudflare-apply` GitHub Environment limited to the `staging` branch. Agent PRs can reach only the read-only token.
+- **The secret origin header** is generated by Terraform (`random_password` in `infra/cloudflare`), written into the Cloudflare transform rule and baked into the CloudFront Function on apply. It lives only in the encrypted state. It guards against cache bypass and cost, not data, so there's no scheduled rotation; if it leaks, re-run apply (round 150).
+- **The VM's IAM keys:** one per environment, each scoped to that environment's data bucket (and its queue, with part C). Terraform creates the IAM users; the maintainer creates each key by hand so it never sits in state, and stores it in the VM's secrets env file. Rotated after NSW and on any suspected leak (round 150).
+- **Site deploys:** a **separate GitHub Actions workflow per branch** (round 145). On push to `staging` or `production`: build, upload the hashed assets (immutable for a year), then `index.html`, then delete assets older than 30 days, so open tabs never hit a missing chunk. Its OIDC role can write only that environment's site bucket. No cache purge. Terraform's workflow runs only on `infra/` changes.
+- **Rollback:** fix it on `staging` and promote through the usual workflows (round 150). Urgent fixes in the freeze and on polling day take the same path, fast (round 117).
+- **Django deploys** stay as today's workflows (`staging_cicd.yml`, `prod_cicd.yml`), building and pushing images on merge.
+- **CI from part A** (A1; rounds 78-79): Django tests with Postgres/PostGIS and Redis service containers, the frontend typecheck and build, lint (ruff and biome) and `makemigrations --check`, required on PRs to `staging` and `production`. A `copilot-setup-steps` workflow reuses the same services (round 119).
+- **Dependabot:** points at `staging` (A0). **No Dependabot for Terraform providers or GitHub Actions until after NSW** (round 152): providers are pinned by the committed `.terraform.lock.hcl`, Actions by version. Dependabot auto-merge is off (rounds 107, 114).
+- **Budget:** US$20 a month with a cost-anomaly alert, set up by hand (doc 19 step 4).
+
+### 7.5 Access logs (round 145)
+Today's nginx access logs are kept forever. The equivalent after the switchover:
+- **Cloudflare Logpush of the HTTP requests dataset, every field, to a dedicated S3 log bucket, kept forever** (rounds 145, 146). It covers every request at the edge with the real client IP, user agent, referrer, URI with query string, status, cache status and timing.
+- **Confirmed on the Free plan** in Cloudflare's docs (2026-12-05): "Logpush is available with self-service, usage-based pricing on Free, Pro, and Business plans." The legacy Logpull API is still Enterprise-only.
+- **Cost:** 25 GB a month per account is included, then US$0.10 per GB to S3. With every field (about 3.25 kB a record raw), Victoria-size months (about 2.2M requests) are about 7 GB; a federal month (about 17M) is about 55 GB, roughly US$3 over if billed on raw size. Stored gzipped, moved to Glacier Instant Retrieval after 90 days, never expired: cents a month.
+- **Set up in Terraform** (`cloudflare_logpush_job`, with S3's ownership challenge) **before the switchover**, because Logpush doesn't backfill. How to query the logs is decided later.
+- **Fallback, only if the account check disagrees:** a pass-through logging Worker on Workers Paid (about US$5-9 a month) with Workers Trace Events Logpush to the same bucket.
+- **Privacy:** keeping IPs forever reverses round 36's post-NSW item on IP retention. The privacy wording should say access logs, including IP addresses, are kept indefinitely.
+- The write routes on `backend.` are also logged by nginx on the VM, as today.
 
 ## 8. Operations
-- **Uptime: the existing Cronitor checks** (which already alert Discord; today a `lookup/` call for one QLD 2024 booth and `current_map_image/`, both every 5 minutes, seen in the logs as "Monibot") gain `elections.json` reachable and valid JSON for NSW, which replaces the `lookup/` check at the switchover (that route returns 410); a health route on the write API is added when the write path lands. A freshness check on `published_at` would false-alarm when nothing changes, so publish lag stays with the internal alarm.
-- **Runbook** lives in the repo at `docs/runbooks/election-day.md`, with an offline copy on polling day.
-- **Monitoring:** Sentry for the functions, in **Django's existing Sentry project**, tagged by component (the "any function error" alert rule filters on that tag so Django noise doesn't fire it), For NSW, Discord alarms plus a runbook command that prints last publish, publish lag and queue depth; the admins-only status page comes after NSW (section 13).
-- **Alarms to Discord, always on** (not only in election periods), posted to the **existing admin channel** that gets pending-stall pings:
-  - **Publish lag over 2 minutes** for any election.
-  - **Any message in the dead-letter queue.**
-  - **Queue backlog:** submissions waiting more than about 2 minutes while Django should be up (ingest stuck).
-  - **Any function error at all**, not a rate threshold.
-  - **Turnstile failing open** (Cloudflare `siteverify` unreachable, so submissions are accepted with a flag), if it stays cheap to build: about one line, a Sentry event raised on the fail-open path, with a Sentry alert rule posting to Discord.
-  - **Email bounce or complaint rates** rising towards the provider's suspension threshold: **after NSW** (round 65), counted from the stored Mailgun events.
-  - **Three failed map renders in a row** for an election (round 65).
-- **Billing alarms:** US$5, US$20 and US$30 a month, to Discord and email. **Alert only**; nothing shuts down or throttles automatically.
-- **On call:** the maintainer, who will always be available on polling day; no break-glass access for anyone else.
-- **Secrets** (HMAC key, Mailgun key, Turnstile secret) in **SSM Parameter Store** SecureString parameters, read at cold start and cached.
-- **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC. No long-lived keys for people or CI. **Django on the VM** gets a scoped key (one queue, the data bucket; the site bucket stays CI-only), rotated per the runbook. **Staging (the Pi) has its own IAM user**, scoped to the staging buckets and queue only.
-- **Sentry in the functions** doesn't copy Django's `send_default_pii=True` (`settings.py:301-306`), and strips `t` and `s` tokens from URLs before reporting.
-- **Edit and opt-out tokens in logs:** they travel in the query string and logs are kept forever. **Accepted for NSW** (round 65): the tokens stop working when the election ends and only the maintainer can read the logs. **Part C's links carry the token in the URL fragment** (`#…`), which browsers never send to a server, so it never reaches a log; the edit page reads it and sends it in the request body.
-- **Logs:** function and CDN logs, which include IPs, kept **forever** (maintainer's choice), in CloudWatch with no expiry for NSW (export of older logs to S3 is on the post-NSW list). IP addresses can be personal information under the Australian Privacy Principles. **Democracy Sausage is a volunteer-run group with no legal entity and no turnover** (maintainer, round 57), so it most likely falls outside the Privacy Act: individuals acting outside a business aren't covered, and an unincorporated group with turnover of A$3 million or less is a small business operator unless it trades in personal information or provides health services, which it doesn't. Not legal advice. The design still follows the APPs as good practice (the post-NSW privacy items in section 13 stay), and should be revisited if the exemption is removed (proposed in the Privacy Act review's second tranche) or if the project incorporates or takes revenue.
-- **Staging:** Django, Postgres and the workers run on a **Raspberry Pi with an SSD**, reached through **Cloudflare Tunnel** on **today's staging hostnames**, which is also the origin the staging CDN forwards write and admin routes to (images are already built for arm64). The cloud side is a second stack in the same account, **protected by Cloudflare Access** (round 61; free for up to 50 users) so the public and search engines can't reach it; the Playwright smoke tests and Locust send an Access service token. Its Postgres is refreshed from production with `db-pg/scripts/replace-staging-with-prod.sh`, so it holds **real submitter emails**: staging's Django and notifier must send email **only to an allowlist** (the maintainer's addresses) and log everything else. The load test and shadow mode must never email a real submitter. Today's staging already sends real Mailgun emails, so the allowlist ships early, with the Django prep (part A). After NSW, the refresh script also scrubs emails on restore (section 13).
-- **Turnstile in local dev and CI** uses Cloudflare's published test keys (always pass, always fail), so the real verification path runs and the failure path is tested.
-- **Election day:** the maintainer alone, with a one-page runbook covering: republish an election, point `elections.json` at an earlier version, replay dead letters, pause email, and **Django or the database down** (what still works, what to tell admins, how to confirm the queue is holding, what to check when it's back).
-- **Email-only pause switch:** a flag in a small config file in storage, read by the notifier (cached about 30 s) and flipped with a command; works with Django down. Submissions and edits keep being accepted; only emails stop. It protects the sending account from suspension during a spam run (bounce and complaint rates). There's no switch for submissions themselves.
+- **Uptime: the existing Cronitor checks** ("Monibot", alerting Discord) gain `elections.json` reachable and valid JSON, which replaces the `lookup/` check at the switchover (that route returns 410). The `current_map_image/` check stays. A freshness check would false-alarm when nothing changes, so publish lag stays with the internal alarm.
+- **Runbooks:** phone-friendly Markdown in `docs/runbooks/` (round 120): short numbered steps and copy-paste commands, readable on GitHub mobile. `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` fold into one election runbook (before, polling day, after). Each PR updates `ARCHITECTURE.md` (a short current-state summary at the repo root, round 72) and the runbook where behaviour changes (round 119).
+- **Polling day:** one person, the maintainer, on call (round 109), with a one-page runbook: alarms, republishing, the Cloudflare and AWS consoles, and Django or the database being down (what still works, what to tell admins, what to check when it's back). Problems are announced on social media only; no on-site banner (round 73).
+- **Phone pushes on polling day only for "site down or publishing stalled"** (round 110): `elections.json` stale beyond about 2 minutes, points-file errors at the edge, the publish-lag alarm, and a 5xx spike on the write routes. Everything else goes to Discord and the dashboard inbox. The push channel is open (10).
+- **Alarms to Discord** (round 81, provisional on the code they add): publish lag over 2 minutes for any election; three failed map renders in a row; the budget and anomaly alerts. With part C: any dead letter, queue backlog, any function error, and Turnstile failing open. Email bounce and complaint alarms are post-NSW (round 65).
+- **Monitoring:** Sentry, in Django's existing project (sponsored plan, so polling-day quota isn't a concern; round 73), tagged by component. For NSW, a runbook command prints last publish and publish lag; the admins-only status page is post-NSW.
+- **Ops dashboard:** for election-day monitoring by the maintainer and one or two others; it must keep working when the admin or database is down, and it's the alert inbox, keeping history (rounds 96-97, 101). Today it's a laptop Python script generating static HTML from many sources. A hosted collector is nice to have for NSW, not essential; the laptop script is the fallback (round 123). Design open (10).
+- **Billing:** the US$20 budget (alerts at 50%, 80% and 100% of actual and 100% of forecast) and a daily anomaly alert, both alert-only; nothing shuts down automatically. Election-month costs are also checked by hand (rounds 112, 123).
+- **Access:** the maintainer only, with MFA, plus CI through GitHub OIDC (round 72; the bus-factor risk is accepted). **Build agents never get staging or production credentials** (round 119): anything touching real infrastructure goes through CI or the maintainer.
+- **Staging:** Django, Postgres and the workers run on a **Raspberry Pi with an SSD**, through **Cloudflare Tunnel**. Its Postgres is refreshed from production with `db-pg/scripts/replace-staging-with-prod.sh`, so it holds **real submitter emails and IPs** (round 138). So:
+  - staging's Django sends email **only to an allowlist** (A10), logging everything else;
+  - staging goes behind **Cloudflare Access** with part D (round 141), with a service token for automated tests;
+  - after NSW, the refresh script also scrubs emails.
+- **Logs:** access logs as in 7.5. Function logs (part C) in CloudWatch with no expiry for NSW. IP addresses can be personal information. **Democracy Sausage is a volunteer-run group with no legal entity and no turnover** (round 57), so it most likely falls outside the Privacy Act (not legal advice). The design still follows the APPs as good practice, revisited if the small-business exemption is removed or the project incorporates.
+- **Privacy wording** on the site is updated at the switchover (round 82): analytics, Sentry for errors, what submitters' emails are used for, and access logs with IPs kept indefinitely.
+- **Edit and opt-out tokens in logs:** today's links carry tokens in the query string. Accepted for NSW (round 65): they stop working when the election ends and only the maintainer can read the logs. Part C's links carry them in the URL fragment.
+- **NSW success means all four** (round 122): no outage on polling day; freshness held (5-15 s); AWS cost within the US$20 budget; and less of the maintainer's time on polling day. **A post-NSW review** the week after, drafted by Claude from logs, alarms, Sentry and the maintainer's notes, measured against those four (rounds 122-123).
 
-## 8a. Code, schema and deploys
-- **Code lives in this repo**, in new top-level folders (for example `serverless/` for the functions and `infra/` for CDK, Wrangler or Terraform), so one PR can change the schema, Django ingest and the functions together.
-- **The submission schema is a hand-written JSON Schema**, kept next to `app/schemas.py`, loaded by Django, the functions and the form (replacing the hand-written yup copy in `stallForm.ts`). drf-spectacular can't express the cross-field rules (`serializers.py:950-976`), and the stall views opt out of schema generation (`stall_views.py:55`).
-- **Deploys are automatic on merge, as today:** a merge to `staging` deploys the staging stack (`staging_cicd.yml`), and a merged PR into `production` deploys production (`prod_cicd.yml`). The serverless stack is added to both workflows, deployed through GitHub OIDC, with test, lint and typecheck steps before deploy. Today those workflows only build and push images, so tests in CI are **new work**.
-
-- **Tests before the switchover:** contract tests (the same payloads accepted or rejected by the functions and by Django ingest) and Playwright smoke tests against staging (map load, cluster click, permalink, submit, edit), **run by the staging workflow after each staging deploy**. The staging load test uses **Locust** (Python, reusing the shared package and schema for payloads). Other kinds of tests come after NSW.
-- **Ingest speed:** Django picks up queued submissions **within seconds** when it is up (long-poll, or a push function).
-- **Dead letters:** a submission that can't be ingested goes to a dead-letter queue, raises a **Discord alarm**, and is **replayed by hand** with a command after the fix.
-- **Queue retention: 14 days** (the maximum on both SQS and Cloudflare Queues), for the main queue and the dead-letter queue. The design survives a Django or Postgres outage of up to 14 days without losing submissions.
-- **Site deploys:** `index.html` is served `max-age=0, stale-if-error` (round 144), so it is revalidated on every request; hashed build assets are immutable and **kept 30 days after they're replaced**, so open tabs never hit a missing chunk.
-- **Switch to published files is a hard cut in code:** the new data layer replaces the API calls (no runtime flag, no dual paths); staging runs it first and production gets it with the CDN flip.
+## 8a. Code, test data and testing
+- **Code lives in this repo:** `infra/` for Terraform, the CloudFront Function with its tests, and (part C) `serverless/` for the functions and `shared/demsausage_core/` for the shared Python package (round 84).
+- **Test data is synthetic and committed** (rounds 141-143). A21 patches migrations 0028 and 0052 so a fresh database migrates, and adds a seeded `generate_synthetic_data` command that refuses to run in production and uses reserved-range fake emails and IPs. It's run once at each size and the output committed as Django fixtures:
+  - **small** (`--small`, made-up positions): tests, golden files and agents;
+  - **federal-size** (gzipped `.json.gz`): dev and the load tests. It places booths at real public booth positions from the public Federal 2025 map file (supplied or downloaded at generation time); all names, text, stalls and people are fake. The map file itself is never committed.
+  
+  They're regenerated only when the schema or the generator changes.
+- **Testing for NSW:**
+  - publisher golden files (5.2) and the CloudFront Function's unit tests;
+  - part B tested locally against the local sink (round 111), and by hand for NSW (round 112); Playwright automation after NSW;
+  - a real-device check through a device cloud before the switchover: an older Android on Chrome, a recent and an older iPhone on Safari, and desktop Firefox (rounds 74-75);
+  - **a basic load test on staging** (Locust): a read burst, and submissions through Django;
+  - **a sizing load test** on a temporary production-sized clone in AWS (VM and database matching production), with the federal-size synthetic data, torn down afterwards (rounds 104, 140). It decides the NSW VM and database sizes (round 103).
+  - part D staging checks: brotli served plain, gzip and br to clients asking for each (round 125); the stale-if-error test (10).
+- **How agents work** (rounds 112, 117-119, 142): one issue per PR, opened as a draft and marked ready only after CI is green and an agent code review's findings are fixed; then the coordinating session messages the maintainer. At most 2-3 build sessions at once.
+- **Switch to published files is a hard cut in code:** the new data layer replaces the API calls, with no runtime flag (round 109).
 
 ## 9. Delivery plan
-1. **Build:** `publish_election()` and the section 5.2 changes; the functions, store, queue, schema and ingest; the backfill command, with an **automated diff** that compares each published compat file with Django's live API response for every election and reports differences; staging infrastructure.
-2. **Staging:** shadow mode (replay real-shaped payloads against Django and the functions and compare results); a load test covering about 200 submissions a minute with Postgres stopped and a check that the backlog drains once, a read-traffic burst like election morning (caching and cost), rapid approvals under high read load (freshness stays within 5-15 s), edits and opt-outs during an outage then replayed, and a practice dead-letter replay with injected bad messages; then a dry-run switchover. **The switchover doesn't happen before this passes.** Part A (ordinary Django improvements) ships to production as each piece is ready (round 48). **Dress rehearsal** a week or two before production: every past election published, the go/no-go checklist run and the CDN flip done on staging, timed, and the runbook fixed from what breaks (round 71).
-3. **Production migration on the weekend of 16-17 January 2027** (round 113): brief downtime is acceptable, with no maintenance page. **Go/no-go checklist** before the CDN rules flip:
-   - every election published, the automated backfill diff clean (or each difference explained), and spot-checked by hand (map, cards, permalinks, stats, embeds for several elections);
-   - Playwright smoke tests green against production storage through a preview hostname;
-   - admin working on its existing host (already separate; API and OAuth callbacks checked in round 64), with the Mailgun webhook repointed there (round 63);
-   - if part C has landed: the functions' sending path verified (Mailgun domain for NSW; DKIM, SPF and DMARC when SES comes after NSW) and a test email delivered.
 
-   Communications before the switchover: none needed. The log analysis found no contactable outside API users, so the 410 body is the only notice (round 59), and admins keep using the admin host they use today.
+### 9.1 Parts
+The build is four parts, tracked as GitHub issues under an **NSW 2027** milestone with a label per part:
+- **A. Django prep,** shipped to production as each piece is ready (round 48). Drafted in [doc 18](18-part-a-issues-draft.md): automation to `staging` and `AGENTS.md` (A0), CI (A1), the client IP helper (A3), the stall endpoint fixes (A4-A7), hiding `stall.source` (A9), the staging email allowlist and timeouts (A10), the publishing chain (A11-A17), small fixes (A18), the Azure AD login fix (A19), the `browserslist` leftover (A20) and synthetic data (A21). **Deferred to after NSW:** A2 (Python 3.12; Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2) and A8 (stall ULIDs) (round 116).
+- **B. Read path:** the site reading `elections.json`, the points and card files, client-side nearby, lookup and by-ids, permalinks, then embeds and the stats page.
+- **C. Write path** (stretch): schema, functions, store, queue, ingest, ULID links, templates.
+- **D. Infrastructure and switchover:** Terraform (7.4), staging, Logpush, load tests, the switchover.
 
-   **If the write path isn't ready by late January:** switch reads on time and keep Django's stall endpoints (already fixed in part A) until the functions land.
+**Django stays on 4.2 through NSW** (round 107) despite its known advisories; exposure narrows when public reads leave Django, and the rate-limit rule covers the write routes.
 
-   Then flip the CDN rules. **No rollback to Django** for reads; problems are fixed forward. **Removed the same day:**
-   - the memcached-backed public routes, and the public-redesign build, in the production nginx image. The server blocks that include `django_memcached.conf` are maintained by hand on the VM, so their removal is a runbook step;
-   - Django's public stall write endpoints (anonymous create, `update_and_resubmit`, token read, opt-out), **only if the write path (part C) has landed**; in the NSW baseline they stay, fixed in part A;
-   - Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`). **Kept, on the admin host:** `polling_places/search/`, `lookup/`, `nearby/` and `stall_lookup/`, which `admin-redesign` uses, plus `nearby_bbox/` and `elections/{id}/stats/`, all now requiring login. The admin "clear cache" action lives on the `map/` viewset, so it moves to `elections/{id}/republish/`, alongside a **republish all elections** control (for example after a template change), which queues one job per election on the publish queue, current elections first, with progress shown, with `admin-redesign/src/app/services/elections.ts` and `ElectionControls.tsx` updated in the same change;
-   - **the `/api/0.1/map/` rewrite** must ignore the `s=` cache-buster the site appends (`OpenLayersMap.tsx:375`) in its CDN cache key, or every request misses;
-   - **polling-place permalinks** resolve client-side by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match);
-   - **memcached.** Its 17 live `cache.*` calls mostly exist to feed nginx: the RQ job writes (`rq/jobs.py`) become `publish_election()` and the screenshot job writing to storage; the map, export and elections-list cache fills and deletes (`pollingplace_views.py`, `election_views.py`, `sausage/elections.py`) are deleted or become republishing; the admin "clear cache" action (`map/clear_cache/`) becomes "republish this election". The one real Django-side cache, election stats (`serializers.py:348, 374`), moves to Django's **local-memory** cache. `CACHES` changes accordingly and the container is removed.
-   - Local dev keeps working: `publish_election()` writes to a local folder or storage emulator that the Vite dev server serves, and the serializers stay because the publisher uses them.
-4. **About two months live** before NSW polling day. **Hard deadline: the switchover is complete before NSW submissions open** (6-7 weeks before polling day, about 6-13 February 2027), so NSW reads are on the new path from the start, and if the write path lands, every NSW stall goes through it. If it slips, NSW opening waits or the interim (static reads, Django writes) applies. **Change freeze** from the Saturday before polling day (20 March 2027) to the Monday after, except fixes for live breakage. **Polling day:** a one-page runbook (alarms, republishing, pausing stall submissions, the Cloudflare and AWS consoles) and the maintainer on call on Discord alerts. **Success** means no public outage on polling day, hosting cost under target, and a faster first map for real visitors in Cloudflare Web Analytics (round 71). Before then, a 2-3 page current-state `ARCHITECTURE.md` and the runbook go at the repo root (round 72).
-5. **After NSW:** the post-NSW list (section 13).
+### 9.2 Schedule
+The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142). In outline:
 
-**How the work runs.** The build is four parts, each shipped in small PRs (one per piece), tracked as GitHub issues under an **NSW 2027 milestone** with a label per part:
-- **A. Django prep** (safe to ship to production early): Python 3.12 upgrade; fix Django's public stall endpoints in place now (doc 06 #1, #3; doc 07 #2-#4: mass assignment, email HTML escaping, `compare_digest`), and add the stall ULID column and ULID permalinks in emails (round 66); stop publishing `stall.source` publicly (admin keeps it; round 54) by making the base stall serializer leave it out and adding an admin subclass that adds it back, used by the admin viewset, the CSV download, the management serializers and the admin save path (`_update_or_create_stall`), with the public `by_ids` and search routes given public serializers (round 55), which protects production until the switchover and readies the interim fallback; staging email allowlist; on-commit helper, screenshot split, second queue, publish-state columns, `publish_election()` behind a sink setting, backfill command, tests.
-- **B. Read path** against a local folder: `elections.json`, points and card files, client-side nearby, lookup and by-ids.
-- **C. Write path:** schema, functions, store, queue, ingest, ULID edit and opt-out links (the ULID column itself comes in part A), link signing, templates.
-- **D. Infrastructure and switchover.**
+| When | Work |
+|---|---|
+| Week of 7 Dec | A0; A1 with the Copilot setup and the Redis swap; A19; A7+A20. Terraform bootstrap and account baseline after doc 19's steps. |
+| Week of 14 Dec | A4+A5; A9; A6+A10; A3+A21. Staging buckets and CloudFront. |
+| 21 Dec to 3 Jan | A12+A11, A14, A15, A17. Part B's core read path; Cloudflare rules, compat rewrites, `backend.` and Logpush. |
+| Week of 4 Jan | Buffer: basic load test, a switchover dry run on staging, go/no-go. |
+| **16-17 Jan** | **Switchover.** If bucket 1 slips, move to 30-31 January rather than cut more. |
+| 18 Jan to 6 Feb | A16, A13, rest of A18. Embeds and stats on the new files, polling-day alarms and paging, Web Vitals, sizing load test. |
+| ~6-13 Feb | NSW submissions open. |
+| ~20 Feb | NSW polling places loaded (staging, then production). |
+| 20-21 Feb | Polling-day dress rehearsal on staging, including a federal-size load. |
+| End of Feb | Code freeze: fixes only; loading and publishing fixes exempt (rounds 102, 121). |
+| 27 Mar | NSW polling day. |
+| Week after | Post-NSW review. |
 
-**NSW baseline (round 42):** parts A, B and the read-side of D are the plan; C (write path) is a stretch goal, otherwise after NSW.
-- **Tabs open across the switchover** still run the old code, which calls retired routes and gets the 410 until the user reloads. Accepted (round 62): the switchover is before NSW opens, when traffic is low, and the 410 body says to reload.
-- **Writes in the baseline** (round 148, replacing "same hostname, no CORS"): the site posts `/api/0.1/stalls*` and the opt-out route straight to `backend.democracysausage.org`, which is proxied by Cloudflare to Django on the VM, using the existing CORS setup. Part C changes the API base URL to the functions. Edit and opt-out emails keep **today's link scheme** (with the constant-time check from part A); ULID links arrive with part C. **No Turnstile for NSW**: the CDN rate-limit rule protects the forwarded routes, and Turnstile comes with the write path.
-- **If January gets tight, these move to after NSW first:** shadow mode and the extended load-test scenarios (keep a basic load test: a read burst, and submissions through Django); content-hashed card files (write each version's files in full instead).
-- **Must stay for NSW:** the `/api/0.1` compatibility rewrites for external users; stats (Sausagelytics) published with each publish; the national map image. The per-election share card may slip.
-- **If the schedule slips, scope is cut first** (round 68, overriding the list above in that case): the switchover ships with the map, cards and the site's own data only, and the `/api/0.1` compatibility copies, stats and map images follow as soon as they're ready (until then those routes keep being served by Django through the CDN). NSW opening is not delayed for them.
-- **Maintainer time:** about a day a week, **more over the Christmas holidays** (round 68). **Claude builds and runs the layout measurement now** in a cloud session, so part B isn't waiting on it (round 68).
-- **The layout measurement runs as soon as possible**, since it decides the read-path file layout. Its real distributions from `booth_stats.sql` arrived 2026-12-03, and the plan was revised after the architect review (round 60).
-- **Publish speed:** if a federal-size publish can't meet the 5-15 s freshness target, the maintainer is consulted before choosing a fallback (accept 30-60 s, or incremental publishing).
+- **Issues are created in rolling batches,** about two weeks' worth at a time, once PR #4646 has merged (round 117).
+- **Builders:** Claude cloud sessions and GitHub Copilot, started by the coordinating Claude session. Copilot gets small isolated fixes (A7, the Redis swap, A9, A6+A10); Claude sessions get A0, A1, A3, A4+A5, A19, the publishing chain, part B and Terraform (round 118). The maintainer reviews and merges, at about 3-5 small PRs a week, more over the Christmas block (round 112).
+- **The delivery-architect agent** reviews each piece before it's built, and its expectations go into the issue.
 
-Order: **the measurement (4.4) first**, then the Python 3.12 upgrade, then the stall endpoint fixes, then the on-commit fix and screenshot split. Tests run locally until the serverless stack adds them to CI. **Django stays on 4.2 for NSW** (its LTS support ended April 2026; upgrading to 5.2 LTS is on the post-NSW list), and Dependabot alerts are handled after NSW. The delivery-architect agent reviews **every piece** before it's built, and its expectations go into the issue, so they reach whichever agent builds it. **Builders:** Claude Code sessions and GitHub Copilot, one issue per PR; the maintainer reviews and merges, with **about a day a week** until the end of January 2027 (roughly 8 days in total, holidays included). That's tight for parts A-D plus staging validation, so the interim fallback (section 9 step 3) is a realistic outcome; it needs parts A and B (Django prep and the read path) done, with C (write path) able to follow. Issues are created later, once the design questions settle.
+### 9.3 Cut list
+- **Already deferred:** content-hashed card files, shadow mode and the extended load-test scenarios, `--diff` until A16, the per-election share card (doc 18 triage).
+- **If the schedule slips** (round 68): the switchover ships with the map, cards and the site's own data only. The compat copies, stats and map images follow as soon as they're ready, served by Django until then (how is open, 10). NSW opening isn't delayed for them.
+- **Must stay for NSW:** the compat copies, stats published with each publish, and the national map image.
+- **Publish speed:** if a federal-size publish can't meet the 5-15 s target, the maintainer is consulted before choosing a fallback.
+
+### 9.4 Switchover (16-17 January 2027)
+**Dress rehearsal first:** the switchover is rehearsed on staging (every past election published, the go/no-go checklist, the DNS and CDN flip, timed), and the runbook fixed from what breaks (round 71). Brief downtime is acceptable, with no maintenance page. Done quietly, with no announcement (round 75).
+
+**Go/no-go checklist:**
+- every past election published, and spot-checked by hand (map, cards, permalinks, stats, embeds for several elections);
+- the site working against production storage through a preview hostname;
+- `backend.` serving the write routes, with CORS and the rate-limit rule checked;
+- Logpush delivering to the log bucket;
+- admin working on its host, with the Mailgun webhook repointed there (round 63);
+- if part C has landed: the functions' sending path verified and a test email delivered.
+
+Then point the public hostname at CloudFront. **No rollback to Django** for reads; problems are fixed forward. **Removed the same day:**
+- the memcached-backed public routes and the public-redesign build in the production nginx image (the server blocks are maintained by hand on the VM, so their removal is a runbook step);
+- Django's public-only read views (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`), once their compat copies exist. **Kept, on the admin host, requiring login:** `polling_places/search/`, `lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/` and `elections/{id}/stats/`;
+- **memcached:** its 17 live `cache.*` calls mostly feed nginx and become publishing or are deleted; the election stats cache (`serializers.py:348, 374`) moves to Django's local-memory cache;
+- Django's public stall write endpoints **only if part C has landed**; in the NSW baseline they stay, fixed in part A.
+
+Tabs open across the switchover still run the old code and get errors until reloaded. Accepted (round 62): the switchover is before NSW opens, when traffic is low. No communications are needed: the log analysis found no contactable outside API users (round 59).
 
 ## 10. Open items and pending inputs
 
 | Item | Waiting on |
 |---|---|
-| ~~Tiles vs fuller points file; compression~~ | **Decided (round 83):** light points + chunks with background loading of the chunks in view, br-11. Results in 4.4.1. |
+| **Phone push channel** for the polling-day pages (round 110) | A decision; skipped twice so far |
+| **Election-period database:** RDS or DigitalOcean Managed PostgreSQL, and its size (rounds 94-95, 102-103) | Federal 2025's CloudWatch figures (inputs §7); needed before the federal election, not NSW |
+| **Ops dashboard design:** a collector plus a static page behind Access is recommended, not decided (rounds 96-97, 101, 123) | The maintainer pushing the dashboard branch for review |
+| **Logpush on our account:** HTTP requests dataset, S3 destination, and whether a payment method is needed (round 145) | The maintainer's dashboard check (inputs §9) |
+| **Stale serving when Cloudflare can't connect at all (52x), and `max-age=0` behaviour** (round 144) | The part D staging test: cache a file, make the origin return 503, check Cloudflare serves stale for `index.html` and a short-cache file, repeat with the origin unreachable, check `max-age=0` is cached and revalidated |
+| **Brotli to gzip:** whether Cloudflare re-encodes br as gzip for gzip-only clients (round 126) | The part D staging check (either outcome is readable) |
+| **Django reads still used before A16 and B's stats and embeds land** (stats, the compat routes on the cut list, anything else the site calls through `VITE_API_BASE_URL`) | A decision on how they're served after the switchover. The `backend.` nginx block allows only write routes (round 148), and CloudFront has no Django origin. Options include allowing those GET routes on `backend.` until A16 lands, or treating A16 as bucket 1 |
+| **Stall permalinks for NSW** with A8 (ULIDs) deferred | A decision: today's permalinks use `stall_lookup/`, which becomes a 410 for the public, and no numeric lookup is published (round 58) |
+| **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
+| **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time) |
+| **Python version if part C lands for NSW** | Part C's functions were to match Django on Python 3.12, but A2 is deferred (round 116) |
+| **Discord alarm scope** (round 81) | The maintainer's review of the code each alarm adds |
 
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.
-- Everything dynamic is precomputed; anything that isn't needs a function.
-- Publishing stops silently if Django is down; it is alarmed, not prevented.
-- Admin is unavailable during an outage.
-- Redis, the RQ worker and rq-dashboard stay through NSW, and the tests still need a live Redis. Memcached goes at the switchover.
-- Edit links from before the switchover break, and there is no rollback to Django.
+- Everything public is precomputed; anything that isn't needs a function.
+- Publishing stops if Django is down; it's alarmed, not prevented.
+- In the NSW baseline, submissions and edits fail during an outage. Admin is unavailable during an outage.
+- Redis, the RQ worker and rq-dashboard stay through NSW. Memcached goes at the switchover.
+- No rollback to Django for reads after the switchover.
+- Django 4.2 and Python 3.10 stay through NSW despite being end-of-life (rounds 107, 116).
+- Access logs, including IPs, are kept forever (round 145).
+- Staging holds real personal data, protected by the email allowlist, Access and no agent credentials (round 138).
+- Staging and production share one Cloudflare zone; Cloudflare rule changes are tested by hostname scoping, not a separate zone (round 151).
+- The maintainer is the only person with AWS and Cloudflare access (round 72).
 
 ## 12. Superseded in earlier docs
-- **Doc 08:** per-booth fan-out as the default (now tiles or a fuller points file); `manifest.json` with a 30 s cache (now `elections.json` at about 5 s); `/by_ids/` cap of 50 (now 20).
-- **Doc 09:** Discord pending counter in DynamoDB and its reconcile (now counted from Postgres after ingest); "Django as fallback origin" for rollback (now no rollback); Discord ping from the notifier function (now from Django); AWS assumed (now Hybrid 1: Cloudflare in front of AWS); in-function per-IP limit and idempotency keys (not in the first version).
-- **Doc 13:** publisher before the static site, and "memcached first" (now RQ plus `publish_election()` for NSW, publisher after); scheduled sweep (now alarm only).
+- **Doc 08:** per-booth fan-out as the default (now light points plus Hilbert card chunks); `manifest.json` with a 30 s cache (now `elections.json` at about 5 s); `/by_ids/` cap of 50 (now 20).
+- **Doc 09:** Discord pending counter in DynamoDB and its reconcile (now counted from Postgres after ingest); "Django as fallback origin" for rollback (now no rollback); Discord ping from the notifier function (now from Django); AWS assumed (now Hybrid 1); in-function per-IP limit and idempotency keys (not in the first version); writes forwarded through the CDN (now the site posts to `backend.` for NSW).
+- **Doc 13:** publisher before the static site, and "memcached first" (now RQ plus `publish_election()` for NSW, with no memcached sink); scheduled sweep (now alarm only); LISTEN/NOTIFY publisher (now SQS plus a sweep after NSW).
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
-- **How open tabs and embeds pick up new data** (re-check on interaction, or polling while visible); reload-only for NSW.
-- **Security headers at the CDN** (Content-Security-Policy, starting report-only, plus HSTS, X-Content-Type-Options, Referrer-Policy).
-- **Fully serverless admin, using Mapa's pattern** (a later piece of work, not this one): Django in a Lambda container image (`DockerImageFunction`) in a dual-stack VPC with no NAT, reaching Postgres over IPv6, as in `mapa/cdk/lib/mapa-app-stack.ts`. It needs the background jobs off RQ first: SQS plus a scheduled sweep for publishing (round 83; doc 13's long-lived publisher is skipped), doc 14's Pillow map render in place of Selenium, and the loader as a long-running task, since Mapa's Lambda has a 15 s timeout. The database's IPv6 address persists across stop and start (7.1), which this relies on.
-- **Serverless write path (part C)**, if it didn't land for NSW: functions, store, queue, ingest, ULID links, removal of Django's public stall endpoints.
-- **Per-election share card** (static `index.html` per election route), if it slipped.
-- **Log tiering:** CloudWatch for about 90 days, older logs exported to S3 (Glacier) for permanent keeping.
-- **Bulk decline** of pending stalls in admin, for spam runs that get past Turnstile.
-- **IP retention:** decide how long submitter IPs stay in Postgres history (kept forever today), with the privacy wording.
-- **Admins-only status page** in the admin site (last publish, publish lag, queue depth).
-- **Django 5.2 LTS upgrade** (4.2 support ended April 2026).
-- **Dependabot triage** of whatever remains after the legacy folders are deleted. (The "182 alerts, 6 critical" counted on 2026-12-03 were for `main`, the dead default branch, not the live code; see round 106 for the real audit.)
-- **Accessibility check** of the read path (round 82): axe-core in Playwright, or a screen-reader pass.
-- **Import existing infrastructure into Terraform** (round 77): the Cloudflare zone and DNS, the VM, the database EC2 and their security groups.
-- **Delete legacy frontends and dead folders** (round 72), which clears most Dependabot alerts; they stay in git history.
-- **Move email to SES** (Django and the functions), with an event log replacing `MailgunEvents`.
-- **Cut the site's load time: split and shrink the JavaScript.** The JavaScript dominates first load: the `public-redesign` build is one vendor chunk (1,710 KB raw, 543 KB gzip) plus the app (770 KB, 176 KB gzip), about 720 KB gzip with no route splitting. That's around 3.5x the light points file (~190 KB br-11), and it's most of the ~7.6 s first map in the measurement (4.4.1). Look at: route-level code splitting (map first; stats, add-stall, about and embed on demand); splitting the vendor chunk instead of one `manualChunks` bucket; brotli-11 precompression of the bundle; trimming heavy dependencies (MUI icons, OpenLayers modules, Sentry); preloading the points file in parallel with the JavaScript; and a bundle-size budget in CI. Measure with the layout harness, recovered from git history (it is deleted after the layout decision, round 70). Raised 2026-12-03 (round 69).
-- **Make the map and points load as fast as possible (round 99).** The ~7.5-8.2 s to points ready on a throttled phone (4.4.1, 4.6) isn't acceptable to the maintainer and needs cutting right down; the target is to be set at the start of this work. It covers the whole first-map path, with the JavaScript item above as one part:
-  - **App shell and JavaScript:** code splitting, a smaller vendor bundle, brotli-11, and render the map before non-map UI.
-  - **Points file:** preload it in parallel with the JavaScript, slim its fields further, consider a binary or quantised format, and cache it at the edge with long-lived versioned URLs.
-  - **Base map:** draw points without waiting for it; bundle or inline the style; preconnect to the tile host; self-host fonts; or a lighter base map (4.6).
-  - **Connection and requests:** cut round trips before the first draw (redirects, `elections.json` then points in series), early hints or preload headers, and check the HTTP/2 or HTTP/3 setup.
-  - **Measure** each change with the layout harness, restored from git history (`0fd881b2`), plus real-user timings from the field once available. A performance budget in CI keeps the gains.
-Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. Not in priority order.
+Parked until after NSW 2027. Not in priority order. **Before the federal election** (possibly from August 2027): part C and the managed election database must land (round 95).
 
 **Publishing and back end**
-- **Publish trigger off RQ (round 83, replacing doc 13's LISTEN/NOTIFY publisher):** SQS enqueued on commit plus a 1-minute scheduled sweep, using the version columns; remove Redis, the RQ worker and rq-dashboard; tests stop needing a live Redis. Swaps only the trigger for `publish_election()`.
-- **Import model (doc 13):** the loader becomes upload, process, review, approve, apply, with a diff an admin approves before it is applied.
-- **Pillow map images (doc 14):** cached Mapbox basemap plus Pillow-drawn icons; remove Selenium, Firefox and geckodriver. Includes applying to Mapbox's non-profit programme.
-- **Faster GeoJSON build:** build in SQL (`json_agg` / `ST_AsGeoJSON`) or patch only changed booths, if the ~6 s federal build is too slow.
-- **Scheduled stale sweep:** republish automatically when an election's data changed but didn't publish (NSW has an alarm only).
-
-- **Failure drill on staging** (round 103): deliberately block card files, stop the RQ worker and stop Django, and check the site and alerts behave.
+- **Serverless write path (part C),** if it didn't land for NSW: functions, store, queue, ingest, ULID links, removal of Django's public stall endpoints.
+- **A2 Python 3.12 and A8 stall ULIDs** (deferred in round 116).
+- **Publish trigger off RQ** (round 83): SQS on commit plus a 1-minute scheduled sweep; remove Redis, the RQ worker and rq-dashboard.
+- **Import model (doc 13):** the loader becomes upload, process, review, approve, apply.
+- **Pillow map images (doc 14):** remove Selenium, Firefox and geckodriver; apply to Mapbox's non-profit programme.
+- **Faster GeoJSON build,** if the ~6 s federal build is too slow.
+- **Scheduled stale sweep** (NSW has an alarm only).
+- **Django 5.2 LTS upgrade.**
+- **Database hosting:** the managed election-period database (RDS or DigitalOcean), and Democracy Sausage's database on the maintainer's Raspberry Pi between elections, moved by a rehearsed `pg_dump`/restore runbook, reached over IPv6 with an allowlist and TLS (rounds 88-95). Mapa's app stays serverless; only the shared database moves to the Pi (round 120).
 
 **Public site**
-- **Card-loading refinements** (round 133), each only if measured to help: margin prefetch outside the view, fetch priority hints, and pausing or cancelling background downloads on a click.
-- **Content-hashed card files with stable chunks** (rounds 83 and 131): only changed files written per publish; chunk by adaptive quadtree (or fixed Hilbert cut points) so membership stays stable.
-- **Generated file-shape contract** (round 127): Python models (for example pydantic) for the published files, generating the site's TypeScript types.
-- **Short-key points file** (round 127), as part of the load-speed work.
-- **"Pause submissions" switch** (round 110): a pre-made, disabled Cloudflare rule that blocks the write routes with a friendly message, enabled from a phone during spam floods.
-- **OpenFreeMap as a fallback base map** alongside Mapbox, possibly built in with a toggle to flip it on the fly (round 100, [doc 17](17-openfreemap-fallback-basemap.md)).
-- **Electorate map images and electorate pages,** with their own share cards, for embeds and sharing.
+- **Make the map and points load as fast as possible** (round 99). About 8 s to points ready on a throttled phone isn't acceptable; the target is set when the work starts. It covers the JavaScript bundle (one 543 KB gzip vendor chunk today: route splitting, a smaller vendor bundle, brotli-11), the points file (preload, short keys, slimmer fields), the base map (don't wait for it, bundle the style, preconnect), round trips before the first draw, and a performance budget in CI. Measured with the layout harness from git history (`0fd881b2`) plus real-user Web Vitals.
+- **Card-loading refinements** (round 133), each only if measured to help.
+- **Content-hashed card files with stable chunks** (rounds 83, 131): only changed files written per publish; chunk by adaptive quadtree or fixed Hilbert cut points.
+- **Generated file-shape contract** (round 127): Python models (for example pydantic) generating the site's TypeScript types.
+- **How open tabs and embeds pick up new data**; reload-only for NSW.
+- **"Pause submissions" switch** (round 110): a pre-made, disabled Cloudflare rule that blocks the write routes with a friendly message.
+- **OpenFreeMap as a fallback base map** (round 100, doc 17).
+- **Per-election share card,** if it slipped; **electorate map images and pages.**
 - **Offline support:** a service worker caching the app shell and the last points file.
-- **Per-booth share cards** through an edge function. Declined for NSW because a rich card can answer the question without a click-through; revisit with that in mind.
-- **Documented open-data feed:** describe the published files, their shapes and a licence for external users.
-- **Brotli fallbacks:** if the measurement favours pre-compressed brotli but it can't be done for NSW, store br, gzip and plain copies and choose at the edge.
+- **Playwright automation** for the read path (round 112); **accessibility check** (round 82).
+- **Documented open-data feed.**
 
 **Submissions and email**
-- **Per-IP rate limit in the submit function,** on top of Turnstile and the firewall rule.
-- **Idempotency keys** to stop double posts.
-- **Email only verified addresses** (doc 06), so the form can't be used to email strangers.
-- **Re-check Cloudflare Email Service** once it leaves beta, especially for open tracking.
-- **Email events per stall in the admin site** (delivered, bounced, opened), which isn't shown today.
-
-**Testing**
-- **More test types after NSW:** function unit tests, a golden test of `publish_election()` output, and others, beyond the contract and smoke tests done for NSW.
+- **Move email to SES,** with an event log replacing `MailgunEvents`.
+- **Per-IP rate limit in the submit function; idempotency keys; bulk decline** in admin.
+- **Email only verified addresses** (doc 06); **email events per stall** in admin; **bounce and complaint alarms** (round 65).
+- **Re-check Cloudflare Email Service** once it leaves beta.
 
 **Operations, hosting and security**
-- **Backup admin and a full runbook:** a second person with access, and documented procedures.
-- **Retire the VM:** run Django serverless (Mapa's approach), with the database hosted elsewhere.
-- **Raspberry Pi hosting between elections,** if cloud idle costs rise.
-- **Local emulation profile** in the dev stack, if the provider choice leaves it out for NSW.
-- **Rotate and compress the VM's nginx access log** (round 61): monthly `.gz` files, nothing deleted (today one uncompressed file, split by hand).
-- **Privacy review of logs:** whether keeping IP logs forever is acceptable; set a retention period if not.
-- **Scrub emails on staging refresh:** `replace-staging-with-prod.sh` rewrites submitter emails after restore, in addition to the staging email allowlist.
-- **Privacy wording on the site:** what's collected (email, IP), where it's processed, how long it's kept, how to opt out.
-- **Analytics review:** consider a privacy-friendlier option than Google Analytics (GA stays as is for NSW).
-- **Moderator roles:** whether approve and decline should need a stronger role than any allowlisted user (doc 06).
-- **Azure AD login claim (doc 06/07):** check the Entra registration and fix the social uid claim (likely critical, depends on the Entra setting).
+- **Security headers at the CDN** (Content-Security-Policy, starting report-only, allowing Google Analytics and Cloudflare Web Analytics; HSTS and the rest).
+- **Fully serverless admin on Mapa's pattern,** then **retire the VM**.
+- **Import existing infrastructure into Terraform** (round 77).
+- **Dependabot for Terraform providers and GitHub Actions** (round 152); **Dependabot auto-merge** only with the safe `on: pull_request` pattern (round 114); **Dependabot triage** after deleting legacy folders.
+- **Protect the `staging` branch** (round 119).
+- **Delete legacy frontends and dead folders** (round 72).
+- **Failure drill on staging** (round 103).
+- **Log tiering** for CloudWatch function logs; **querying the Logpush logs** (round 146); **rotate and compress the VM's nginx log** (round 61).
+- **Privacy:** IP retention in Postgres history, scrubbing emails on staging refresh, the analytics review.
+- **Moderator roles** for approve and decline (doc 06).
+- **Backup admin and a full runbook:** a second person with access.
+- **Shadow mode and extended load tests,** if useful then.
 
 ## 14. Considered and dropped
 Kept here with the reason, so they aren't re-proposed without new information.
 
 | Idea | Why dropped |
 |---|---|
-| Per-booth map images | Share cards are per election; electorate images cover embeds. |
+| Fuller points file carrying every card field | Measured about 2 s slower to first map (4.4.1). |
+| Loading every card in one background file (bg-all) | Never finished before the click; slower than no background loading (4.4.1). |
+| Per-booth fan-out or spatial tiles as the card layout | Hilbert chunks with background loading of the view won (4.4.1). |
+| Voronoi or size-constrained k-means chunking | Points already carry their chunk key; clusters reshuffle and need a solver in every publish (round 131). |
+| Download queue, priorities or margin prefetch for NSW | Not needed for a handful of small files; post-NSW only if measured (round 133). |
+| Content-hashed card files for NSW | Deferred to post-NSW with stable chunking (doc 18 triage). |
+| "Last 5 versions" retention | 24 hours except the current version is enough; rollback means republishing (round 134). |
+| A midnight job and a submissions-open flag in `elections.json` | The site computes the open rule itself (round 129). |
+| A format version in the published files | The site and its data deploy together (round 124). |
+| A memcached sink | Production keeps today's job until the switchover (round 136). |
+| Cloudflare routing straight to S3, a signing Worker, or R2 | Free plan limits, cost or redone work; CloudFront stays (round 143). |
+| Fixed edge TTLs in Cloudflare cache rules | TTLs would live in two places and could serve stale unversioned files (round 143). |
+| CloudFront Origin Shield | Cloudflare is the real cache (round 143). |
+| CloudFront or a Worker in the write path | The site posts straight to `backend.` (rounds 147-148). |
+| A separate Cloudflare zone (domain) for staging | Not wanted; hostname-scoped rules instead (round 151). |
+| 410s for the old write URLs | They just 404 (round 149). |
+| Per-booth map images and edge-rendered share cards | Share cards are per election; electorate images later. |
 | Live map updates (an open map polls `elections.json`) | New data on reload is enough. |
 | Automatic form retry and saved draft | Showing an error, as today, is enough. |
 | Immediate Discord ping from the submit function | Admins can't act until Django has ingested the stall. |
-| Fast-track tip-off pings or view | Tip-offs keep today's rules. |
-| Stall status on the edit form | Would need Django to push status to the store, for little benefit. |
-| A pause switch for submissions and edits | Only an email pause is wanted; submissions keep being accepted. |
+| Stall status on the edit form | Would need Django to push status to the store. |
 | Public status page | Admin-only status plus Discord alarms are enough. |
-| Old numeric stall permalinks | Allowed to break. |
-| Booth id redirects when the Booth/Venue model lands | Old booth links may break at that migration (reverses C14's "redirect later"). |
-| Discord pending counter in the store, and its reconcile (doc 09) | The count comes from Postgres after ingest. |
+| Booth id redirects when the Booth/Venue model lands | Old booth links may break at that migration. |
+| Discord pending counter in the store (doc 09) | The count comes from Postgres after ingest. |
 | Version check and conflict handling on edits | Admins never edit stall content; edits can't change location. |
-| Rollback to Django's public stall endpoints after part C | Fix forward; the endpoints are removed when part C lands. |
-| Backfilling pre-switchover stalls into the store, or re-sending their edit links | Pre-switchover edit links may break. |
-| Writing production storage before the switchover | Storage writes stay in staging until the migration. |
-| Shadow mode in production | Shadow mode runs in staging. |
-| Range requests over one NDJSON bundle (doc 08 / `project_cache/PLAN.md`) | Offsets shift on every edit; versioned objects are simpler. |
-| NAT gateway for a fixed egress IP | About US$47/month; IPv6, Tunnel or the VM pull avoid it. |
-| Per-booth fan-out as the default | Tiles or a fuller points file instead, decided by measurement. |
-| A separate data manifest file | `elections.json` is the manifest. |
+| Rollback to Django's public stall endpoints after part C | Fix forward. |
+| Backfilling pre-switchover stalls into the store | Pre-switchover edit links may break with part C. |
+| Writing production storage before the switchover | Storage writes stay local and on staging until then. |
+| Shadow mode in production | Shadow mode runs in staging, post-NSW. |
+| Range requests over one NDJSON bundle | Offsets shift on every edit; versioned objects are simpler. |
+| NAT gateway for a fixed egress IP | About US$47 a month; IPv6 or the VM pull avoid it. |
+| Real production data for agents, even scrubbed | Synthetic only (round 139). |
+| Cloudflare Zaraz usage events, and dropping Google Analytics (rounds 73-75) | Analytics stay as they are for NSW (round 122). |
 
 ## 15. Decision log
 
