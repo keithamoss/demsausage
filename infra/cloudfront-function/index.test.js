@@ -152,6 +152,9 @@ const appRoutes = [
   "/federal_election_2025/search/gps/m/-33.86,151.21,z12.5/",
   "/add-stall/nsw_election_2027/polling_places/Hall/Hall_Premises/NSW/submitter/owner/",
   "/add-stall/nsw_election_2027/location/Name/1_Main_St/NSW/151.21,-33.86/",
+  // React Router matches case-blind.
+  "/About",
+  "/federal_election_2025/Search/M/-33.86,151.21,z12.5/",
   // Election names can contain dots.
   "/st._example_election_2027",
   "/st._example_election_2027/m/-33.86,151.21,z12.5/",

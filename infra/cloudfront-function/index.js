@@ -64,7 +64,10 @@ var APP_SHAPES = [
   "/:/stalls/:",
 ];
 
-/** Turn a route shape such as "/:/m/:?" into a regular expression. */
+/**
+ * Turn a route shape such as "/:/m/:?" into a regular expression. Case-blind,
+ * as React Router matches by default, so /About still gets the app.
+ */
 function shapeToRegExp(shape) {
   var pattern = "";
   var parts = shape.split("/");
@@ -77,7 +80,7 @@ function shapeToRegExp(shape) {
     var segment = "/" + (name === ":" ? "[^/]+" : name);
     pattern += optional ? "(?:" + segment + ")?" : segment;
   }
-  return new RegExp("^" + pattern + "/?$");
+  return new RegExp("^" + pattern + "/?$", "i");
 }
 
 var APP_ROUTES = APP_SHAPES.map(shapeToRegExp);
@@ -166,7 +169,9 @@ function handler(event) {
       return request;
     }
 
-    // 3. Old write URLs aren't matched and fall through to a 404 (round 149).
+    // 3. Old write URLs aren't matched (round 149): a GET falls through to a
+    // 404. Writes never get here: the behaviours allow only GET and HEAD, so
+    // CloudFront answers POST, PATCH and the rest with its own 403.
     if (RETIRED.indexOf(uri) !== -1) {
       return {
         statusCode: 410,
