@@ -192,6 +192,10 @@ export default function AboutPage() {
 						Sentry also measures how fast some pages load.
 					</p>
 					<p>
+						<strong>Maps and address search.</strong> The map comes from Mapbox, and when you search for an address,
+						what you type is sent to Mapbox to find it.
+					</p>
+					<p>
 						<strong>Adding a stall or a tip-off.</strong> We store what you enter, your email address and the IP address
 						you sent it from. The stall's details (its name, description, website and what's on offer) go on the map.
 						Your email address and IP address never do.
