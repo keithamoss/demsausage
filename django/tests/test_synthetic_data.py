@@ -105,6 +105,28 @@ def test_small_fixture_matches_the_generator(fresh_database):
     assert json.loads(dumped) == load_fixture("synthetic_small.json")
 
 
+@pytest.mark.parametrize(
+    "fixture",
+    ["synthetic_small", pytest.param("synthetic_federal", marks=pytest.mark.slow)],
+)
+def test_publish_state_migration_marks_existing_elections_once(fresh_database, fixture):
+    """A12, round 158: rows that exist when 0062 runs get data_version 1."""
+    manage(fresh_database, "migrate", "--noinput")
+    manage(fresh_database, "loaddata", fixture)
+    manage(fresh_database, "migrate", "app", "0061", "--noinput")
+    manage(fresh_database, "migrate", "--noinput")
+
+    versions = manage(
+        fresh_database,
+        "shell",
+        "-c",
+        "from demsausage.app.models import Elections; "
+        "print(set(Elections.objects.values_list('data_version', flat=True)))",
+    )
+
+    assert versions.strip() == "{1}"
+
+
 @pytest.mark.slow
 def test_federal_fixture_loads(fresh_database):
     manage(fresh_database, "migrate", "--noinput")

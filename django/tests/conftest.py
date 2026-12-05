@@ -45,7 +45,9 @@ def patch_rq(mock_job):
 
 @pytest.fixture(autouse=True)
 def patch_task_regenerate():
-    with patch("demsausage.app.sausage.loader.task_regenerate_cached_election_data"):
+    with patch(
+        "demsausage.app.sausage.publishing.task_regenerate_cached_election_data"
+    ):
         yield
 
 
