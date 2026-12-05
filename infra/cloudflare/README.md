@@ -17,7 +17,7 @@ The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush
 
 **Outputs:** `staging_certificate_arn`, `production_certificate_arn` (D4 PR 2, D8), and `origin_header_name` and `origin_header_value` (sensitive; D5), read by the env roots with `terraform_remote_state`.
 
-The zone has one entry-point ruleset per phase, so each ruleset here owns its phase: the cache rules, the request header transform rules and the rate-limiting rules. Any rule made by hand in those phases is removed on apply.
+The zone has one entry-point ruleset per phase, so each ruleset here owns its phase: the cache rules, the request header transform rules and the rate-limiting rules. Only the rate-limiting phase's existing ruleset is imported (and its hand-made rule replaced); the other two must be empty.
 
 ## Inputs
 CI sets them from GitHub (infra/README.md). None is committed.
@@ -30,7 +30,7 @@ CI sets them from GitHub (infra/README.md). None is committed.
 | `access_service_token_id` | `ACCESS_SERVICE_TOKEN_ID` | repository variable: the hand-made service token's id, not its secret (doc 19 §9) |
 | `access_allowed_emails` | `ACCESS_ALLOWED_EMAILS` | **repository secret**, a JSON list such as `["someone@example.org"]` |
 | `logpush_ownership_challenge` | `LOGPUSH_OWNERSHIP_CHALLENGE` | repository variable, set after the first apply (below) |
-| `existing_rulesets` | `CLOUDFLARE_EXISTING_RULESETS` | repository variable, a JSON map, only if a phase already has rules (below) |
+| `existing_ratelimit_ruleset_id` | `CLOUDFLARE_RATELIMIT_RULESET_ID` | repository variable, only if the zone already has a rate-limiting rule (below) |
 
 ## Token permissions
 What this root needs, for doc 19 §9's two tokens (Read on the plan token, Edit on the apply token):
@@ -40,7 +40,9 @@ What this root needs, for doc 19 §9's two tokens (Read on the plan token, Edit 
 
 ## Before the first merge
 1. **Zero Trust is set up** with a team domain and the One-time PIN login method, which the email allowlist uses.
-2. **Check the three rule phases** in the dashboard (Rules → Overview): cache rules, request header transform rules and rate limiting rules. Production probably has a hand-made rate-limiting rule. For each phase that has any rule, find its entry-point ruleset id (`GET /zones/{zone_id}/rulesets/phases/http_ratelimit/entrypoint`, or `http_request_cache_settings`, `http_request_late_transform`) and set `CLOUDFLARE_EXISTING_RULESETS`, for example `{"ratelimit":"<id>"}` (keys `cache`, `transform`, `ratelimit`). Re-run the PR's plan: it imports that ruleset and shows its old rules being replaced. Make sure nothing it removes is still needed by production.
+2. **Check the three rule phases** in the dashboard (Rules → Overview).
+   - **Rate limiting rules:** production probably has a hand-made one. If so, get the phase's entry-point ruleset id (`GET /zones/{zone_id}/rulesets/phases/http_ratelimit/entrypoint`) and set `CLOUDFLARE_RATELIMIT_RULESET_ID`. Re-run the PR's plan: it imports the ruleset and shows the old rule replaced by this one.
+   - **Cache rules and request header transform rules** must have none, or the apply fails creating them. If one exists, decide before merging: delete it, or add it to this root in the PR.
 3. **`staging-backend.` doesn't exist yet** (DNS → Records). If it does, delete it just before the merge.
 4. **Record the zone's content-rewriting settings** in the PR (Speed → Optimization, SSL/TLS → Edge Certificates, Scrape Shield): Rocket Loader, Email Obfuscation, Automatic HTTPS Rewrites. They must be off for `/data/*` (doc 15 §4.1).
 

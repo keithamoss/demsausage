@@ -38,8 +38,8 @@ variable "logpush_ownership_challenge" {
   default     = ""
 }
 
-variable "existing_rulesets" {
-  description = "Ids of zone entry-point rulesets that already exist, keyed by cache, transform or ratelimit, so Terraform imports them instead of failing to create them. Their rules are replaced by the ones here."
-  type        = map(string)
-  default     = {}
+variable "existing_ratelimit_ruleset_id" {
+  description = "Id of the zone's existing rate-limiting entry-point ruleset, if production already has one, so Terraform imports it instead of failing to create it. Free allows one rule, so the rule here replaces the hand-made one."
+  type        = string
+  default     = ""
 }

@@ -115,21 +115,11 @@ resource "cloudflare_dns_record" "staging_backend" {
 
 # --- Rules (one entry-point ruleset per phase, so each owns its phase) ---
 
-# Existing entry points are imported rather than created (see existing_rulesets).
+# Production's hand-made rate-limit rule, if any, is replaced: Free allows one
+# rule. The cache and transform phases aren't imported, so a hand-made rule
+# there makes the create fail rather than being removed (README).
 import {
-  for_each = { for phase, id in var.existing_rulesets : phase => id if phase == "cache" }
-  to       = cloudflare_ruleset.cache
-  id       = "zones/${var.zone_id}/${each.value}"
-}
-
-import {
-  for_each = { for phase, id in var.existing_rulesets : phase => id if phase == "transform" }
-  to       = cloudflare_ruleset.transform
-  id       = "zones/${var.zone_id}/${each.value}"
-}
-
-import {
-  for_each = { for phase, id in var.existing_rulesets : phase => id if phase == "ratelimit" }
+  for_each = var.existing_ratelimit_ruleset_id == "" ? {} : { this = var.existing_ratelimit_ruleset_id }
   to       = cloudflare_ruleset.rate_limit
   id       = "zones/${var.zone_id}/${each.value}"
 }
