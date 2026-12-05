@@ -1,0 +1,32 @@
+"""Write scenario (D10): about 200 stall submissions a minute to an `is_test` election.
+
+Run it from the Pi's own network straight to its nginx, not through Cloudflare,
+so the rate-limit rule (5 per 10 seconds per IP) doesn't block it. Each user
+submits one stall every 3 seconds, so `-u 10` gives 200 a minute.
+
+    locust -f writes.py --headless -u 10 -r 2 -t 10m \
+        --host https://staging-backend.democracysausage.org
+
+See README.md for the environment variables and the host-file entry.
+"""
+
+from common import env, polling_place_ids, stall_payload
+from locust import HttpUser, constant_throughput, task
+
+ELECTION_ID = int(env("LOADTEST_ELECTION_ID"))
+POLLING_PLACES = polling_place_ids()
+
+
+class StallSubmitter(HttpUser):
+    """Posts synthetic stalls the way the public site's forms do."""
+
+    wait_time = constant_throughput(1 / 3)
+
+    @task
+    def submit_stall(self) -> None:
+        # Anything but 201 counts as a failure (Locust's default for >= 400).
+        self.client.post(
+            "/api/0.1/stalls/",
+            json=stall_payload(ELECTION_ID, POLLING_PLACES),
+            name="POST /api/0.1/stalls/",
+        )
