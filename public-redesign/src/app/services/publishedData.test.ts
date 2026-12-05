@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ELECTIONS_FILE_URL, UPCOMING_ELECTIONS_FILE_URL, fetchPublishedJSON, getCardFileURL } from './publishedData';
+import {
+	ELECTIONS_FILE_URL,
+	UPCOMING_ELECTIONS_FILE_URL,
+	fetchPublishedJSON,
+	getCardFileURL,
+	loadPointsFile,
+} from './publishedData';
 import type {
 	PublishedCard,
 	PublishedCardFile,
@@ -181,5 +187,28 @@ describe('fetchPublishedJSON errors', () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>')));
 		const result = await fetchPublishedJSON(ELECTIONS_FILE_URL);
 		expect(result).toMatchObject({ error: { status: 'PARSING_ERROR', originalStatus: 200, data: '<html>' } });
+	});
+});
+
+describe('loadPointsFile', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('shares one request between callers, and fetches again after a failure', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(new Response('', { status: 500 }))
+			.mockResolvedValue(new Response('{"type":"FeatureCollection","features":[]}'));
+		vi.stubGlobal('fetch', fetchMock);
+		const url = '/data/1/v1-20270101000000/points.json';
+
+		expect(await loadPointsFile(url)).toMatchObject({ error: { status: 500 } });
+
+		const [first, second] = await Promise.all([loadPointsFile(url), loadPointsFile(url)]);
+		expect(first).toEqual({ data: { type: 'FeatureCollection', features: [] } });
+		expect(second).toBe(first);
+		expect(await loadPointsFile(url)).toBe(first);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 });

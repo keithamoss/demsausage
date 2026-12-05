@@ -46,8 +46,14 @@ export const addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace = (
 		const mapViewString = createMapViewURLPathComponent(view);
 
 		if (mapViewString !== undefined) {
+			// `generatePath` doesn't encode, and the router has decoded the params, so a booth name with a `/`
+			// (encoded as `%2F` by the site's and A22's permalinks) would split into two path segments (B5).
+			const { polling_place_name, polling_place_premises } = params;
 			const generatedPath = generatePath(lastMatchedRoutePath, {
 				...params,
+				polling_place_name: polling_place_name !== undefined ? encodeURIComponent(polling_place_name) : undefined,
+				polling_place_premises:
+					polling_place_premises !== undefined ? encodeURIComponent(polling_place_premises) : undefined,
 				map_lat_lon_zoom: mapViewString,
 			});
 
