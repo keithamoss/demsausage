@@ -24,8 +24,7 @@ flowchart LR
   C["<b>Container</b><br/>[Container: technology]<br/><br/>What it does"]:::container
   D[("<b>Data store</b><br/>[Container: technology]<br/><br/>What it holds")]:::container
   X["<b>External system</b><br/>[Software System]<br/><br/>Owned by someone else"]:::external
-  N["<b>Changed in this stage</b><br/><br/>Orange border"]:::container
-  N:::changed
+  N["<b>Changed in this stage</b><br/>[any element type]<br/><br/>Orange border<br/><i>★ changed in this stage</i>"]:::changed
   subgraph B[Boundary: system or deployment node]
     I[" "]:::invisible
   end
@@ -36,7 +35,7 @@ flowchart LR
   classDef system fill:#1168bd,stroke:#0b4884,color:#fff
   classDef container fill:#438dd5,stroke:#2e6295,color:#fff
   classDef external fill:#999999,stroke:#6b6b6b,color:#fff
-  classDef changed stroke:#f5a623,stroke-width:4px
+  classDef changed fill:#438dd5,stroke:#f5a623,stroke-width:4px,color:#fff
   classDef invisible fill:none,stroke:none
   style B fill:none,stroke:#444,stroke-dasharray:5 5
 ```
@@ -45,8 +44,30 @@ flowchart LR
 - Every relationship is one-way and labelled with **what it does**, plus the protocol where that matters.
 - Solid lines are synchronous requests; dotted lines are asynchronous (queued jobs, webhooks, alerts, deploys).
 - Dashed boxes are boundaries: the system in scope on context and container diagrams, deployment nodes (provider, account, host) on deployment diagrams.
-- An **orange border** marks what's new or changed since the previous stage. This isn't part of C4; it's added because these diagrams show change over time.
-- Colours follow the common C4 convention (person `#08427b`, system `#1168bd`, container `#438dd5`, external `#999999`).
+- An **orange border plus "★ changed in this stage"** marks what's new or changed since the previous stage. The text is there so the marking survives colour blindness and black-and-white printing. This isn't part of C4; it's added because these diagrams show change over time.
+- On deployment diagrams, **white boxes** are infrastructure nodes (hostnames, jobs, workflows), and blue boxes are the containers placed on them.
+- Shapes: rounded ends for people, cylinders for data stores, rectangles for everything else. Box sizes carry no meaning; they follow the text.
+- Colours follow the common C4 convention (person `#08427b`, system `#1168bd`, container `#438dd5`, external `#999999`). C4 doesn't require these colours, but they're used the same way in every diagram here.
+- In the sequence diagrams (§6): solid arrows are requests, dashed arrows are responses, open arrowheads are asynchronous messages, and numbers give the order.
+
+### Acronyms and terms
+
+| Term | Meaning |
+|---|---|
+| SPA | Single-page application: the React site, served as static files |
+| CloudFront Function | A small JavaScript function that runs on every CloudFront request (not a Lambda) |
+| OAC | Origin Access Control: lets only CloudFront read the S3 buckets |
+| OIDC role | An AWS role GitHub Actions takes on without a stored key |
+| IAM user key | A long-lived AWS access key, used by the worker on the VM to write to S3 |
+| RQ | Redis Queue: the Python background job runner |
+| Logpush | Cloudflare's feature that copies every request log to storage (here, S3) |
+| Tunnel | Cloudflare Tunnel: reaches the Pi without opening ports |
+| `backend.`, `admin.`, `staging.` | Subdomains of democracysausage.org |
+| compat copies | Copies of published files at the old `/api/0.1` URLs, for third parties |
+| SQS, DynamoDB, API Gateway, Lambda, EventBridge, Fargate | AWS managed services: queue, key-value database, HTTP front door, functions, scheduler/event bus, containers |
+| ULID | A sortable unique ID, planned for stalls after NSW |
+| SES | Amazon Simple Email Service |
+| Glacier IR | S3 Glacier Instant Retrieval: cheaper storage for old logs |
 
 ### Stages
 
@@ -85,10 +106,10 @@ flowchart TB
   PUB -->|"Loads tiles, searches addresses<br/>[HTTPS]"| MB
   DS -.->|"Sends emails<br/>[HTTPS API]"| MG
   MG -.->|"Delivery webhooks<br/>[HTTPS]"| DS
-  DS -.->|"Reports errors"| SE
+  DS -.->|"Reports errors<br/>[HTTPS]"| SE
   CR -.->|"Checks the site is up and fresh<br/>[HTTPS]"| DS
-  CR -.->|"Alerts"| DC
-  ADM -->|"Downloads polling place files"| EC
+  CR -.->|"Posts alerts<br/>[HTTPS webhook]"| DC
+  ADM -->|"Downloads polling place files<br/>[HTTPS]"| EC
 
   classDef person fill:#08427b,stroke:#052e56,color:#fff
   classDef system fill:#1168bd,stroke:#0b4884,color:#fff
@@ -123,21 +144,21 @@ flowchart TB
   MB["<b>Mapbox</b><br/>[Software System]"]:::external
   MG["<b>Mailgun</b><br/>[Software System]"]:::external
 
-  PUB -->|"Uses<br/>[HTTPS]"| WEB
-  ADM -->|"Uses<br/>[HTTPS]"| ADMUI
+  PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
+  ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
   WEB -->|"Reads and writes<br/>[HTTPS, JSON]"| CF
   ADMUI -->|"Calls the admin API<br/>[HTTPS, JSON]"| CF
   TP -->|"Reads /api/0.1<br/>[HTTPS, JSON]"| CF
-  CF -->|"Forwards everything"| NG
-  NG -->|"Reads cached responses"| MC
-  NG -->|"Proxies misses, writes, admin"| API
+  CF -->|"Forwards every request<br/>[HTTPS]"| NG
+  NG -->|"Reads cached responses<br/>[memcached protocol]"| MC
+  NG -->|"Proxies misses, writes, admin<br/>[HTTP]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
-  API -.->|"Enqueues jobs"| Q
-  Q -.->|"Delivers jobs"| W
-  W -.->|"Writes GeoJSON and PNGs"| MC
+  API -.->|"Enqueues jobs<br/>[Redis protocol]"| Q
+  Q -.->|"Delivers jobs<br/>[Redis protocol]"| W
+  W -.->|"Writes GeoJSON and PNGs<br/>[memcached protocol]"| MC
   W -->|"Reads and writes<br/>[SQL]"| DB
-  WEB -->|"Tiles, address search"| MB
-  API -.->|"Sends emails"| MG
+  WEB -->|"Loads tiles, searches addresses<br/>[HTTPS]"| MB
+  API -.->|"Sends emails<br/>[HTTPS API]"| MG
 
   classDef person fill:#08427b,stroke:#052e56,color:#fff
   classDef container fill:#438dd5,stroke:#2e6295,color:#fff
@@ -158,39 +179,39 @@ flowchart TB
   MNT(["<b>Maintainer</b><br/>[Person]"]):::person
 
   subgraph CFN[Cloudflare: democracysausage.org zone, Free plan]
-    CFS["<b>staging. hostname</b><br/>[Proxy rules]<br/><br/>Access, cache rule,<br/>secret header, Logpush"]:::changed
-    CFB["<b>staging-backend. hostname</b><br/>[Proxy rules]"]:::changed
-    TUN["<b>Cloudflare Tunnel</b>"]:::container
+    CFS["<b>staging. hostname</b><br/>[Proxy rules]<br/><br/>Access, cache rule,<br/>secret header, Logpush<br/><i>★ changed in this stage</i>"]:::nodechanged
+    CFB["<b>staging-backend. hostname</b><br/>[Proxy rules]<br/><i>★ changed in this stage</i>"]:::nodechanged
+    TUN["<b>Cloudflare Tunnel</b><br/>[Tunnel]"]:::node
   end
 
   subgraph AWSN[AWS: new account, ap-southeast-2]
-    CFD["<b>CloudFront distribution: staging</b><br/>[CDN + CloudFront Function]"]:::changed
+    CFD["<b>CloudFront distribution: staging</b><br/>[CDN + CloudFront Function]<br/><i>★ changed in this stage</i>"]:::changed
     subgraph S3N[Amazon S3]
-      S3S[("<b>Site bucket</b><br/>[S3]<br/><br/>Public site build")]:::changed
-      S3D[("<b>Data bucket</b><br/>[S3]<br/><br/>Published versions,<br/>compat copies, map images")]:::changed
-      S3L[("<b>Log bucket</b><br/>[S3]<br/><br/>Logpush, kept forever")]:::changed
+      S3S[("<b>Site bucket</b><br/>[S3]<br/><br/>Public site build<br/><i>★ changed in this stage</i>")]:::changed
+      S3L[("<b>Log bucket</b><br/>[S3]<br/><br/>Logpush, kept forever<br/><i>★ changed in this stage</i>")]:::changed
+      S3D[("<b>Data bucket</b><br/>[S3]<br/><br/>Published versions,<br/>compat copies, map images<br/><i>★ changed in this stage</i>")]:::changed
     end
   end
 
   subgraph PI[Maintainer's Raspberry Pi: docker]
     API["<b>API</b><br/>[Container: Django]"]:::container
-    W["<b>Worker</b><br/>[Container: RQ]<br/><br/>Now also publishes to S3"]:::changed
+    W["<b>Worker</b><br/>[Container: RQ]<br/><br/>Now also publishes to S3<br/><i>★ changed in this stage</i>"]:::changed
     DB[("<b>Database</b><br/>[Container: Postgres]<br/><br/>Copy of production")]:::container
   end
 
   subgraph GH[GitHub Actions]
-    TF["<b>Terraform workflow</b><br/>[CI]<br/><br/>Plan on PR, apply on merge"]:::changed
-    SD["<b>Site deploy workflow</b><br/>[CI]"]:::changed
+    TF["<b>Terraform workflow</b><br/>[CI]<br/><br/>Plan on PR, apply on merge<br/><i>★ changed in this stage</i>"]:::nodechanged
+    SD["<b>Site deploy workflow</b><br/>[CI]<br/><i>★ changed in this stage</i>"]:::nodechanged
   end
 
   MNT -->|"Uses the site<br/>[HTTPS]"| CFS
   MNT -->|"Writes stalls<br/>[HTTPS]"| CFB
-  CFS -->|"Forwards with secret header"| CFD
-  CFD -->|"Reads via OAC"| S3S
-  CFD -->|"Reads via OAC"| S3D
-  CFS -.->|"Pushes request logs"| S3L
-  CFB --> TUN -->|"Forwards"| API
-  API --> DB
+  CFS -->|"Forwards cache misses with the secret header<br/>[HTTPS]"| CFD
+  CFD -->|"Reads objects<br/>[S3 API, OAC]"| S3S
+  CFD -->|"Reads objects<br/>[S3 API, OAC]"| S3D
+  CFS -.->|"Pushes request logs<br/>[Logpush]"| S3L
+  CFB -->|"Forwards<br/>[HTTPS]"| TUN -->|"Forwards<br/>[tunnel]"| API
+  API -->|"Reads and writes<br/>[SQL]"| DB
   W -.->|"publish_election: files, PNGs<br/>[S3 API, IAM key]"| S3D
   TF -.->|"Applies<br/>[OIDC role]"| CFD
   TF -.->|"Applies records<br/>[API token]"| CFS
@@ -199,6 +220,8 @@ flowchart TB
   classDef person fill:#08427b,stroke:#052e56,color:#fff
   classDef container fill:#438dd5,stroke:#2e6295,color:#fff
   classDef changed fill:#438dd5,stroke:#f5a623,stroke-width:4px,color:#fff
+  classDef node fill:#fff,stroke:#444,color:#222
+  classDef nodechanged fill:#fff,stroke:#f5a623,stroke-width:4px,color:#222
   style CFN fill:none,stroke:#444,stroke-dasharray:5 5
   style AWSN fill:none,stroke:#444,stroke-dasharray:5 5
   style S3N fill:none,stroke:#888,stroke-dasharray:3 3
@@ -221,41 +244,41 @@ flowchart TB
   TP(["<b>Third parties</b><br/>[Person]"]):::person
 
   subgraph DS[Democracy Sausage]
-    WEB["<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Reads published files;<br/>posts writes cross-origin"]:::changed
-    EDGE["<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old API URLs and app routes to files"]:::changed
-    FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Site build, versioned election data,<br/>compat copies, map images")]:::changed
+    WEB["<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Reads published files;<br/>posts writes cross-origin<br/><i>★ changed in this stage</i>"]:::changed
+    EDGE["<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old API URLs and app routes to files<br/><i>★ changed in this stage</i>"]:::changed
+    FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Site build, versioned election data,<br/>compat copies, map images<br/><i>★ changed in this stage</i>")]:::changed
     ADMUI["<b>Admin site</b><br/>[Container: React SPA]"]:::container
-    NG["<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall and opt-out routes only"]:::changed
+    NG["<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall and opt-out routes only<br/><i>★ changed in this stage</i>"]:::changed
     API["<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Admin API, stall writes"]:::container
     Q[("<b>Job queue</b><br/>[Container: Redis]")]:::container
-    W["<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>publish_election writes files to S3;<br/>second queue: screenshots, loader"]:::changed
+    W["<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>publish_election writes files to S3;<br/>second queue: screenshots, loader<br/><i>★ changed in this stage</i>"]:::changed
     DB[("<b>Database</b><br/>[Container: Postgres on AWS EC2]")]:::container
-    LOGS[("<b>Access logs</b><br/>[Container: S3]<br/><br/>Every Cloudflare request field, forever")]:::changed
+    LOGS[("<b>Access logs</b><br/>[Container: S3]<br/><br/>Every Cloudflare request field, forever<br/><i>★ changed in this stage</i>")]:::changed
   end
 
   CF["<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>Caches by origin headers; adds the<br/>secret header; rate limits backend."]:::external
   MB["<b>Mapbox</b><br/>[Software System]"]:::external
   MG["<b>Mailgun</b><br/>[Software System]"]:::external
 
-  PUB -->|"Uses<br/>[HTTPS]"| WEB
-  ADM -->|"Uses<br/>[HTTPS]"| ADMUI
+  PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
+  ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
   WEB -->|"Reads files<br/>[HTTPS, democracysausage.org]"| CF
   TP -->|"Reads /api/0.1<br/>[HTTPS]"| CF
-  CF -->|"Forwards cache misses<br/>with the secret header"| EDGE
-  EDGE -->|"Reads via OAC"| FILES
+  CF -->|"Forwards cache misses<br/>with the secret header<br/>[HTTPS]"| EDGE
+  EDGE -->|"Reads objects<br/>[S3 API, OAC]"| FILES
   WEB -->|"Submits and edits stalls<br/>[HTTPS, backend.democracysausage.org]"| CF
   ADMUI -->|"Calls the admin API<br/>[HTTPS, admin.democracysausage.org]"| CF
-  CF -->|"Forwards backend. and admin."| NG
-  NG -->|"Proxies"| API
+  CF -->|"Forwards backend. and admin. requests<br/>[HTTPS]"| NG
+  NG -->|"Proxies allowed routes<br/>[HTTP]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
-  API -.->|"Enqueues publish after commit"| Q
-  Q -.->|"Delivers jobs"| W
+  API -.->|"Enqueues publish after commit<br/>[Redis protocol]"| Q
+  Q -.->|"Delivers jobs<br/>[Redis protocol]"| W
   W -->|"Reads<br/>[SQL]"| DB
   W -.->|"Writes files and PNGs<br/>[S3 API, IAM key]"| FILES
   CF -.->|"Pushes request logs<br/>[Logpush]"| LOGS
-  WEB -->|"Tiles, address search"| MB
-  API -.->|"Sends emails"| MG
-  MG -.->|"Webhooks, now on the admin host"| CF
+  WEB -->|"Loads tiles, searches addresses<br/>[HTTPS]"| MB
+  API -.->|"Sends emails<br/>[HTTPS API]"| MG
+  MG -.->|"Posts delivery webhooks to the admin host<br/>[HTTPS]"| CF
 
   classDef person fill:#08427b,stroke:#052e56,color:#fff
   classDef container fill:#438dd5,stroke:#2e6295,color:#fff
@@ -304,23 +327,24 @@ flowchart TB
   subgraph GH[GitHub Actions]
     TF["<b>Terraform workflow</b><br/>apply-production role"]:::node
     SD["<b>Site deploy workflow</b>"]:::node
-    CD["<b>Production CI/CD</b><br/>[builds VM images]"]:::node
+    CD["<b>Production CI/CD</b><br/>[pushes images to Docker Hub]"]:::node
   end
 
-  H1 --> EDGE
-  EDGE --> SITE
-  EDGE --> DATA
-  LP -.-> LOGS
-  H2 --> NG
-  H3 --> NG
-  NG --> API
-  API --> DB
-  API -.-> Q -.-> W
-  W --> DB
-  W -.->|"IAM user key"| DATA
-  TF -.->|"OIDC"| EDGE
-  SD -.->|"OIDC"| SITE
-  CD -.->|"Deploys images"| NG
+  H1 -->|"Forwards cache misses<br/>[HTTPS]"| EDGE
+  EDGE -->|"Reads<br/>[S3 API, OAC]"| SITE
+  EDGE -->|"Reads<br/>[S3 API, OAC]"| DATA
+  LP -.->|"Writes gzipped logs<br/>[S3 API]"| LOGS
+  H2 -->|"Forwards<br/>[HTTPS]"| NG
+  H3 -->|"Forwards<br/>[HTTPS]"| NG
+  NG -->|"Proxies<br/>[HTTP]"| API
+  API -->|"Reads and writes<br/>[SQL over the internet]"| DB
+  API -.->|"Enqueues<br/>[Redis protocol]"| Q
+  Q -.->|"Delivers jobs"| W
+  W -->|"Reads<br/>[SQL]"| DB
+  W -.->|"Writes files<br/>[S3 API, IAM user key]"| DATA
+  TF -.->|"Applies infrastructure<br/>[AWS API, OIDC role]"| EDGE
+  SD -.->|"Uploads the build<br/>[S3 API, OIDC role]"| SITE
+  CD -.->|"Builds images the VM pulls<br/>[Docker Hub]"| NG
 
   classDef container fill:#438dd5,stroke:#2e6295,color:#fff
   classDef node fill:#fff,stroke:#444,color:#222
@@ -332,7 +356,7 @@ flowchart TB
   style GH fill:none,stroke:#444,stroke-dasharray:5 5
 ```
 
-White boxes are infrastructure (hostnames, jobs, workflows); blue boxes are the containers from §4, placed on the node they run on. The relationships are the same as in §4, so they're left unlabelled here.
+White boxes are infrastructure (hostnames, jobs, workflows); blue boxes are the containers from §4, placed on the node they run on. The database is reached over the internet from the VM, limited by an IP allowlist.
 
 ---
 
@@ -408,32 +432,32 @@ flowchart TB
     WEB["<b>Public site</b><br/>[Container: React SPA]"]:::container
     EDGE["<b>Edge</b><br/>[Container: CloudFront + Function]"]:::container
     FILES[("<b>Published files</b><br/>[Container: S3]")]:::container
-    GW["<b>Write API</b><br/>[Container: API Gateway]"]:::changed
-    FN["<b>Write functions</b><br/>[Container: Python Lambdas]<br/><br/>Submit, token read, edit,<br/>opt-out, notifier"]:::changed
-    DDB[("<b>Stall store</b><br/>[Container: DynamoDB]<br/><br/>Stalls by ULID")]:::changed
-    SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]")]:::changed
+    GW["<b>Write API</b><br/>[Container: API Gateway]<br/><i>★ changed in this stage</i>"]:::changed
+    FN["<b>Write functions</b><br/>[Container: Python Lambdas]<br/><br/>Submit, token read, edit,<br/>opt-out, notifier<br/><i>★ changed in this stage</i>"]:::changed
+    DDB[("<b>Stall store</b><br/>[Container: DynamoDB]<br/><br/>Stalls by ULID<br/><i>★ changed in this stage</i>")]:::changed
+    SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]<br/><i>★ changed in this stage</i>")]:::changed
     ADMUI["<b>Admin site</b><br/>[Container: React SPA]"]:::container
-    API["<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS"]:::changed
+    API["<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"]:::changed
     W["<b>Worker</b><br/>[Container: RQ on the VM]<br/><br/>Publish, screenshots, loader"]:::container
-    DB[("<b>Database</b><br/>[Container: managed Postgres in elections,<br/>Pi between]")]:::changed
+    DB[("<b>Database</b><br/>[Container: managed Postgres in elections,<br/>Pi between]<br/><i>★ changed in this stage</i>")]:::changed
   end
 
   MG["<b>Mailgun, then SES</b><br/>[Software System]"]:::external
 
-  PUB -->|"Uses"| WEB
-  ADM -->|"Uses"| ADMUI
+  PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
+  ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
   WEB -->|"Reads files [HTTPS]"| CF
-  CF --> EDGE --> FILES
+  CF -->|"Forwards cache misses<br/>[HTTPS]"| EDGE -->|"Reads objects<br/>[S3 API]"| FILES
   WEB -->|"Submits and edits stalls [HTTPS]"| CF
-  CF -->|"Forwards writes"| GW --> FN
-  FN -->|"Reads and writes"| DDB
-  FN -.->|"Queues new and edited stalls"| SQS
-  FN -.->|"Sends confirmation emails"| MG
-  SQS -.->|"VM pulls"| API
+  CF -->|"Forwards writes<br/>[HTTPS]"| GW -->|"Invokes<br/>[AWS integration]"| FN
+  FN -->|"Reads and writes stalls<br/>[DynamoDB API]"| DDB
+  FN -.->|"Queues new and edited stalls<br/>[SQS API]"| SQS
+  FN -.->|"Sends confirmation emails<br/>[HTTPS API]"| MG
+  API -->|"Pulls stalls to ingest<br/>[SQS API]"| SQS
   ADMUI -->|"Admin API [HTTPS]"| CF
-  CF -->|"Forwards admin."| API
-  API -->|"[SQL]"| DB
-  W -.->|"Publishes"| FILES
+  CF -->|"Forwards admin. requests<br/>[HTTPS]"| API
+  API -->|"Reads and writes<br/>[SQL]"| DB
+  W -.->|"Publishes election files<br/>[S3 API]"| FILES
 
   classDef person fill:#08427b,stroke:#052e56,color:#fff
   classDef container fill:#438dd5,stroke:#2e6295,color:#fff
@@ -454,7 +478,6 @@ Scope: doc 16's sketch, following Mapa's pattern. Every piece that needs a serve
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
-  CF["<b>Cloudflare</b><br/>[Software System]"]:::external
 
   subgraph DS[Democracy Sausage: all in AWS]
     WEB["<b>Public site</b><br/>[Container: SPA on S3 + CloudFront]"]:::container
@@ -462,27 +485,31 @@ flowchart TB
     WR["<b>Write API</b><br/>[Container: API Gateway + Lambdas]"]:::container
     DDB[("<b>Stall store</b><br/>[Container: DynamoDB]")]:::container
     SQS[("<b>Ingest queue</b><br/>[Container: SQS]")]:::container
-    ADMUI["<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]"]:::changed
-    API["<b>Admin API</b><br/>[Container: Django in Lambda]<br/><br/>Dual-stack VPC, no NAT,<br/>IPv6 to Postgres"]:::changed
-    ING["<b>Ingest</b><br/>[Container: Lambda]"]:::changed
-    PUBL["<b>Publisher</b><br/>[Container: SQS on commit +<br/>EventBridge sweep]"]:::changed
-    IMG["<b>Map images</b><br/>[Container: Pillow, no Selenium]"]:::changed
-    LOAD["<b>Loader</b><br/>[Container: Lambda or Fargate]"]:::changed
+    ADMUI["<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"]:::changed
+    API["<b>Admin API</b><br/>[Container: Django in Lambda]<br/><br/>Dual-stack VPC, no NAT,<br/>IPv6 to Postgres<br/><i>★ changed in this stage</i>"]:::changed
+    ING["<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"]:::changed
+    PUBL["<b>Publisher</b><br/>[Container: SQS on commit +<br/>EventBridge sweep]<br/><i>★ changed in this stage</i>"]:::changed
+    IMG["<b>Map images</b><br/>[Container: Pillow, no Selenium]<br/><i>★ changed in this stage</i>"]:::changed
+    LOAD["<b>Loader</b><br/>[Container: Lambda or Fargate]<br/><i>★ changed in this stage</i>"]:::changed
     DB[("<b>Database</b><br/>[Container: Postgres, managed in<br/>elections, Pi between]")]:::container
   end
 
-  PUB -->|"Uses"| CF --> WEB
-  WEB -->|"Reads"| FILES
-  WEB -->|"Writes"| WR
-  WR --> DDB
-  WR -.-> SQS -.-> ING --> DB
-  ADM -->|"Uses"| ADMUI
-  ADMUI -->|"Admin API"| API
-  API --> DB
-  API -.->|"Triggers"| PUBL
-  PUBL -.-> FILES
-  PUBL -.-> IMG -.-> FILES
-  API -.-> LOAD --> DB
+  PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
+  WEB -->|"Reads published files<br/>[HTTPS via Cloudflare]"| FILES
+  WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare]"| WR
+  WR -->|"Reads and writes stalls<br/>[DynamoDB API]"| DDB
+  WR -.->|"Queues stalls<br/>[SQS API]"| SQS
+  SQS -.->|"Triggers"| ING
+  ING -->|"Writes stalls<br/>[SQL]"| DB
+  ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
+  ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| API
+  API -->|"Reads and writes<br/>[SQL over IPv6]"| DB
+  API -.->|"Queues a publish on commit<br/>[SQS API]"| PUBL
+  PUBL -.->|"Writes election files<br/>[S3 API]"| FILES
+  PUBL -.->|"Requests map images"| IMG
+  IMG -.->|"Writes PNGs<br/>[S3 API]"| FILES
+  API -.->|"Starts a load"| LOAD
+  LOAD -->|"Writes polling places<br/>[SQL]"| DB
 
   classDef person fill:#08427b,stroke:#052e56,color:#fff
   classDef container fill:#438dd5,stroke:#2e6295,color:#fff
@@ -511,6 +538,7 @@ What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashb
 
 ## How these were drawn
 
+- Each diagram was checked against the C4 [notation guidance](https://c4model.com/diagrams/notation) and the [diagram review checklist](https://c4model.com/diagrams/checklist), and infrastructure follows Simon Brown's advice to [favour deployment diagrams over infrastructure diagrams](https://dev.to/simonbrown/cloud-architecture-diagrams-3pbm).
 - The style follows the C4 model's notation guidance: every diagram has a title stating its type and scope, a key, one-way labelled relationships, and elements showing name, type, technology and description. Each diagram stays at one level of abstraction, and infrastructure is shown in deployment diagrams (containers placed on deployment nodes) rather than as a wall of cloud icons.
 - They use Mermaid `flowchart` with C4 colours rather than Mermaid's own `C4Context`/`C4Container` syntax, which is still experimental and lays out poorly on GitHub. The dynamic diagrams use Mermaid `sequenceDiagram`, one of the forms C4 allows.
 - Before changing a diagram, render it locally (for example with `@mermaid-js/mermaid-cli`) to check that it parses and reads well; GitHub shows a parse error in place of a broken diagram.
