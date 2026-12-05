@@ -738,7 +738,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 111:**
   - **Part B is tested locally,** not on the Pi staging site (revising round 110): the Vite dev server reads a folder written by `publish_election()`'s local sink. Real-infrastructure testing comes with part D's staging stack and the dress rehearsal.
   - **The Pi hosting staging, Mapa's database and the Democracy Sausage database between elections is fine.**
-  - Open, skipped: what data Pi staging holds (production copy or synthetic), and which channel phone pushes use.
+  - Open, skipped: which channel phone pushes use. (What data Pi staging holds was answered in round 138: production copies.)
 - **Round 112:**
   - **Review capacity:** about 3-5 small PRs a week now, and more over the Christmas block. Agents pace their work to that.
   - **Claude and Copilot are treated as interchangeable** for issues; the maintainer assigns either. Both need the same project instructions (`.github/copilot-instructions.md` and a `CLAUDE.md`).
@@ -842,6 +842,12 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Card-file fetch failures go to Sentry twice:** on the first failure, and again if the request still fails after the two retries (when the "hit a snag" card shows). Each event carries the URL, status and attempt number.
   - **The `/api/0.1` compatibility copies keep today's CORS behaviour:** only the origins Django allows today (`ALLOWED_HOSTS_AND_WHITELIST`), set at the edge. Loosen later if anyone asks.
   - **Site caching:** `index.html` with `no-cache`, so it's always revalidated and deploys show immediately. Hashed JS and CSS are immutable for a year.
+- **Round 138:**
+  - **Staging and dev always hold copies of production data with real elections,** so there's no setting to publish test elections; the publisher never publishes them anywhere.
+  - **This also answers round 111's open item:** staging holds real personal data (submitter emails and IPs). Three earlier decisions matter more as a result:
+    - the staging email allowlist (A10);
+    - no staging credentials for agents (round 119);
+    - the load-test clone using a synthetic or scrubbed dump (round 104).
 
 
 | Option | Per month | ~3 months |
