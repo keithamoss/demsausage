@@ -19,7 +19,8 @@ The committed fixtures are this command's output (see AGENTS.md):
 import csv
 import json
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.contrib.gis.geos import Point, Polygon
@@ -29,6 +30,7 @@ from django.db import transaction
 from demsausage.app.enums import (
     MetaPollingPlaceStatus,
     PollingPlaceJurisdiction,
+    PollingPlaceNomsChangeReason,
     PollingPlaceState,
     PollingPlaceStatus,
     StallStatus,
@@ -58,6 +60,19 @@ STATE_BBOXES = {
     "TAS": (144.6, -43.6, 148.5, -39.6),
     "ACT": (148.76, -35.92, 149.4, -35.12),
     "NT": (129.0, -26.0, 138.0, -10.9),
+}
+# Polling hours are local. Overseas booths use Perth: every Australian zone is
+# at or ahead of it, so this keeps them on polling day in Django's TIME_ZONE.
+STATE_TIME_ZONES = {
+    "NSW": "Australia/Sydney",
+    "ACT": "Australia/Sydney",
+    "VIC": "Australia/Melbourne",
+    "QLD": "Australia/Brisbane",
+    "SA": "Australia/Adelaide",
+    "WA": "Australia/Perth",
+    "TAS": "Australia/Hobart",
+    "NT": "Australia/Darwin",
+    "Overseas": "Australia/Perth",
 }
 AUSTRALIA_BBOX = (112.0, -44.0, 154.0, -9.0)
 FIRST_POSTCODE = {
@@ -107,8 +122,14 @@ FACILITY_TYPE_WEIGHTS = {
     "Courthouse": 6,
     "Hospital": 1,
 }
-NOMS_KEY_WEIGHTS = {
-    "bbq": 2698,
+# Stalls with food (not a red cross): keys per stall. The CSV's counts include
+# the 792 red crosses, which all have one key, so 1494 - 792 = 702 here.
+NOMS_KEY_COUNT_WEIGHTS = {1: 702, 2: 915, 3: 580, 4: 386, 5: 150, 6: 77, 7: 22, 8: 4}
+# bbq is on 2,698 of those 2,836 stalls: every stall with 2+ keys (2,134) and
+# the rest of the one-key ones. The other keys fill the remaining slots in
+# proportion to their counts, which add up to exactly those slots.
+SHARE_ONE_KEY_IS_BBQ = (2698 - (2836 - 702)) / 702
+OTHER_NOMS_KEY_WEIGHTS = {
     "cake": 1542,
     "free_text": 1119,
     "bacon_and_eggs": 670,
@@ -117,7 +138,6 @@ NOMS_KEY_WEIGHTS = {
     "run_out": 210,
     "halal": 183,
 }
-NOMS_KEY_COUNT_WEIGHTS = {1: 1494, 2: 915, 3: 580, 4: 386, 5: 150, 6: 77, 7: 22, 8: 4}
 SHARE_WITH_STALL = 3628 / 6744
 SHARE_NOTHING = 792 / 3628
 SHARE_WITH_APPROVED_SUBMISSION = 2906 / 3628
@@ -160,12 +180,120 @@ FREE_TEXT = [
     "Second-hand book sale in the library",
     "Sausage rolls and pies, plus hot chocolate for the kids",
 ]
+# Text length percentiles, (share, characters), from booth_stats_federal_2025.csv:
+# p10 to p99 and the max as documented; the 0 point is a guess below p10.
+DESCRIPTION_LENGTHS = [
+    (0, 10),
+    (0.1, 27),
+    (0.25, 51),
+    (0.5, 82),
+    (0.75, 125),
+    (0.9, 197),
+    (0.99, 603),
+    (1, 910),
+]
+FREE_TEXT_LENGTHS = [
+    (0, 4),
+    (0.1, 11),
+    (0.25, 11),
+    (0.5, 24),
+    (0.75, 48),
+    (0.9, 90),
+    (0.99, 214),
+    (1, 437),
+]
+ENTRANCE_LENGTHS = [
+    (0, 8),
+    (0.1, 22),
+    (0.25, 35),
+    (0.5, 59),
+    (0.75, 87),
+    (0.9, 112),
+    (0.99, 191),
+    (1, 300),
+]
+BOOTH_INFO_LENGTHS = [
+    (0, 100),
+    (0.1, 119),
+    (0.25, 127),
+    (0.5, 132),
+    (0.75, 138),
+    (0.9, 148),
+    (0.99, 187),
+    (1, 187),
+]
+STALL_NAME_LENGTHS = [
+    (0, 8),
+    (0.1, 20),
+    (0.25, 26),
+    (0.5, 36),
+    (0.75, 45),
+    (0.9, 55),
+    (0.99, 74),
+    (1, 117),
+]
+OPENING_HOURS_LENGTHS = [
+    (0, 4),
+    (0.1, 7),
+    (0.25, 8),
+    (0.5, 9),
+    (0.75, 13),
+    (0.9, 22),
+    (0.99, 38),
+    (1, 111),
+]
+SHARE_WITH_ENTRANCE_DESC = 6622 / 6744
+SHARE_WITH_BOOTH_INFO = 84 / 6744
+ENTRANCE_PHRASES = [
+    "Entrance to polling place: Main door.",
+    "Ramp available at the side entrance.",
+    "Follow the signs from the car park.",
+    "Wheelchair access via the rear gate.",
+    "Enter through the main hall doors.",
+]
+BOOTH_INFO_PHRASES = [
+    "Hall at the rear of the site.",
+    "Polling is in the library.",
+    "Use the gate on the side street.",
+    "Parking is limited, so walk if you can.",
+]
+STALL_NAME_SUFFIXES = [
+    "Sausage Sizzle",
+    "Cake Stall",
+    "Fundraiser",
+    "BBQ and Bake Sale",
+]
+TIPOFF_EXPLANATIONS = [
+    "I voted here this morning",
+    "Walked past on the way to the shops",
+    "My neighbour told me",
+    "Saw it while handing out how-to-vote cards",
+]
 OPENING_HOURS = ["8am-2pm", "8am - 1pm", "From 8am", "8:00-12:00", "9am until sold out"]
 
 
 def _weighted(rng: random.Random, weights: dict):
     """Pick one key from {value: weight}, e.g. _weighted(rng, {"a": 3, "b": 1})."""
     return rng.choices(list(weights), weights=list(weights.values()))[0]
+
+
+def _text(rng: random.Random, lengths: list, phrases: list[str]) -> str:
+    """
+    Made-up text whose length follows `lengths` (percentile points), built
+    from `phrases` and cut at the drawn length, e.g. "Lemonade Plant st".
+    """
+    share = rng.random()
+    for (share1, length1), (share2, length2) in zip(lengths, lengths[1:]):
+        if share <= share2:
+            target = round(
+                length1 + (length2 - length1) * (share - share1) / (share2 - share1)
+            )
+            break
+
+    text = ""
+    while len(text) < target:
+        text = f"{text} {rng.choice(phrases)}".strip()
+    return text[:target].strip()
 
 
 def _date(day: datetime, days_before: int, minutes: int = 0) -> datetime:
@@ -229,6 +357,7 @@ class Generator:
         self.division_names = iter(names)
         self.stall_count = 0
         self.ec_id = 10000
+        self.booth_names: set[tuple[str, str]] = set()
 
     def place_name(self) -> str:
         """A made-up suburb or street name, e.g. "Wattlebrook"."""
@@ -265,6 +394,14 @@ class Generator:
         rng = self.rng
         lon, lat, state = position
         suburb = self.place_name()
+
+        # Unique per election: the public lookup finds a booth by name,
+        # premises and state, and returns nothing when two match.
+        name, number = suburb, 1
+        while (election.short_name, name) in self.booth_names:
+            number += 1
+            name = f"{suburb} {number}"
+        self.booth_names.add((election.short_name, name))
         facility = _weighted(rng, FACILITY_TYPE_WEIGHTS)
         street = f"{self.place_name()} {rng.choice(STREET_SUFFIXES)}"
         self.ec_id += 1
@@ -278,15 +415,27 @@ class Generator:
         return PollingPlaces(
             election=election,
             geom=Point(lon, lat, srid=4326),
-            name=suburb,
-            premises=f"{suburb} {facility or 'Hall'}",
+            name=name,
+            premises=f"{name} {facility or 'Hall'}",
             facility_type=facility_types.get(facility),
             address=address,
             divisions=divisions,
             state=state,
             wheelchair_access=_weighted(rng, WHEELCHAIR_WEIGHTS),
-            entrance_desc=f"Entrance to polling place: Main door. Entrance to grounds: {street}",
-            booth_info="" if rng.random() > 0.0125 else "Hall at the rear of the site",
+            entrance_desc=(
+                _text(
+                    rng,
+                    ENTRANCE_LENGTHS,
+                    ENTRANCE_PHRASES + [f"Entrance to grounds: {street}."],
+                )
+                if rng.random() < SHARE_WITH_ENTRANCE_DESC
+                else ""
+            ),
+            booth_info=(
+                _text(rng, BOOTH_INFO_LENGTHS, BOOTH_INFO_PHRASES)
+                if rng.random() < SHARE_WITH_BOOTH_INFO
+                else ""
+            ),
             status=PollingPlaceStatus.ACTIVE,
             chance_of_sausage=_weighted(rng, CHANCE_OF_SAUSAGE_WEIGHTS),
             extras={
@@ -295,7 +444,7 @@ class Generator:
                 "DecVoteEst": rng.randint(0, 100),
                 "NoOrdIssuingOff": rng.randint(1, 12),
                 "NoOfDecIssuingOff": rng.randint(0, 3),
-                "AdvBoothLocation": f"{suburb} {facility or 'Hall'}".upper(),
+                "AdvBoothLocation": f"{name} {facility or 'Hall'}".upper(),
             },
             ec_id=self.ec_id,
         )
@@ -307,27 +456,61 @@ class Generator:
             return {"nothing": True}
 
         count = _weighted(rng, NOMS_KEY_COUNT_WEIGHTS)
-        keys: set[str] = set()
+        keys = {"bbq"} if count > 1 or rng.random() < SHARE_ONE_KEY_IS_BBQ else set()
         while len(keys) < count:
-            keys.add(_weighted(rng, NOMS_KEY_WEIGHTS))
+            key = _weighted(rng, OTHER_NOMS_KEY_WEIGHTS)
+            # "Run out" needs another key (_check_noms_validity), and stalls
+            # with 2+ keys always have bbq, so only a lone run_out is skipped.
+            if key != "run_out" or count > 1:
+                keys.add(key)
 
         return {
-            key: (rng.choice(FREE_TEXT) if key == "free_text" else True)
+            key: (
+                _text(rng, FREE_TEXT_LENGTHS, FREE_TEXT) if key == "free_text" else True
+            )
             for key in sorted(keys)
         }
+
+    def reported_at(self, booth, noms: dict) -> datetime:
+        """
+        When a report about `booth` came in. Run-out and red-cross reports can
+        only be made on polling day (StallsViewSet.create), so they get a time
+        between 8am and 4pm in the booth's time zone, leaving 2 hours to
+        triage before polls close; everything else comes 1-30 days earlier.
+        """
+        rng = self.rng
+        day = booth.election.election_day
+
+        if noms.get("nothing") or noms.get("run_out"):
+            local = datetime.combine(
+                day.date(),
+                time(rng.randint(8, 15), rng.randint(0, 59)),
+                ZoneInfo(STATE_TIME_ZONES[booth.state]),
+            )
+            return local.astimezone(UTC)
+
+        return _date(day, rng.randint(1, 30), rng.randint(0, 1439))
 
     def stall_text(self) -> dict:
         """Optional name, description, opening hours and website for a stall."""
         rng = self.rng
         group = f"{self.place_name()} {rng.choice(STALL_GROUPS)}"
         return {
-            "name": group if rng.random() < 0.37 else "",
+            "name": (
+                _text(rng, STALL_NAME_LENGTHS, [group] + STALL_NAME_SUFFIXES)
+                if rng.random() < 0.37
+                else ""
+            ),
             "description": (
-                " ".join(rng.sample(DESCRIPTION_SENTENCES, rng.randint(1, 4)))
+                _text(rng, DESCRIPTION_LENGTHS, DESCRIPTION_SENTENCES)
                 if rng.random() < 0.38
                 else ""
             ),
-            "opening_hours": rng.choice(OPENING_HOURS) if rng.random() < 0.37 else "",
+            "opening_hours": (
+                _text(rng, OPENING_HOURS_LENGTHS, OPENING_HOURS)
+                if rng.random() < 0.37
+                else ""
+            ),
             "website": (
                 f"https://{group.lower().replace(' ', '-').replace('&', 'and')}.example.com"
                 if rng.random() < 0.14
@@ -335,7 +518,7 @@ class Generator:
             ),
         }
 
-    def stall(self, booth, status, noms, text, day) -> tuple[Stalls, str]:
+    def stall(self, booth, status, noms, text) -> tuple[Stalls, str]:
         """An unsaved stall submission for `booth`, and the submitter's fake IP."""
         rng = self.rng
         self.stall_count += 1
@@ -350,23 +533,44 @@ class Generator:
             submitter_type = StallSubmitterType.TIPOFF
         is_owner = submitter_type == StallSubmitterType.OWNER
 
+        # As the real forms save them: owners must give a name and description
+        # (StallsOwnerSubmissionSerializer); tip-offs have no text fields
+        # (StallsTipOffSubmissionSerializer), so they're left blank.
+        if is_owner:
+            owner_text = {
+                **text,
+                "description": text["description"]
+                or _text(rng, DESCRIPTION_LENGTHS, DESCRIPTION_SENTENCES),
+            }
+        else:
+            owner_text = dict.fromkeys(text, "")
+
+        # The run-out and red-cross forms only offer "Other", with a required
+        # explanation (public-redesign stallForm.ts).
+        if is_owner:
+            tipoff_source = ""
+        elif submitter_type == StallSubmitterType.TIPOFF:
+            tipoff_source = rng.choice([s.value for s in StallTipOffSource])
+        else:
+            tipoff_source = StallTipOffSource.Other.value
+
         stall = Stalls(
             election=booth.election,
             polling_place=booth,
-            name=text["name"] or f"Stall at {booth.name}",
-            description=text["description"],
-            opening_hours=text["opening_hours"],
-            website=text["website"],
+            **owner_text,
             noms=noms,
             email=f"{rng.choice(FIRST_NAMES).lower()}.{self.stall_count}@example.com",
             status=status,
             submitter_type=submitter_type,
-            tipoff_source=(
-                "" if is_owner else rng.choice([s.value for s in StallTipOffSource])
+            tipoff_source=tipoff_source,
+            tipoff_source_other=(
+                rng.choice(TIPOFF_EXPLANATIONS)
+                if tipoff_source == StallTipOffSource.Other
+                else ""
             ),
         )
         # Kept aside: bulk_create overwrites auto_now_add fields on the instance.
-        stall.reported = _date(day, rng.randint(1, 30), rng.randint(0, 1439))
+        stall.reported = self.reported_at(booth, noms)
         stall.reported_timestamp = stall.reported
 
         if rng.random() < 0.5:
@@ -504,9 +708,20 @@ class Command(BaseCommand):
 
         booths: list[PollingPlaces] = []
         for spec, positions in plans:
+            # Widened to take in every Australian booth (Lord Howe and Norfolk
+            # Islands are east of the box); the address search is bounded by it.
             states = spec.get("states", [])
-            geom = Polygon.from_bbox(
+            x1, y1, x2, y2 = (
                 STATE_BBOXES[states[0]] if len(states) == 1 else AUSTRALIA_BBOX
+            )
+            home = [(x, y) for x, y, s in positions if s != PollingPlaceState.Overseas]
+            geom = Polygon.from_bbox(
+                (
+                    min([x1] + [x for x, _ in home]),
+                    min([y1] + [y for _, y in home]),
+                    max([x2] + [x for x, _ in home]),
+                    max([y2] + [y for _, y in home]),
+                )
             )
             geom.srid = 4326
             election = Elections.objects.bulk_create(
@@ -556,28 +771,29 @@ class Command(BaseCommand):
         noms_rows, noms_booths, noms_history = [], [], []
         stalls, stall_ips, stall_history = [], [], []
         for booth in booths:
-            day = booth.election.election_day
-
             if rng.random() < SHARE_WITH_STALL:
                 noms = generator.noms()
                 text = generator.stall_text()
-                reported = _date(day, rng.randint(1, 30), rng.randint(0, 1439))
                 noms_row = PollingPlaceNoms(
                     noms=noms,
                     favourited=rng.random() < 0.001,
                     source="Owner" if text["name"] else "Tipoff",
                     **text,
                 )
-                noms_row.reported = reported
+                noms_row.reported = generator.reported_at(booth, noms)
+                noms_row.change_reason = PollingPlaceNomsChangeReason.ADDED_DIRECTLY
                 noms_rows.append(noms_row)
                 noms_booths.append(booth)
 
                 if rng.random() < SHARE_WITH_APPROVED_SUBMISSION:
-                    stall, ip = generator.stall(
-                        booth, StallStatus.APPROVED, noms, text, day
-                    )
+                    stall, ip = generator.stall(booth, StallStatus.APPROVED, noms, text)
                     stall.triaged_by = admin
-                    stall.triaged_on = stall.reported_timestamp + timedelta(hours=2)
+                    stall.triaged_on = stall.reported + timedelta(hours=2)
+                    # Approving the submission is what published the noms.
+                    noms_row.reported = stall.triaged_on
+                    noms_row.change_reason = (
+                        PollingPlaceNomsChangeReason.APPROVED_AUTOMATIC
+                    )
                     stalls.append(stall)
                     stall_ips.append(ip)
 
@@ -587,11 +803,11 @@ class Command(BaseCommand):
             ):
                 if rng.random() < share:
                     stall, ip = generator.stall(
-                        booth, status, generator.noms(), generator.stall_text(), day
+                        booth, status, generator.noms(), generator.stall_text()
                     )
                     if status == StallStatus.DECLINED:
                         stall.triaged_by = admin
-                        stall.triaged_on = stall.reported_timestamp + timedelta(hours=2)
+                        stall.triaged_on = stall.reported + timedelta(hours=2)
                     stalls.append(stall)
                     stall_ips.append(ip)
 
@@ -619,7 +835,16 @@ class Command(BaseCommand):
 
         for noms_row in noms_rows:
             noms_history.append(
-                _history(PollingPlaceNoms, noms_row, noms_row.first_report, "+", admin)
+                _history(
+                    PollingPlaceNoms,
+                    noms_row,
+                    noms_row.first_report,
+                    "+",
+                    admin,
+                    # Booth history and election stats read this, as set by
+                    # the admin views and StallsViewSet.approve().
+                    history_change_reason=noms_row.change_reason,
+                )
             )
         for stall, ip in zip(stalls, stall_ips):
             if stall.status == StallStatus.PENDING:
