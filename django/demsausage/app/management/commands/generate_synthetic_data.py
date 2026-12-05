@@ -30,6 +30,7 @@ from django.db import transaction
 from demsausage.app.enums import (
     MetaPollingPlaceStatus,
     PollingPlaceJurisdiction,
+    PollingPlaceNomsChangeReason,
     PollingPlaceState,
     PollingPlaceStatus,
     StallStatus,
@@ -608,9 +609,20 @@ class Command(BaseCommand):
 
         booths: list[PollingPlaces] = []
         for spec, positions in plans:
+            # Widened to take in every Australian booth (Lord Howe and Norfolk
+            # Islands are east of the box); the address search is bounded by it.
             states = spec.get("states", [])
-            geom = Polygon.from_bbox(
+            x1, y1, x2, y2 = (
                 STATE_BBOXES[states[0]] if len(states) == 1 else AUSTRALIA_BBOX
+            )
+            home = [(x, y) for x, y, s in positions if s != PollingPlaceState.Overseas]
+            geom = Polygon.from_bbox(
+                (
+                    min([x1] + [x for x, _ in home]),
+                    min([y1] + [y for _, y in home]),
+                    max([x2] + [x for x, _ in home]),
+                    max([y2] + [y for _, y in home]),
+                )
             )
             geom.srid = 4326
             election = Elections.objects.bulk_create(
@@ -670,6 +682,7 @@ class Command(BaseCommand):
                     **text,
                 )
                 noms_row.reported = generator.reported_at(booth, noms)
+                noms_row.change_reason = PollingPlaceNomsChangeReason.ADDED_DIRECTLY
                 noms_rows.append(noms_row)
                 noms_booths.append(booth)
 
@@ -679,6 +692,9 @@ class Command(BaseCommand):
                     stall.triaged_on = stall.reported + timedelta(hours=2)
                     # Approving the submission is what published the noms.
                     noms_row.reported = stall.triaged_on
+                    noms_row.change_reason = (
+                        PollingPlaceNomsChangeReason.APPROVED_AUTOMATIC
+                    )
                     stalls.append(stall)
                     stall_ips.append(ip)
 
@@ -720,7 +736,16 @@ class Command(BaseCommand):
 
         for noms_row in noms_rows:
             noms_history.append(
-                _history(PollingPlaceNoms, noms_row, noms_row.first_report, "+", admin)
+                _history(
+                    PollingPlaceNoms,
+                    noms_row,
+                    noms_row.first_report,
+                    "+",
+                    admin,
+                    # Booth history and election stats read this, as set by
+                    # the admin views and StallsViewSet.approve().
+                    history_change_reason=noms_row.change_reason,
+                )
             )
         for stall, ip in zip(stalls, stall_ips):
             if stall.status == StallStatus.PENDING:

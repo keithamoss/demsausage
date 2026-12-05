@@ -255,3 +255,37 @@ def test_small_fixture_stalls_pass_the_view_serializers(db):
 @pytest.mark.slow
 def test_federal_fixture_stalls_pass_the_view_serializers(db):
     _check_stalls_pass_the_view_serializers("synthetic_federal.json.gz")
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_booths_are_inside_their_election(fixture):
+    """The public address search is bounded by the election's geometry."""
+    from django.contrib.gis.geos import GEOSGeometry
+
+    rows = load_fixture(fixture)
+    elections = {
+        r["pk"]: GEOSGeometry(r["fields"]["geom"])
+        for r in rows
+        if r["model"] == "app.elections"
+    }
+    for r in rows:
+        f = r["fields"]
+        if r["model"] == "app.pollingplaces" and f["state"] != "Overseas":
+            assert elections[f["election"]].covers(GEOSGeometry(f["geom"])), r["pk"]
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_noms_history_has_a_known_change_reason(fixture):
+    """Booth history and election stats read the reason; none may be unknown."""
+    from demsausage.app.enums import PollingPlaceNomsChangeReason
+
+    known = {r.value for r in PollingPlaceNomsChangeReason} - {
+        PollingPlaceNomsChangeReason.UNKNOWN.value
+    }
+    for r in load_fixture(fixture):
+        if r["model"] == "app.historicalpollingplacenoms":
+            assert r["fields"]["history_change_reason"] in known, r["pk"]
