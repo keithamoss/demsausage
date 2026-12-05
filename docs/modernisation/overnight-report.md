@@ -117,3 +117,25 @@ Before merging a stacked PR, retarget it to `claude/nsw-build` once its parent h
 - `docs/runbooks/README.md` still says "Index: none yet", but `publishing.md` and `backend-host.md` exist.
 - Byte-identical `synthetic_federal.json.gz`: the regenerated federal fixture is gzipped deterministically (`gzip -n -9`), so its bytes differ from A21's even where the JSON is equal.
 - #4677's last push (c0e1959) came after its one Copilot round (reviewed at e38fee4), so that commit hasn't had a Copilot review.
+
+## Addendum: checks 13 and 14
+
+**13. Names line up.** No mismatches were found.
+- **Published files:**
+  - Django's `publish_keys.py` writes `data/elections.json`, `data/upcoming_elections.json`, and `data/{id}/v{n}-{%Y%m%d%H%M%S}/points.json`, `cards/{cf}.json` and `stats.json`.
+  - D5's `infra/cloudfront-function/publish_keys.json` is byte-identical to `compat_routes_json()` on the trial.
+- **Site:**
+  - The site's `PublishedElection` keys match the golden `elections.json` exactly: `polling_day`, `published_version`, `published_at`, `version_folder`, `files.points`/`cards`/`stats` and `map_image_url`, plus the 10 picked Election fields.
+  - `PublishedUpcomingElection` (`id`, `name`, `polling_day`, `jurisdiction`) matches the golden upcoming file.
+  - The site builds no data paths itself; it reads `files.*` from the manifest.
+- **Infrastructure:**
+  - Roles: `plan`, `apply-staging`, `apply-production`, `site-deploy-{env}` (D1).
+  - Buckets: `demsausage-site-{env}`, `demsausage-data-{env}`, and `demsausage-logs-{cloudfront-{env},cloudtrail-<acct>,logpush-<acct>}`.
+  - State keys are each root's path under `infra/`. D4/D5/D8 read `cloudflare/terraform.tfstate`, and every output they read exists (`origin_header_name`, `origin_header_value`, `production_certificate_arn`). `staging_certificate_arn` is unused until D4 PR 2.
+  - D7 uses `vars.SITE_BUCKET_{STAGING,PRODUCTION}` and `vars.SITE_DEPLOY_ROLE_ARN_{STAGING,PRODUCTION}`.
+
+**14. Scaffolding to remove before staging.** Listed only; nothing was removed.
+- `.claude/overnight/` (BRIEF.md and test-env-setup.sh).
+- `claude/nsw-build` in the `push` branches of `.github/workflows/checks.yml` (A1) and `.github/workflows/nginx_check.yml` (A23).
+- `test-env-setup.sh` still installs and starts memcached and exports `MEMCACHED_LOCATION`, though A25 removes memcached (moot if the folder goes).
+- This report, if it isn't wanted in the repo, and the scratch branch `claude/nsw-trial`.
