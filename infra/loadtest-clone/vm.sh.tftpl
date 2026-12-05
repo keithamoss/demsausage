@@ -1,0 +1,122 @@
+#!/bin/bash
+# The clone's VM: Django (gunicorn and the RQ workers, from the image's own
+# supervisord.conf), Redis, memcached and a plain nginx in front, all on the
+# host network. Then migrate and load A21's synthetic federal fixture.
+set -euxo pipefail
+
+apt-get update
+apt-get install -y docker.io
+mkdir -p /srv/clone
+
+# No real service is reachable from here: no Sentry DSN, no Discord webhook,
+# no Google key, and Mailgun points at nginx's stub below, so stall emails
+# "send" without leaving the box.
+cat > /srv/clone/django.env <<'ENV'
+ENVIRONMENT=PRODUCTION
+SECRET_KEY=${django_secret_key}
+SITE_BASE_URL=https://loadtest.invalid
+PUBLIC_SITE_URL=${public_site_url}
+PUBLIC_API_BASE_URL=https://loadtest.invalid/api
+ALLOWED_HOSTS_AND_WHITELIST=https://loadtest.invalid
+RAVEN_URL=
+RAVEN_SITE_NAME=DemSausage load test clone
+MAILGUN_API_BASE_URL=http://127.0.0.1:8025
+MAILGUN_API_KEY=unused
+MAILGUN_FROM_ADDRESS=Load test <loadtest@example.com>
+MAILGUN_REPLY_TO_ADDRESS=loadtest@example.com
+MEMCACHED_LOCATION=127.0.0.1:11211
+RQ_REDIS_URL=redis://127.0.0.1:6379/0
+DB_HOST=${db_host}
+DB_PORT=5432
+DB_NAME=demsausage
+DB_SCHEMA=demsausage
+DB_USERNAME=postgres
+DB_PASSWORD=${db_password}
+PUBLISH_TO_SINK=true
+PUBLISH_SINK=local
+PUBLISH_LOCAL_FOLDER=/publish
+ENV
+
+# Production's nginx splits requests over the two gunicorns (supervisord.conf).
+# It sets the Host Django allows and X-Forwarded-Proto, because Django
+# redirects plain HTTP. Port 8025 is the Mailgun stub.
+cat > /srv/clone/nginx.conf <<'NGINX'
+upstream django {
+    server 127.0.0.1:8000;
+    server 127.0.0.1:8001;
+}
+
+server {
+    listen 80;
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass http://django;
+        proxy_set_header Host loadtest.invalid;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 120s;
+    }
+}
+
+server {
+    listen 127.0.0.1:8025;
+    location / {
+        default_type application/json;
+        return 200 '{"message": "Queued. Thank you."}';
+    }
+}
+NGINX
+
+docker run -d --name redis --restart unless-stopped --network host redis:6.2 redis-server --bind 127.0.0.1
+docker run -d --name memcached --restart unless-stopped --network host memcached -l 127.0.0.1 -I 5m
+docker pull '${django_image}'
+
+# The database host may still be starting: retry until migrate gets through.
+until docker run --rm --network host --env-file /srv/clone/django.env --entrypoint django-admin '${django_image}' migrate; do
+  sleep 10
+done
+docker run --rm --network host --env-file /srv/clone/django.env --entrypoint django-admin '${django_image}' loaddata synthetic_federal
+
+# Publishes write to a local folder (A14's local sink) instead of S3.
+mkdir -p /srv/publish
+docker run -d --name django --restart unless-stopped --network host --env-file /srv/clone/django.env \
+  -v /srv/publish:/publish '${django_image}' supervisord
+
+# nginx last: the workflow waits for port 80 to answer, so it means "ready".
+docker run -d --name nginx --restart unless-stopped --network host \
+  -v /srv/clone/nginx.conf:/etc/nginx/conf.d/default.conf:ro \
+  nginx:1.30.7-alpine3.24
+
+# Polling-day pressure, started by the workflow over Session Manager while Locust
+# runs (`pressure.sh <seconds>`). It queues a forced publish of the fixture's
+# election (id 1) every 10 seconds, so publishes run back to back on the
+# cache_hydration queue, and each one queues a map screenshot on A13's slow
+# queue (A24), so screenshots run back to back too. The queue's deduplication
+# keeps at most one of each waiting (round 135). Prints the peak memory used.
+cat > /srv/clone/pressure.sh <<'SH'
+#!/bin/bash
+set -euo pipefail
+seconds="$1"
+
+( end=$((SECONDS + seconds))
+  while [ "$SECONDS" -lt "$end" ]; do
+    free -m | awk '/^Mem:/ {print $3}'
+    sleep 15
+  done ) > /tmp/memory.log &
+
+docker exec django python manage.py shell -c "
+import time
+from demsausage.rq.jobs import task_regenerate_cached_election_data as publish
+end = time.time() + $seconds
+while time.time() < end:
+    publish.delay(election_id=1, force=True)
+    time.sleep(10)
+"
+wait
+
+peak=$(sort -n /tmp/memory.log | tail -1)
+echo "Peak memory used: $${peak} MB of $(free -m | awk '/^Mem:/ {print $2}') MB"
+docker exec django python manage.py publish_status
+SH
+chmod +x /srv/clone/pressure.sh

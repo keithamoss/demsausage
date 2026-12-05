@@ -10,6 +10,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `cloudflare-apply` environment |
 | `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` |
 | `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` |
+| `loadtest-clone/` | A short-lived production-sized clone for the sizing load test (D11) | By hand: the **Load test clone** workflow applies it and destroys it in the same run ([README](loadtest-clone/README.md)) |
 | `modules/` | Shared modules, not roots | With the roots that use them |
 
 Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstate`), in the state bucket passed at init with `-backend-config="bucket=..."`.
@@ -23,7 +24,7 @@ Only changes under `infra/` (or to the workflow) run it. A root counts as change
 
 Each root's applies share a concurrency group, so two applies of one root never overlap. Applies check out the branch's latest commit, not the push's, so a run that waited in the queue can't roll a root back to older code. Plans take the state lock too and wait up to 10 minutes for an apply to finish.
 
-A new root is planned automatically, but it is applied only once the workflow has an apply job for it.
+A new root is planned automatically, but it is applied only once the workflow has an apply job for it. `loadtest-clone/` is the exception: it is left out of the changed-roots discovery, so this workflow never plans or applies it (`fmt -check` still covers it).
 
 ## A record that needs an environment's output
 `cloudflare/` applies before `envs/staging/`, and reads the environments' outputs (CloudFront domains) from their state. So a record that needs an output (`staging.`, `preview.`, the apex) is added in a PR **after** that environment has applied, never in the same PR that creates the environment.

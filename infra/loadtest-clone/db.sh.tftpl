@@ -1,0 +1,17 @@
+#!/bin/bash
+# The clone's database host: PostGIS in Docker, as in dev (docker-compose.yml).
+set -euxo pipefail
+
+apt-get update
+apt-get install -y docker.io
+
+# The app's tables live in the demsausage schema (DB_SCHEMA), created on first start.
+mkdir -p /srv/initdb
+echo 'CREATE SCHEMA demsausage;' > /srv/initdb/schema.sql
+
+docker run -d --name db --restart unless-stopped -p 5432:5432 \
+  -e POSTGRES_DB=demsausage \
+  -e POSTGRES_PASSWORD='${db_password}' \
+  -v /srv/pgdata:/var/lib/postgresql/data \
+  -v /srv/initdb:/docker-entrypoint-initdb.d:ro \
+  postgis/postgis:15-3.3
