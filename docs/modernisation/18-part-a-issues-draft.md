@@ -447,6 +447,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - Hidden and test elections are left out.
 - Output is deterministic: sorted keys, ordered by id.
 - Set `published_version` and `published_at`. Record failures in `last_publish_error`.
+- Name each version folder by its published version number, for example `/data/58/v143/` (round 128).
+- On a storage error, fail the job and let RQ retry the whole publish 3 times with backoff. `elections.json` is written last, so a partial version stays invisible (round 128).
 - If `published_version >= data_version`, do nothing.
 - Write one structured JSON log line per run: election, version, booth count, files written, bytes, and timings per stage (query, build, upload, flip, prune) (round 127).
 - Add an nginx service to the dev compose stack that serves the local sink's folder at `/data/` with production-like headers, including `Content-Encoding: br` for brotli files (round 127).

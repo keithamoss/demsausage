@@ -809,6 +809,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **The publisher and the site agree on file shapes through hand-written TypeScript types plus the golden files.** Part B's tests load the golden fixture files, so a shape change breaks both sides. After NSW: Python models (for example pydantic) generate the TypeScript types.
   - **Local dev serves published files from an nginx container** in the dev compose stack, with production-like headers (including `Content-Encoding: br` for the brotli files).
   - **`publish_election()` writes one structured JSON log line per run:** election, version, booth count, files written, bytes, and timings per stage (query, build, upload, flip, prune). It feeds the freshness chart and the dashboard.
+- **Round 128:** **version folders are named by the published version number** (for example `/data/58/v143/`), matching `published_version`. **If a storage write fails, the whole publish is retried, 3 times with backoff.** `elections.json` flips only after every file is written, so a half-written version is never visible. After the retries, `last_publish_error` is recorded and the lag alarm fires.
 
 
 | Option | Per month | ~3 months |
