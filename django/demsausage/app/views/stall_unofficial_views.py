@@ -31,7 +31,7 @@ from demsausage.app.sausage.mailgun import send_stall_approved_email
 from demsausage.app.sausage.polling_places import find_by_distance
 from demsausage.app.serializers import (
     PendingStallsSerializer,
-    PollingPlaceNomsSerializer,
+    PollingPlaceNomsAdminSerializer,
     StallsManagementSerializer,
     StallsSerializer,
 )
@@ -261,7 +261,7 @@ class ApproveUnofficialStallView(generics.GenericAPIView):
                 "Unofficial stalls can't be approved for federal elections"
             )
 
-        nomsSerializer = PollingPlaceNomsSerializer(
+        nomsSerializer = PollingPlaceNomsAdminSerializer(
             data={
                 "noms": stall.noms,
                 "name": stall.name,
