@@ -2,6 +2,8 @@
 
 Runs on a Raspberry Pi (latest model) with an SSD, reached from the internet through Cloudflare Tunnel. Images are built for `linux/arm64` by `staging_cicd.yml`. (It previously ran on a $4/month 512 MB droplet; the setup steps below are from that era.)
 
+**Email:** outside production, Django only emails addresses listed in `EMAIL_ALLOWLIST` in `sausage-web`'s env file (comma-separated) and skips the rest, so staging never emails real people. Leave it empty to send no email from staging.
+
 # Setting up the server
 
 ```
