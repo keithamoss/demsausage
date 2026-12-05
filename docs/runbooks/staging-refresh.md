@@ -6,12 +6,22 @@ Staging then holds real personal data, behind Cloudflare Access (doc 20 §11). N
 
 **Time:** record it in the rehearsal notes ([switchover.md](switchover.md#rehearsal-notes)).
 
+## 0. Stop staging's app
+
+On the Pi, from `/apps/digitalocean-stack`, with `$APP` set to every service on the Django image (Django, which runs the RQ worker, and cron) from the stack's compose file:
+
+```
+docker compose stop $APP
+```
+
+Nothing may query or publish while the schema is replaced and migrated. Keep them stopped until step 3 (for the rehearsal, until after the backfill).
+
 ## 1. Copy the database
 
 On your laptop, from the repo, with `db-pg/scripts/secrets/` holding `sausage-prod-db.env` and `sausage-staging-db.env` (`db-pg/scripts/README.md`):
 
 ```
-docker compose up db
+docker compose up -d db
 docker exec -i -t demsausage-db-1 /bin/bash
 cd /var/lib/postgresql/scripts
 time ./replace-staging-with-prod.sh
@@ -36,15 +46,16 @@ Production's copy has none of the publish columns, so this adds them back: every
 ## 3. Republish every election
 
 ```
+docker compose up -d $APP
 docker compose exec $DJANGO django-admin republish_all --force
 ```
 
-This queues one publish per election, current elections first, hidden ones included so their files are deleted ([publishing.md](publishing.md#republish)). Then watch the queue drain:
+The first command starts the app again (its entrypoint runs `migrate`, a no-op now). The second queues one publish per election, current elections first, hidden ones included so their files are deleted ([publishing.md](publishing.md#republish)). Then watch the queue drain:
 
 ```
 docker compose exec $DJANGO django-admin publish_status
 ```
 
-Done when every public election shows its data version as published and no error. Each publish also queues a map screenshot, so expect a long render queue after it.
+Done when the RQ dashboard shows the `cache_hydration` queue empty with no failed publish jobs, and `publish_status` shows every public election published at its latest version, with a last-published time after you started and no error. (A forced republish doesn't change the versions, so the versions alone don't show it has finished.) Each publish also queues a map screenshot, so expect a long render queue after it.
 
 **For the rehearsal's timed run,** use the backfill instead of this step ([switchover.md](switchover.md#the-rehearsal-on-staging)): it publishes in one process and reports each election's time.

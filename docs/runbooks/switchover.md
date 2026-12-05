@@ -24,6 +24,7 @@ NGINX=<nginx service>
 
 - A **one-off container** on the Django image is `docker compose run --rm --no-deps --entrypoint django-admin $DJANGO <command>`. The `--entrypoint` skips the image's entrypoint, which would start cron in the container.
 - Secrets go in `secrets/sausage-web.env` on the server and nowhere else: never in the repo, an issue, a PR or a chat. This runbook names settings, never values.
+- Run `set -o pipefail` in each shell first, so a command piped into `tee` keeps its own exit code.
 - Don't run `docker image prune` until the window is over: the rollback needs the old images.
 
 ---
@@ -40,23 +41,20 @@ NGINX=<nginx service>
 
 ### 1. Refresh staging from production and migrate
 
-[staging-refresh.md](staging-refresh.md) steps 1 and 2 (not step 3: the backfill below replaces it). Time it.
+[staging-refresh.md](staging-refresh.md) steps 0 to 2 (not step 3: the backfill below replaces it). Time it. The app stays stopped into step 2.
 
 ### 2. Backfill, timed, then the diff
 
 On the Pi:
 
-1. **Stop the publish worker.** Two publishers at once can undo each other's writes ([publishing.md](publishing.md#backfill-the-switchover)). The RQ worker runs under supervisord inside the Django container (`django/supervisord.conf`), which has no `supervisorctl` socket, so stop the container that runs it (staging can be down for this):
-   ```
-   docker compose stop $DJANGO
-   ```
+1. **The publish worker stays stopped** from the refresh. Two publishers at once can undo each other's writes ([publishing.md](publishing.md#backfill-the-switchover)). The RQ worker runs under supervisord inside the Django container (`django/supervisord.conf`), which has no `supervisorctl` socket, so the whole container stays down (staging can be down for this).
 2. **Backfill to staging's bucket**, timed, keeping the output:
    ```
    time docker compose run --rm --no-deps --entrypoint django-admin $DJANGO \
      backfill --sink s3 --force --json | tee logs/backfill-rehearsal.jsonl
    ```
    The output holds election ids, names and timings, no personal data.
-3. **Start the worker again:** `docker compose up -d $DJANGO`.
+3. **Start the app again:** `docker compose up -d $APP`.
 4. **Read the times** from the last line (the `backfill` summary): the total, and each election's time. In each election's `publish` line, `timings` shows query, build, upload, flip, compat and prune; note the slowest stage. Note the federal 2025 election's `total` separately: it's the largest publish.
 5. **The diff** (go/no-go), with no publishes pending:
    ```
@@ -85,7 +83,7 @@ On the Pi:
    time docker compose exec $DJANGO django-admin republish_all --force
    docker compose exec $DJANGO django-admin publish_status
    ```
-   Repeat `publish_status` until every current election is published at its latest version with no error; record the time from the command to that point.
+   Repeat `publish_status` until the republish has finished (the rule in [staging-refresh.md](staging-refresh.md#3-republish-every-election)); record the time from the command to that point.
 
 `staging.` is down from here until step 4. The Pi's nginx image doesn't change, so production's new nginx image isn't tested here: that check is a [go/no-go item](#gono-go-part-1-by-friday-15-january).
 
@@ -102,6 +100,8 @@ Through Access, an unauthenticated request gets the Access login (a redirect), n
 ### 5. The checks after, on `staging.`
 
 The same as [window step 11](#11-checks-after), with these differences: use `staging.`, `staging-backend.` and `staging-admin.`; open the site in a browser logged in through Access; for curl, send the service token's headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`) from your shell's environment, never typed into a file. There's no `www` redirect and no Cronitor check on staging.
+
+**The full write flow, staging only:** in `staging-admin.`, make a test election with a future polling day public (not hidden, `is_test` off) for a few minutes, so the site lists it. Submit a stall to it on `staging.` with an obvious test name and an allowlisted email, open its edit link from the email and change something, follow an opt-out link. Then delete the stall and hide or delete the election again.
 
 Then D9 and D10 run on the flipped staging.
 
@@ -283,7 +283,7 @@ docker compose exec $DJANGO django-admin republish_all --force
 docker compose exec $DJANGO django-admin publish_status
 ```
 
-Leave nginx alone: it changes in step 10. The new Django's entrypoint runs `migrate` (a no-op now). Repeat `publish_status` until the queue drains: every current election published at its latest version, no errors. Screenshots render against `https://democracysausage.org`, still the old site, so check map images again at step 11.
+Leave nginx alone: it changes in step 10. The new Django's entrypoint runs `migrate` (a no-op now). Repeat `publish_status` until the republish has finished: the RQ dashboard's `cache_hydration` queue empty with no failed publish jobs, and every current election published at its latest version with a last-published time after this step started and no error. (A forced republish doesn't change the versions, so the versions alone don't show it has finished.) Screenshots render against `https://democracysausage.org`, still the old site, so check map images again at step 11.
 
 ### 7. Write checks through `preview.`
 
@@ -296,7 +296,7 @@ Leave nginx alone: it changes in step 10. The new Django's entrypoint runs `migr
      -H 'Access-Control-Request-Headers: content-type' | grep -i '^access-control'
    ```
    The preflight allows the `preview.` origin with `Access-Control-Max-Age: 7200`.
-2. On `preview.`: submit a stall to an `is_test` election; open its edit link from the email; follow an opt-out link from an allowlisted test email.
+2. On `preview.`: follow an opt-out link from an allowlisted test email. **A full submission through the site** needs an open public election: the site lists only public, non-test elections, so it can't reach an `is_test` one. If one is open, submit a stall with an obvious test name and your own allowlisted email, open its edit link from the email, then decline and delete it in admin. If none is open (likely in January), the empty POST in item 3 shows Django answers writes on `backend.`, and the full submit and edit flow is the one checked at the rehearsal.
 3. **The rate-limit rule** (D6, live on every hostname since D6 PR 1): an empty POST is refused by validation, so nothing is saved.
    ```
    for i in $(seq 1 8); do
@@ -365,7 +365,7 @@ Then:
 
 - [ ] **The site** in a normal browser window: the map, a card, a permalink, search, Sausagelytics, an embed.
 - [ ] **Map images:** `api/0.1/map_image/<id>.png` for the current elections is a rendered map, not the fallback card. If one looks wrong, republish that election in admin.
-- [ ] **Writes:** a stall to an `is_test` election from the live site, its edit link; delete it.
+- [ ] **Writes:** as step 7 item 2, from the live site: a test stall if an election is open (then decline and delete it), otherwise the opt-out link.
 - [ ] **Admin:** log in at `admin.`, triage a test stall, and check `publish_status` shows the publish.
 - [ ] **Logpush:** new files under `http_requests/` with apex requests.
 - [ ] **Cronitor:** the map-image check still passes; if its URL is on a VM-only host, repoint it to the apex.
