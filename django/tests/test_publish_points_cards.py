@@ -233,14 +233,31 @@ def test_folder_from_a_failed_publish_is_not_taken_for_a_successor(sink):
 
 
 def test_pruning_failure_keeps_the_publish_recorded(tmp_path):
-    class FailingListSink(LocalFolderSink):
+    class PruneFailsSink(LocalFolderSink):
+        calls = 0
+
         def list_folders(self, prefix):
-            raise OSError("list failed")
+            # The unlisted-folder cleanup before the upload works; pruning
+            # after the flip fails.
+            self.calls += 1
+            if self.calls > 1:
+                raise OSError("list failed")
+            return super().list_folders(prefix)
+
+    sink = PruneFailsSink(str(tmp_path))
+    make_version(sink, f"v1-{stamp(72)}")
+    make_version(sink, f"v2-{stamp(30)}")  # From a failed publish.
 
     with pytest.raises(OSError):
-        publish("synthetic_small", FailingListSink(str(tmp_path)))
+        publish_after(sink, previous_hours=72)
 
     # elections.json already lists v3, so the columns that the next
     # elections.json is built from must say so too.
     election = Elections.objects.get(id=NSW)
     assert (election.published_version, election.published_at) == (3, NOW)
+    # The unlisted folder went before the flip, so the next publish can't take
+    # it for v1's successor.
+    assert LocalFolderSink(str(tmp_path)).list_folders("data/1/") == [
+        f"v1-{stamp(72)}",
+        "v3-20270116093012",
+    ]

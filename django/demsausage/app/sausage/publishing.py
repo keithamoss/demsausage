@@ -459,37 +459,8 @@ def build_points_and_cards(booths: list[PollingPlaces]) -> tuple[dict, dict]:
     return points, cards
 
 
-def _prune_superseded_versions(
-    sink: Sink,
-    election_id: int,
-    current: str,
-    previous_published_at: datetime | None,
-    now: datetime,
-) -> None:
-    """
-    Delete an election's version folders superseded more than 24 hours ago
-    (round 134), and folders that were never listed in `elections.json`.
-
-    A folder is superseded when the next listed folder (by publish time)
-    appeared. It's measured from that successor's timestamp, not the
-    folder's own: a version that was current for days must survive another
-    day after it's replaced, for the tabs still reading it. The current
-    folder never goes.
-
-    A folder newer than the previously listed version, other than the current
-    one, was left by a failed publish and was never listed. It goes now, so it
-    isn't taken for a successor and doesn't cut the previous version's day.
-
-    Args:
-        sink: where the files are.
-        election_id: the election whose folders to prune.
-        current: the folder just published, for example "v143-20270116093012".
-        previous_published_at: when the previously listed version was
-            published (`Elections.published_at` before this publish), or None.
-        now: the publish time.
-    """
-    election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
-
+def _version_folders(sink: Sink, election_folder: str) -> list[tuple[datetime, str]]:
+    """Return an election's version folders as (publish time, name), oldest first."""
     folders = []
     for name in sink.list_folders(election_folder):
         match = VERSION_FOLDER_NAME.match(name)
@@ -498,25 +469,63 @@ def _prune_superseded_versions(
                 match.group(1), publish_keys.VERSION_FOLDER_TIMESTAMP_FORMAT
             ).replace(tzinfo=timezone.utc)
             folders.append((published, name))
-    folders.sort()
+    return sorted(folders)
 
-    def delete_folder(name: str) -> None:
-        for key in sink.list(f"{election_folder}{name}/"):
-            sink.delete(key)
 
-    listed = []
-    for published, name in folders:
-        never_listed = (
-            previous_published_at is None or published > previous_published_at
-        )
-        if name != current and never_listed:
-            delete_folder(name)
-        else:
-            listed.append((published, name))
+def _delete_folder(sink: Sink, folder: str) -> None:
+    """Delete every file under `folder`, a key prefix ending in "/"."""
+    for key in sink.list(folder):
+        sink.delete(key)
 
-    for (_, name), (successor_published, _) in zip(listed, listed[1:]):
+
+def _delete_unlisted_versions(
+    sink: Sink, election_id: int, previous_published_at: datetime | None
+) -> None:
+    """
+    Delete an election's version folders newer than its listed version.
+
+    Only a failed publish leaves one: it uploaded, but `elections.json` never
+    named it. Left there, pruning would take it for a successor and cut the
+    listed version's 24 hours short. This runs before the upload, while
+    `previous_published_at` still names what `elections.json` lists, so a
+    later failure can't make an unlisted folder look listed.
+
+    Args:
+        sink: where the files are.
+        election_id: the election.
+        previous_published_at: `Elections.published_at` before this publish,
+            or None if nothing is listed (then every folder goes).
+    """
+    election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
+    for published, name in _version_folders(sink, election_folder):
+        if previous_published_at is None or published > previous_published_at:
+            _delete_folder(sink, f"{election_folder}{name}/")
+
+
+def _prune_superseded_versions(
+    sink: Sink, election_id: int, current: str, now: datetime
+) -> None:
+    """
+    Delete an election's version folders superseded more than 24 hours ago
+    (round 134).
+
+    A folder is superseded when the next folder (by publish time) appeared.
+    It's measured from that successor's timestamp, not the folder's own: a
+    version that was current for days must survive another day after it's
+    replaced, for the tabs still reading it. The current folder never goes.
+    Unlisted folders are already gone (`_delete_unlisted_versions`).
+
+    Args:
+        sink: where the files are.
+        election_id: the election whose folders to prune.
+        current: the folder just published, for example "v143-20270116093012".
+        now: the publish time.
+    """
+    election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
+    folders = _version_folders(sink, election_folder)
+    for (_, name), (successor_published, _) in zip(folders, folders[1:]):
         if name != current and now - successor_published > PRUNE_AFTER:
-            delete_folder(name)
+            _delete_folder(sink, f"{election_folder}{name}/")
 
 
 def _elections_json_entry(
@@ -686,7 +695,10 @@ def publish_election(
         upcoming = [_upcoming_entry(e) for e in hidden if get_polling_date(e) >= today]
         end_stage("build")
 
-        # Upload: the version folder, before elections.json names it.
+        # Upload: the version folder, before elections.json names it. First
+        # clear any folder a failed publish left (see the helper).
+        if is_public:
+            _delete_unlisted_versions(sink, election_id, election.published_at)
         for key, body in version_files.items():
             put(key, body, CACHE_IMMUTABLE, content_encoding="br")
         end_stage("upload")
@@ -718,7 +730,6 @@ def publish_election(
                 sink,
                 election_id,
                 "v{version}-{timestamp}".format(**parts),
-                election.published_at,
                 published_at,
             )
         else:
