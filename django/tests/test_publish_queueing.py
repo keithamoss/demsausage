@@ -138,3 +138,17 @@ def test_approving_unofficial_stall_queues_one_publish(synthetic_small, delay):
     )
     delay.delay.assert_called_once_with(election_id=NSW_ELECTION_ID)
     assert delay.in_atomic_block == [False]
+
+
+def test_saving_a_stale_election_keeps_the_publish_state(synthetic_small, delay):
+    """Copilot review: the loader saves an election it read before approvals."""
+    stale = Elections.objects.get(id=NSW_ELECTION_ID)
+    queue_election_publish(NSW_ELECTION_ID)  # an approval commits meanwhile
+
+    stale.polling_places_loaded = False
+    stale.save()
+
+    election = Elections.objects.get(id=NSW_ELECTION_ID)
+    assert election.polling_places_loaded is False
+    assert election.data_version == 1
+    assert election.data_changed_at is not None
