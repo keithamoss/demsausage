@@ -141,6 +141,15 @@ Cloudflare's docs say yes (doc 15 round 145, checked 2026-12-05). This confirms 
 
 ---
 
+## 10. How is the Pi's Cloudflare Tunnel managed? (round 157)
+
+Staging Django runs on the Pi behind Cloudflare Tunnel. `staging-backend.` needs a route in that tunnel (D6). One minute in the dashboard, read only:
+- [ ] Cloudflare dashboard → **Zero Trust → Networks → Tunnels**. Find the Pi's tunnel.
+- [ ] Does it say **remotely managed** (routes edited in the dashboard, under Public Hostname) or **locally managed** (routes in a `config.yml` on the Pi)?
+- [ ] Send back: "Pi tunnel: remote" or "Pi tunnel: local". If remote, D6 adds the route in Terraform; if local, the route is a runbook step on the Pi.
+
+---
+
 ## After these come in
 
 1. **Platform decision** (§7.1), with the traffic figures as the budget check.
