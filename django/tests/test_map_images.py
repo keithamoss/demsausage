@@ -1,0 +1,296 @@
+"""
+A24: map images through the sink.
+
+The publish writes the fallback card and the current copy; the screenshot job
+writes the rendered image, with Selenium mocked out.
+"""
+
+import io
+from datetime import datetime, timezone
+from unittest.mock import MagicMock, patch
+
+import pytest
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from PIL import Image
+from rest_framework.test import APIRequestFactory, force_authenticate
+
+from demsausage.app import webdriver
+from demsausage.app.models import Elections
+from demsausage.app.sausage.elections import get_default_election
+from demsausage.app.sausage.publishing import (
+    LocalFolderSink,
+    draw_fallback_card,
+    publish_election,
+    publish_map_screenshot,
+)
+from demsausage.app.views import election_views
+from demsausage.app.views.election_views import ElectionsViewSet
+from demsausage.rq.jobs import task_generate_election_map_screenshot
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+# synthetic_small: 1 is the open NSW election (primary), 2 a past federal
+# election, 3 a hidden VIC election.
+NSW, FEDERAL, HIDDEN = 1, 2, 3
+NOW = datetime(2027, 1, 16, 9, 30, 12, tzinfo=timezone.utc)
+CURRENT = "api/0.1/current_map_image.png"
+
+
+@pytest.fixture
+def synthetic_small():
+    call_command("loaddata", "synthetic_small", verbosity=0)
+
+
+@pytest.fixture
+def sink(tmp_path):
+    return LocalFolderSink(str(tmp_path))
+
+
+@pytest.fixture
+def screenshot():
+    with patch("demsausage.app.sausage.publishing.get_map_screenshot") as mock:
+        yield mock
+
+
+@pytest.fixture
+def discord():
+    with patch(
+        "demsausage.app.sausage.publishing.send_discord_webhook_message"
+    ) as mock:
+        yield mock
+
+
+def image_key(election_id):
+    return f"api/0.1/map_image/{election_id}.png"
+
+
+def publish(election_id, sink):
+    Elections.objects.filter(id=election_id).update(data_version=5)
+    return publish_election(election_id, sink=sink, now=NOW)
+
+
+def test_fallback_card_is_a_1200_by_630_png():
+    with Image.open(io.BytesIO(draw_fallback_card("Synthetic NSW Election"))) as card:
+        assert card.format == "PNG"
+        assert card.size == (1200, 630)
+
+
+def test_publish_writes_the_fallback_card_for_a_new_election(synthetic_small, sink):
+    federal = Elections.objects.get(id=FEDERAL)
+    election = Elections.objects.create(
+        name="Synthetic By-election 2027",
+        short_name="synthetic_by_2027",
+        geom=federal.geom,
+        election_day=federal.election_day,
+        jurisdiction=federal.jurisdiction,
+    )
+
+    publish(election.id, sink)
+
+    assert sink.get(image_key(election.id)) == draw_fallback_card(election.name)
+    # Not the primary election, so the current copy is left alone.
+    assert sink.get(CURRENT) is None
+
+
+def test_fallback_card_clears_a_stale_image_key(synthetic_small, sink):
+    # Hiding deleted the rendered image but left the column set.
+    Elections.objects.filter(id=FEDERAL).update(map_image_key=image_key(FEDERAL))
+
+    publish(FEDERAL, sink)
+
+    assert Elections.objects.get(id=FEDERAL).map_image_key == ""
+
+
+def test_pruning_failure_still_queues_the_screenshot(synthetic_small, sink):
+    with (
+        patch(
+            "demsausage.app.sausage.publishing.task_generate_election_map_screenshot"
+        ) as task,
+        patch(
+            "demsausage.app.sausage.publishing._prune_superseded_versions",
+            side_effect=OSError("prune failed"),
+        ),
+        pytest.raises(OSError),
+    ):
+        publish(NSW, sink)
+
+    task.delay.assert_called_once_with(election_id=NSW)
+
+
+def test_publish_keeps_a_rendered_image(synthetic_small, sink):
+    sink.put(image_key(FEDERAL), b"rendered", "image/png", "")
+
+    publish(FEDERAL, sink)
+
+    assert sink.get(image_key(FEDERAL)) == b"rendered"
+
+
+def test_publish_queues_the_screenshot_for_public_elections_only(synthetic_small, sink):
+    with patch(
+        "demsausage.app.sausage.publishing.task_generate_election_map_screenshot"
+    ) as task:
+        publish(NSW, sink)
+        publish(HIDDEN, sink)
+
+    task.delay.assert_called_once_with(election_id=NSW)
+
+
+def test_current_copy_follows_the_primary_election(synthetic_small, sink):
+    sink.put(image_key(NSW), b"nsw", "image/png", "")
+    sink.put(image_key(FEDERAL), b"federal", "image/png", "")
+
+    publish(NSW, sink)
+    assert sink.get(CURRENT) == b"nsw"
+
+    # set_primary saves the new primary, whose post_save queues its publish.
+    request = APIRequestFactory().post(f"/api/0.1/elections/{FEDERAL}/set_primary/")
+    force_authenticate(request, user=User.objects.create(username="admin"))
+    ElectionsViewSet.as_view({"post": "set_primary"})(request, pk=FEDERAL)
+    publish(FEDERAL, sink)
+
+    assert sink.get(CURRENT) == b"federal"
+
+
+def test_screenshot_writes_the_image_and_current_copy(
+    synthetic_small, sink, screenshot
+):
+    screenshot.return_value = b"png"
+    Elections.objects.filter(id=NSW).update(map_image_failures=2)
+
+    publish_map_screenshot(NSW, sink=sink)
+
+    assert sink.get(image_key(NSW)) == b"png"
+    assert sink.get(CURRENT) == b"png"
+    election = Elections.objects.get(id=NSW)
+    assert election.map_image_key == image_key(NSW)
+    assert election.map_image_failures == 0
+
+
+def test_screenshot_of_another_election_leaves_the_current_copy(
+    synthetic_small, sink, screenshot
+):
+    screenshot.return_value = b"png"
+    sink.put(CURRENT, b"nsw", "image/png", "")
+
+    publish_map_screenshot(FEDERAL, sink=sink)
+
+    assert sink.get(image_key(FEDERAL)) == b"png"
+    assert sink.get(CURRENT) == b"nsw"
+
+
+def test_screenshot_does_not_overwrite_a_new_primarys_current_copy(
+    synthetic_small, sink, screenshot
+):
+    sink.put(CURRENT, b"federal", "image/png", "")
+
+    def primary_changes_during_render(election):
+        Elections.objects.filter(id=NSW).update(is_primary=False)
+        Elections.objects.filter(id=FEDERAL).update(is_primary=True)
+        return b"nsw"
+
+    screenshot.side_effect = primary_changes_during_render
+    publish_map_screenshot(NSW, sink=sink)
+
+    assert sink.get(CURRENT) == b"federal"
+
+
+def test_three_failed_renders_post_one_discord_message(
+    synthetic_small, sink, screenshot, discord
+):
+    sink.put(image_key(NSW), b"last good", "image/png", "")
+    screenshot.side_effect = RuntimeError("render failed")
+
+    for _ in range(4):
+        with pytest.raises(RuntimeError):
+            publish_map_screenshot(NSW, sink=sink)
+
+    discord.assert_called_once()
+    assert sink.get(image_key(NSW)) == b"last good"
+    assert Elections.objects.get(id=NSW).map_image_failures == 4
+
+    screenshot.side_effect = None
+    screenshot.return_value = b"png"
+    publish_map_screenshot(NSW, sink=sink)
+    assert Elections.objects.get(id=NSW).map_image_failures == 0
+
+
+def test_screenshot_skips_hidden_elections(synthetic_small, sink, screenshot):
+    publish_map_screenshot(HIDDEN, sink=sink)
+
+    screenshot.assert_not_called()
+    assert sink.get(image_key(HIDDEN)) is None
+
+
+def test_screenshot_job_writes_through_the_sink_when_on(settings):
+    settings.PUBLISH_TO_SINK = True
+    with (
+        patch("demsausage.rq.jobs.log_task_debug_info"),
+        patch(
+            "demsausage.app.sausage.publishing.publish_map_screenshot"
+        ) as publish_screenshot,
+    ):
+        task_generate_election_map_screenshot(NSW)
+
+    publish_screenshot.assert_called_once_with(NSW)
+
+
+def test_no_primary_election_does_not_raise(synthetic_small):
+    Elections.objects.update(is_primary=False)
+
+    assert get_default_election() is None
+
+
+@pytest.mark.parametrize(
+    ("view_class", "method"),
+    [
+        (election_views.ElectionMapStaticImageCurrentDefaultElectionViewSet, "get"),
+        (election_views.ElectionMapStaticImageViewSet, "list"),
+    ],
+)
+def test_map_views_serve_the_default_image_with_no_primary_election(
+    synthetic_small, view_class, method
+):
+    Elections.objects.update(is_primary=False)
+    with (
+        patch.object(election_views, "task_generate_election_map_screenshot") as task,
+        patch.object(
+            election_views, "_default_map_image_response", return_value="image"
+        ),
+    ):
+        assert getattr(view_class(), method)(None) == "image"
+
+    task.delay.assert_not_called()
+
+
+def test_access_cookie_is_added_to_the_browser(settings):
+    settings.CF_ACCESS_CLIENT_ID = "client-id"
+    settings.CF_ACCESS_CLIENT_SECRET = "client-secret"
+    driver = MagicMock()
+
+    with patch.object(webdriver.requests, "Session") as session_class:
+        session = session_class.return_value
+        session.cookies.get.return_value = "token"
+        webdriver._add_cloudflare_access_cookie(driver, "https://site.example")
+
+    assert session.get.call_args.kwargs["headers"] == {
+        "CF-Access-Client-Id": "client-id",
+        "CF-Access-Client-Secret": "client-secret",
+    }
+    driver.get.assert_called_once_with("https://site.example/cdn-cgi/trace")
+    assert driver.add_cookie.call_args.args[0]["value"] == "token"
+
+
+def test_access_failure_does_not_reveal_the_secret(settings):
+    settings.CF_ACCESS_CLIENT_ID = "client-id"
+    settings.CF_ACCESS_CLIENT_SECRET = "client-secret"
+
+    with patch.object(webdriver.requests, "Session") as session_class:
+        session_class.return_value.get.side_effect = webdriver.requests.ConnectionError(
+            "client-secret"
+        )
+        with pytest.raises(RuntimeError) as raised:
+            webdriver._add_cloudflare_access_cookie(MagicMock(), "https://site.example")
+
+    assert "client-secret" not in str(raised.value)
+    assert raised.value.__suppress_context__

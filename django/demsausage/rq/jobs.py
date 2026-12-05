@@ -87,7 +87,20 @@ def task_regenerate_cached_election_data(election_id, force=False):
     },
 )
 def task_generate_election_map_screenshot(election_id):
+    """
+    Render an election's map image.
+
+    With `PUBLISH_TO_SINK` on, `publish_election()` queues this after each
+    publish and it writes through the sink (`publish_map_screenshot()`, A24).
+    With it off, it writes memcached, as before.
+    """
     log_task_debug_info(get_current_job())
+
+    if settings.PUBLISH_TO_SINK:
+        from demsausage.app.sausage.publishing import publish_map_screenshot
+
+        publish_map_screenshot(election_id)
+        return
 
     from demsausage.app.models import Elections
     from demsausage.app.sausage.elections import (
