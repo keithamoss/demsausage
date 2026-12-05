@@ -185,6 +185,7 @@ def test_hiding_an_election_deletes_its_files(synthetic_small, sink):
         "api/0.1/export/1.json",
         "api/0.1/elections/1/stats.json",
         "api/0.1/map_image/1.png",
+        "api/0.1/current_map_image.png",  # NSW is the primary election.
     ]
     for key in election_keys + ["data/2/v1-20270101000000/points.json"]:
         sink.put(key, b"{}", "application/json", CACHE_SHORT)
@@ -238,13 +239,15 @@ def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
 
 
 def test_s3_sink_sends_headers_and_treats_missing_keys_as_none():
-    sink = S3Sink("data-bucket")
-    sink.client = boto3.client(
+    client = boto3.client(
         "s3",
         region_name="ap-southeast-2",
         aws_access_key_id="test",
         aws_secret_access_key="test",
     )
+    # Don't let the sink look for real credentials.
+    with patch("demsausage.app.sausage.publishing.boto3.client", return_value=client):
+        sink = S3Sink("data-bucket")
 
     with Stubber(sink.client) as stubber:
         stubber.add_response(

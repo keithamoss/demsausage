@@ -411,6 +411,9 @@ def publish_election(
                 sink.delete(key)
             for template in publish_keys.ELECTION_COMPAT_KEYS:
                 sink.delete(template.format(election_id=election_id))
+            # The current copy is this election's image while it's primary.
+            if election.is_primary:
+                sink.delete(publish_keys.CURRENT_MAP_IMAGE)
         end_stage("prune")
 
         # .update(), not .save(): a save would fire the Elections post_save
