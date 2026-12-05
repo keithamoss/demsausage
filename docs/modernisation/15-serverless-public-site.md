@@ -518,7 +518,7 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142, 157). I
 | Week after | Post-NSW review. |
 
 - **Issues are created in rolling batches,** about two weeks' worth at a time, once PR #4646 has merged (round 117).
-- **Builders:** Claude cloud sessions and GitHub Copilot, started by the coordinating Claude session. Copilot gets small isolated fixes (A7, the Redis swap, A9, A6+A10); Claude sessions get A0, A1, A3, A4+A5, A19, the publishing chain, part B and Terraform (round 118). The maintainer reviews and merges, at about 3-5 small PRs a week, more over the Christmas block (round 112).
+- **Builders:** Claude cloud sessions and GitHub Copilot, started by the coordinating Claude session. Each issue names a suggested agent (docs 18 and 20): Copilot for small, self-contained issues with clear tests; Claude sessions for Terraform, Cloudflare, the publishing chain, the chunk loader, multi-system work and the runbook (rounds 118, 158). The maintainer reviews and merges, at about 3-5 small PRs a week, more over the Christmas block (round 112).
 - **The delivery-architect agent** reviews each piece before it's built, and its expectations go into the issue.
 
 ### 9.3 Cut list
