@@ -578,7 +578,8 @@ Parked until after NSW 2027. Not in priority order. **Before the federal electio
 - **Import model (doc 13):** the loader becomes upload, process, review, approve, apply.
 - **Pillow map images (doc 14):** remove Selenium, Firefox and geckodriver; apply to Mapbox's non-profit programme.
 - **Faster GeoJSON build,** if the ~6 s federal build is too slow.
-- **Scheduled stale sweep** (NSW has an alarm only).
+- **Scheduled stale sweep** (NSW watches publish lag by hand).
+- **Alarms** (round 155): publish lag, a Sentry alert rule on write-route 5xx spikes, a budget-to-Discord forwarder, and with part C the dead-letter, backlog, function-error and Turnstile fail-open alarms.
 - **Django 5.2 LTS upgrade.**
 - **Database hosting:** the managed election-period database (RDS or DigitalOcean), and Democracy Sausage's database on the maintainer's Raspberry Pi between elections, moved by a rehearsed `pg_dump`/restore runbook, reached over IPv6 with an allowlist and TLS (rounds 88-95). Mapa's app stays serverless; only the shared database moves to the Pi (round 120).
 
