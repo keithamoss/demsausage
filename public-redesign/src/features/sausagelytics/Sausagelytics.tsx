@@ -112,7 +112,8 @@ function Sausagelytics(props: Props) {
 	};
 
 	const {
-		data: electionStats,
+		// `currentData`, not `data`: a skipped query (no stats file) would otherwise keep the last election's stats.
+		currentData: electionStats,
 		error: errorFetchingElectionStats,
 		isFetching: isFetchingElectionStats,
 		isSuccess: isSuccessFetchingElectionStats,
