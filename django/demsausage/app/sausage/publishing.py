@@ -324,7 +324,6 @@ def publish_election(
     Returns:
         The run's log record, or None if the election was already up to date.
     """
-    sink = sink or get_sink()
     timings = {}
     started = stage_started = time.monotonic()
 
@@ -359,6 +358,10 @@ def publish_election(
         bytes_written += len(body)
 
     try:
+        # Inside the try, so a sink that can't start (e.g. no S3 credentials)
+        # is recorded in last_publish_error too.
+        sink = sink or get_sink()
+
         # Query: one consistent snapshot of everything the files are built from.
         with transaction.atomic():
             with connection.cursor() as cursor:
