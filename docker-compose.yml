@@ -20,9 +20,11 @@ services:
   redis:
     # A18: the official image, replacing the unpullable bitnami/redis:6.2-debian-10.
     # It reads no REDIS_PASSWORD variable, so pass it on the command line (empty means
-    # no password), and keep bitnami's default of append-only persistence.
+    # no password), and keep bitnami's default of append-only persistence. The command
+    # goes back through docker-entrypoint.sh, which owns /data and drops root only when
+    # its first argument is redis-server.
     image: redis:6.2
-    command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    command: ['sh', '-c', 'exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     ports:
       - '6379:6379'
     env_file:
