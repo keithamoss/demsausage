@@ -32,6 +32,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 |---|---|---|
 | A0 automation to `staging`, `AGENTS.md` | 1 (first) | An hour of work; stops agents building on dead `main` |
 | A1 Django tests in CI | 1 (first) | Checks every later PR |
+| A22 stall emails link to booths | 1 | Tiny. Without it, every NSW stall email's permalink leads to not-found after the switchover (round 154) |
 | A19 Azure AD login | 1, or sooner | Possible admin takeover today. If the query shows nobody uses Microsoft, it's a one-line removal |
 | A18 Redis image swap | 1 (early) | `bitnami/redis:6.2-debian-10` can't be pulled, so a fresh deploy or rebuild could fail |
 | A18 other small fixes | 2 | Tiny; the dry-run removal follows A11 |
@@ -69,7 +70,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 |---|---|---|
 | 7 Dec | A0; A1 + Copilot setup + Redis swap (one PR); A19 (once the Azure query is in); A7+A20 (one PR) | Terraform bootstrap and account baseline, after the doc 19 steps |
 | 14 Dec | A4+A5; A9; A6+A10; A3+A21 (one PR each pair) | Staging buckets and CloudFront |
-| 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
+| 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17, A22 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
 | 4 Jan | A16 (moved before the switchover, round 153) | Stats page and embeds on the new files; basic load test, a switchover dry run on staging, go/no-go |
 | 16-17 Jan | **Switchover** | |
 | 18 Jan to 6 Feb | A13, rest of A18 | Polling-day alarms and paging, Web Vitals, sizing load test |
@@ -582,6 +583,25 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - Google login is unaffected.
 
 **Refs:** doc 15 round 106.
+
+---
+
+## A22. Stall emails link to the booth, not the stall (round 154)
+
+**Goal:** permalinks in NSW stall emails keep working after the switchover, without ULIDs.
+
+**Context:** today's stall permalink is `/{election}/stalls/{id}`, which the site resolves through `polling_places/stall_lookup/`. That route becomes a 410 for the public at the switchover, and no stall lookup is published.
+
+**Do:**
+- In `django/demsausage/app/sausage/mailgun.py`, change `STALL_PERMALINK` and `get_stall_permalink()` to the booth's public URL: `/{election}/polling_places/{name}/{premises}/{state}/`, or without premises when it's empty, matching the site's routes and how `find_by_lookup_terms` matches (`_` for spaces).
+- Keep today's behaviour of giving no link for stalls with no polling place.
+- Leave edit and opt-out links unchanged.
+
+**Out of scope:** the site's `/{election}/stalls/{id}` route. Part B makes it a friendly not-found ("this link no longer works; find the booth on the map").
+
+**Acceptance:** email tests check the booth URL for a stall with premises, without premises, and with no polling place (no link).
+
+**Week:** holiday block.
 
 ---
 

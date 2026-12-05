@@ -127,7 +127,7 @@ Django after ingest ─► Discord ping with the pending count
 - **Nearby search** is computed in the browser from the points file.
 - **The click cap stays at 20** (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`) (round 70).
 - **Polling-place permalinks** resolve in the browser by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match).
-- **Stall permalinks:** the target is approved stalls by ULID, with old numeric links breaking. Stall ULIDs (A8) are deferred to after NSW (doc 18 triage), so how stall permalinks resolve for NSW is an open item (10).
+- **Stall permalinks for NSW** (round 154): Django's stall emails link to the **booth's URL** (`/{election}/polling_places/{name}/{premises}/{state}/`), which the site resolves from the points file, instead of `/{election}/stalls/{id}`. No stall lookup is published. Old stall links (past emails, shared links) go to not-found. Unofficial stalls with no booth get no link, as today. A renamed booth breaks its link, which is rare. Stall ULIDs (A8) stay after NSW.
 - **Booth ids** stay as today's numeric ids, with no redirects when the Booth/Venue model (doc 02) changes them.
 - **Mapbox** stays the base map and the address search, called directly from the browser. OpenFreeMap as a fallback base map is post-NSW (doc 17).
 - **Analytics stay as they are** (round 122): Google Analytics and Cloudflare Web Analytics in the static build. **Sentry browser performance and Web Vitals** are on, sampled at about 10-20% of page loads (round 109). **No Sentry Session Replay** (round 110): the add-stall form holds names and emails.
@@ -269,7 +269,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 - **CORS:** Django already uses `django-cors-headers` (`CORS_ALLOWED_ORIGINS` from `ALLOWED_HOSTS_AND_WHITELIST`). The public origin must be on that list and `backend.` in `ALLOWED_HOSTS`. Each JSON POST gets a preflight; set `CORS_PREFLIGHT_MAX_AGE` (browsers cap it, for example Chrome at 2 hours).
 - **Cookies:** fetch's default `credentials: 'same-origin'` sends no cookies cross-origin, so public writes carry no session and DRF's CSRF check (session-authenticated users only) doesn't apply.
 - **Client IP:** Cloudflare → nginx → Django, as today, so nginx's Cloudflare `set_real_ip_from` list and `CF-Connecting-IP` work unchanged. Part A's `get_client_ip()` (A3) makes the parsing robust to extra hops and a missing header.
-- **nginx:** one server block for `backend.`, allowing only the public write routes and returning 404 for everything else. The switchover has no Django read dependency: A16 and part B's stats page and embeds land first (round 153).
+- **nginx:** one server block for `backend.`, allowing only the public stall routes (`/api/0.1/stalls*`: submit, the token-checked `GET` that loads a stall for the edit page, and `update_and_resubmit`) and the opt-out route, and returning 404 for everything else (round 154). The switchover has no Django read dependency: A16 and part B's stats page and embeds land first (round 153).
 - **Protections:** the part A fixes (mass assignment allow-list, email HTML escaping, `compare_digest` checks, resubmit status), plus **Cloudflare's one rate-limit rule on `backend.`'s write paths**. No Turnstile for NSW (round 43).
 - **Links:** edit and opt-out emails keep today's link scheme, with the constant-time check from part A.
 - **Mailgun webhook:** moves from the public hostname to the admin host before the switchover (round 63; runbook step). Part A fixes its crash on a call with no signature (`mail_management_views.py:44-56`).
@@ -544,7 +544,6 @@ Tabs open across the switchover still run the old code and get errors until relo
 | **Logpush on our account:** HTTP requests dataset, S3 destination, and whether a payment method is needed (round 145) | The maintainer's dashboard check (inputs §9) |
 | **Stale serving when Cloudflare can't connect at all (52x), and `max-age=0` behaviour** (round 144) | The part D staging test: cache a file, make the origin return 503, check Cloudflare serves stale for `index.html` and a short-cache file, repeat with the origin unreachable, check `max-age=0` is cached and revalidated |
 | **Brotli to gzip:** whether Cloudflare re-encodes br as gzip for gzip-only clients (round 126) | The part D staging check (either outcome is readable) |
-| **Stall permalinks for NSW** with A8 (ULIDs) deferred | A decision: today's permalinks use `stall_lookup/`, which becomes a 410 for the public, and no numeric lookup is published (round 58) |
 | **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
 | **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time) |
 | **Python version if part C lands for NSW** | Part C's functions were to match Django on Python 3.12, but A2 is deferred (round 116) |
