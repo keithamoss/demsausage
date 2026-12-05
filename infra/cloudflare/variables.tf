@@ -48,9 +48,4 @@ variable "backend_vm_ip" {
   description = "The production VM's IPv4 address, for the proxied backend. record. Kept out of the repo and out of plans."
   type        = string
   sensitive   = true
-
-  validation {
-    condition     = can(cidrhost("${var.backend_vm_ip}/32", 0))
-    error_message = "backend_vm_ip must be an IPv4 address: is the BACKEND_VM_IP secret set?"
-  }
 }

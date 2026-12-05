@@ -140,8 +140,8 @@ resource "cloudflare_dns_record" "preview" {
 }
 
 # backend.: Django's write API on the VM (A23), public like staging-backend.
-# Proxied, so the rate-limit rule applies and the VM's address stays hidden;
-# it comes from a secret, never the repo.
+# Proxied, so the rate-limit rule applies. The address comes from a secret,
+# never the repo.
 resource "cloudflare_dns_record" "backend" {
   zone_id = var.zone_id
   name    = "backend.${local.domain}"

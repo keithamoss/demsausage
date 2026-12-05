@@ -67,7 +67,8 @@ This PR reads `infra/envs/production`'s state for the CloudFront domain, so **it
 
 Before the window:
 1. Set the repository secret `BACKEND_VM_IP` to the VM's IPv4 address.
-2. Check DNS → Records has no `preview` or `backend` record. If one exists, delete it just before the merge.
+2. Land this PR's two `TF_VAR_backend_vm_ip` lines in `.github/workflows/terraform.yml` on `staging` ahead of the window, in a small PR of their own. Other roots ignore the variable, so it changes nothing; but a workflow change makes CI apply **every** staging-side root, which mustn't happen inside the window. Once it's on `staging`, this PR's merge touches only `infra/cloudflare/`.
+3. Check DNS → Records has no `preview` or `backend` record. If one exists, delete it just before the merge.
 
 In the window, after step 1's production apply has finished:
 1. Re-run the PR's Terraform plan. It should show only `cloudflare_dns_record.preview` and `cloudflare_dns_record.backend` to add (2 to add, 0 to change, 0 to destroy).
