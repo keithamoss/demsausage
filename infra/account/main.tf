@@ -60,29 +60,11 @@ resource "aws_s3_bucket_public_access_block" "cloudtrail" {
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_ownership_controls" "cloudtrail" {
-  bucket = aws_s3_bucket.cloudtrail.id
-
-  rule {
-    object_ownership = "BucketOwnerEnforced"
-  }
-}
-
 resource "aws_s3_bucket_versioning" "cloudtrail" {
   bucket = aws_s3_bucket.cloudtrail.id
 
   versioning_configuration {
     status = "Enabled"
-  }
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "cloudtrail" {
-  bucket = aws_s3_bucket.cloudtrail.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
   }
 }
 
@@ -159,27 +141,6 @@ resource "aws_s3_bucket_public_access_block" "logpush" {
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
-}
-
-# Logpush writes with the bucket-owner-full-control ACL, which S3 accepts with
-# ACLs disabled.
-resource "aws_s3_bucket_ownership_controls" "logpush" {
-  bucket = aws_s3_bucket.logpush.id
-
-  rule {
-    object_ownership = "BucketOwnerEnforced"
-  }
-}
-
-# SSE-S3: Cloudflare's IAM user can't use KMS keys in our account.
-resource "aws_s3_bucket_server_side_encryption_configuration" "logpush" {
-  bucket = aws_s3_bucket.logpush.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
 }
 
 # The files are gzipped already. Glacier Instant Retrieval after 90 days keeps
