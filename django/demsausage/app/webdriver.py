@@ -17,24 +17,30 @@ def _add_cloudflare_access_cookie(driver: webdriver.Firefox, site_url: str) -> N
     Let the browser through Cloudflare Access, which guards staging's site (A24, D6).
 
     Requests the site with the Access service token headers, takes the
-    `CF_Authorization` cookie Access sets, and adds it to the browser. Selenium
-    only adds a cookie for the page it's on, so the browser first opens
-    `/cdn-cgi/trace`, which Cloudflare serves on the site's own hostname.
+    `CF_Authorization` cookie Access sets on that response, and adds it to the
+    browser. Redirects aren't followed, so the headers only ever go to the
+    site's own URL. Selenium only adds a cookie for the page it's on, so the
+    browser first opens `/cdn-cgi/trace`, which Cloudflare serves on the site's
+    own hostname.
 
     Args:
         driver: the browser, before it loads the map.
         site_url: the public site's URL, for example "https://staging.example.org".
+
+    Raises:
+        RuntimeError: if the site can't be reached, or its response sets no
+            `CF_Authorization` cookie.
     """
-    session = requests.Session()
     try:
         # The headers are passed inline, never kept in a local: Sentry records
         # frame locals, and the client secret must never reach it or the logs.
-        session.get(
+        response = requests.get(
             site_url,
             headers={
                 "CF-Access-Client-Id": settings.CF_ACCESS_CLIENT_ID,
                 "CF-Access-Client-Secret": settings.CF_ACCESS_CLIENT_SECRET,
             },
+            allow_redirects=False,
             timeout=10,
         )
     except requests.RequestException as err:
@@ -43,9 +49,12 @@ def _add_cloudflare_access_cookie(driver: webdriver.Firefox, site_url: str) -> N
             f"Couldn't reach the site through Cloudflare Access ({type(err).__name__})"
         ) from None
 
-    token = session.cookies.get("CF_Authorization")
+    token = response.cookies.get("CF_Authorization")
     if token is None:
-        raise RuntimeError("Cloudflare Access set no CF_Authorization cookie")
+        raise RuntimeError(
+            "Cloudflare Access set no CF_Authorization cookie "
+            f"(HTTP {response.status_code} from {site_url})"
+        )
 
     driver.get(f"{site_url}/cdn-cgi/trace")
     driver.add_cookie(
