@@ -3,10 +3,7 @@ import * as Sentry from '@sentry/browser';
 type UnknownRecord = Record<string, unknown>;
 
 // These lookups use 404 to indicate that no matching polling place was found.
-export const EXPECTED_404_ENDPOINTS = new Set([
-	'getPollingPlaceByUniqueDetailsLookup',
-	'getPollingPlaceByStallIdLookup',
-]);
+export const EXPECTED_404_ENDPOINTS = new Set(['getPollingPlaceByUniqueDetailsLookup']);
 
 /**
  * Check whether a value is a non-null object whose fields can be inspected.
