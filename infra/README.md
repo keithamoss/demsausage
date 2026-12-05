@@ -39,6 +39,8 @@ Settings → Secrets and variables → Actions:
 | `APPLY_PRODUCTION_ROLE_ARN` | variable | `apply_production_role_arn` from `bootstrap/` |
 | `CLOUDFLARE_API_TOKEN_PLAN` | repository secret | The read-only Cloudflare token (doc 19 §9) |
 | `CLOUDFLARE_API_TOKEN` | secret in the `cloudflare-apply` environment | The Cloudflare edit token (doc 19 §9) |
+| `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `PI_TUNNEL_ID`, `ACCESS_SERVICE_TOKEN_ID`, `LOGPUSH_OWNERSHIP_CHALLENGE`, `CLOUDFLARE_EXISTING_RULESETS` | variables | `cloudflare/`'s inputs ([README](cloudflare/README.md)) |
+| `ACCESS_ALLOWED_EMAILS` | repository secret | The Access email allowlist, a JSON list (personal data, so a secret) |
 
 The `cloudflare-apply` environment must allow deployments from `staging` only (see `bootstrap/README.md`).
 

@@ -20,6 +20,13 @@ env:
   # Roots that read another root's state (terraform_remote_state) take the
   # bucket as `var.state_bucket`. Roots without that variable ignore it.
   TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+  # infra/cloudflare's inputs (D6; infra/README.md). Other roots ignore them.
+  TF_VAR_zone_id: ${{ vars.CLOUDFLARE_ZONE_ID }}
+  TF_VAR_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+  TF_VAR_pi_tunnel_id: ${{ vars.PI_TUNNEL_ID }}
+  TF_VAR_access_service_token_id: ${{ vars.ACCESS_SERVICE_TOKEN_ID }}
+  TF_VAR_logpush_ownership_challenge: ${{ vars.LOGPUSH_OWNERSHIP_CHALLENGE }}
+  TF_VAR_existing_rulesets: ${{ vars.CLOUDFLARE_EXISTING_RULESETS || '{}' }}
 
 jobs:
   # Which roots this PR or push touches, as names under infra/ ("account",
@@ -108,6 +115,8 @@ jobs:
       ROOT: ${{ matrix.root }}
       # Only infra/cloudflare gets the read-only Cloudflare token (doc 19 §9).
       CLOUDFLARE_API_TOKEN: ${{ matrix.root == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN_PLAN || '' }}
+      # Personal data, so a secret; the variable is sensitive, so plans redact it.
+      TF_VAR_access_allowed_emails: ${{ matrix.root == 'cloudflare' && secrets.ACCESS_ALLOWED_EMAILS || '[]' }}
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -227,6 +236,7 @@ jobs:
         working-directory: infra/cloudflare
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
     steps:
       - name: Is the Cloudflare token set?
         id: check
