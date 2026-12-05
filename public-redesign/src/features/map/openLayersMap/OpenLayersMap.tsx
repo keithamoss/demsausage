@@ -362,7 +362,7 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 			// cache-buster (doc 20 B3). The parsed file goes to the store as well, so the cards and
 			// searches (B4-B6) reuse it rather than fetching it again.
 			// https://openlayers.org/en/latest/apidoc/module-ol_source_Vector-VectorSource.html (loader)
-			async loader(extent, resolution, projection, success, failure) {
+			loader: async (extent, resolution, projection, success, failure) => {
 				onMapBeginLoading();
 
 				const result = await fetchPublishedJSON<PublishedPointsFile>(election.files.points);
@@ -373,7 +373,10 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 
 				const features = format.readFeatures(result.data, { featureProjection: projection });
 				vectorSource.addFeatures(features);
-				onMapDataLoaded(result.data);
+				// A slow file for an election the user has since left mustn't overwrite the current one's.
+				if (election.id === this.props.election.id) {
+					onMapDataLoaded(result.data);
+				}
 				success?.(features);
 			},
 		});
