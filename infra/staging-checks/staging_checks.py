@@ -19,7 +19,7 @@ Usage:
     python3 staging_checks.py brotli --json --base-url https://staging.democracysausage.org \\
         /data/12/v3-20270104093000/points.json
 
-The token's headers are sent only when both variables are set; neither they
+The token's headers are sent only over https and when both variables are set; neither they
 nor any cookie is ever printed. Exit status: 0 when every result is ok, 1 when
 any isn't, 2 on a usage error.
 """
@@ -83,7 +83,9 @@ def fetch(base_url: str, path: str, accept_encoding: str | None = None) -> dict:
             connection.putheader("Accept-Encoding", accept_encoding)
         client_id = os.environ.get("CF_ACCESS_CLIENT_ID")
         client_secret = os.environ.get("CF_ACCESS_CLIENT_SECRET")
-        if client_id and client_secret:
+        connection.putheader("User-Agent", "demsausage-d9-checks")
+        # Never send the token over plain HTTP (the local nginx test uses http).
+        if client_id and client_secret and url.scheme == "https":
             connection.putheader("CF-Access-Client-Id", client_id)
             connection.putheader("CF-Access-Client-Secret", client_secret)
         connection.endheaders()
@@ -172,6 +174,8 @@ def readable(result: dict) -> bool:
     # json.loads raises ValueError (UnicodeDecodeError is one) on anything but JSON.
     try:
         if encoding == "br":
+            if not body:
+                return False
             json.loads(body)
             return False
         if encoding == "gzip":

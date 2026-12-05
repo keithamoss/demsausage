@@ -45,7 +45,7 @@ Find a points file from the current `elections.json`:
 ```sh
 P=$(curl -s "$B/data/elections.json" -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
   -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
-  | python3 -c 'import json, sys; print(next(e["points"] for e in json.load(sys.stdin) if e.get("points")))')
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["files"]["points"])')
 echo "$P"
 ```
 
@@ -70,7 +70,7 @@ A temporary rule in the staging CloudFront Function returns 503 for `/_d9/...`. 
    F=demsausage-staging-viewer-request
    aws cloudfront get-function --name $F --stage LIVE d9-live.js
    aws cloudfront describe-function --name $F --stage LIVE \
-     --query 'FunctionSummary.FunctionConfig' > d9-config.json
+     --query 'FunctionSummary.FunctionConfig' --output json > d9-config.json
    cp d9-live.js d9-test.js
    ```
 3. In `d9-test.js`, paste this inside `handler`, straight after the secret-header check (the block that returns 403):
@@ -87,30 +87,36 @@ A temporary rule in the staging CloudFront Function returns 503 for `/_d9/...`. 
      --function-config file://d9-config.json --function-code fileb://d9-test.js --query ETag --output text)
    aws cloudfront publish-function --name $F --if-match "$E"
    ```
-5. Wait until at least **40 s after step 1**, so the short class's `max-age=5` plus `stale-while-revalidate=30` has run out and only `stale-if-error` is left, then:
+5. Wait for the rule to reach the edge: a path nothing has cached returns 503 once it's live (Cloudflare doesn't cache a 5xx without cache headers, so this is safe to repeat):
+   ```sh
+   until [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/_d9/nope" -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+     -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")" = 503 ]; do sleep 10; done
+   ```
+   Running `stale` before that would fetch a fresh copy, and you'd have to prime and wait again.
+6. Then, at least **40 s after step 1**, so the short class's `max-age=5` plus `stale-while-revalidate=30` has run out and only `stale-if-error` is left, then:
    ```sh
    python3 staging_checks.py stale --json --base-url "$B" /_d9/index.html /_d9/short.json > d9-stale-503.json
    ```
-6. Put the saved function back, the same way as step 4 with `fileb://d9-live.js`, and check:
+7. Put the saved function back, the same way as step 4 with `fileb://d9-live.js`, and check:
    ```sh
    aws cloudfront get-function --name $F --stage LIVE d9-now.js && diff d9-live.js d9-now.js && echo restored
    ```
 
 ## Check 2: the origin is unreachable (52x)
-For a couple of minutes, `staging.` points at a test hostname whose address doesn't answer, so Cloudflare can't connect at all. `192.0.2.1` is a reserved documentation address (RFC 5737) that nothing listens on.
+For a couple of minutes, `staging.` points at a test hostname whose address doesn't answer, so Cloudflare can't connect at all. `198.51.100.1` is a reserved documentation address (RFC 5737) that nothing listens on. (Not `192.0.2.1`: Cloudflare treats that one as the placeholder origin for Workers-only hostnames.)
 
 1. Prime again, including real files:
    ```sh
    python3 staging_checks.py prime --base-url "$B" /_d9/index.html /_d9/short.json / /data/elections.json
    ```
 2. In the Cloudflare dashboard (DNS → Records):
-   - add `d9-dead`, type **A**, `192.0.2.1`, **DNS only** (grey cloud);
+   - add `d9-dead`, type **A**, `198.51.100.1`, **DNS only** (grey cloud);
    - edit the `staging` CNAME's target from the CloudFront name to `d9-dead.democracysausage.org`, keeping it proxied. Note the CloudFront name first (or get it later with `terraform output -raw cloudfront_domain_name` in `infra/envs/staging`).
 3. Wait until at least 40 s after step 1 and 30 s after the DNS edit, then:
    ```sh
    python3 staging_checks.py stale --json --base-url "$B" /_d9/index.html /_d9/short.json / /data/elections.json > d9-stale-52x.json
    ```
-   Each fetch can take about 20 s while Cloudflare tries to connect. A path that isn't `STALE` shows the 52x code Cloudflare returned.
+   Each fetch can take about 20 s while Cloudflare tries to connect. A path that isn't `STALE` shows the code Cloudflare returned. If it isn't 521, 522 or 523, Cloudflare didn't treat this as a failed connection, and the 52x case is still untested: say so in §10.1.
 4. Put the `staging` CNAME's target back to the CloudFront name, delete `d9-dead`, and check the site loads. Terraform owns the `staging.` record (D6 PR 2), so the next `infra/cloudflare` plan must show no change to it.
 
 ## Clean up

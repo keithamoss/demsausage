@@ -579,12 +579,12 @@ The maintainer fills this in at the rehearsal (doc 20 D9), running `infra/stagin
 
 Run on: _date_, Cloudflare data centre: _the three letters at the end of a result's `cf-ray`_.
 
-| Check | Path | Expected | Status, `cf-cache-status`, `Age` | Result |
+| Check | Path | Expected | Status, `cf-cache-status`, `Age` (check 4: `Content-Encoding`, bytes) | Result |
 |---|---|---|---|---|
 | 1. Origin returns 503 | `/_d9/index.html` (`max-age=0, stale-if-error=86400`) | 200 `STALE` | | |
 | 1. Origin returns 503 | `/_d9/short.json` (short class) | 200 `STALE` | | |
-| 2. Origin unreachable (52x) | `/_d9/index.html` | Unknown: 200 `STALE`, or the 52x code | | |
-| 2. Origin unreachable (52x) | `/_d9/short.json` | Unknown: 200 `STALE`, or the 52x code | | |
+| 2. Origin unreachable (52x) | `/_d9/index.html` | Unknown: 200 `STALE`, or 521, 522 or 523 (any other code means 52x wasn't tested) | | |
+| 2. Origin unreachable (52x) | `/_d9/short.json` | As above | | |
 | 2. Origin unreachable (52x) | `/` and `/data/elections.json` | As above | | |
 | 3. `max-age=0` | `/` and `/_d9/index.html`, 2nd and 3rd fetch | 200 `REVALIDATED` (or `EXPIRED`), not `BYPASS` or `DYNAMIC` | | |
 | 4. Brotli, `Accept-Encoding: br` | a points file | 200, `Content-Encoding: br` | | |
