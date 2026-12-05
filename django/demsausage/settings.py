@@ -334,3 +334,8 @@ PUBLISH_SINK = get_env("PUBLISH_SINK", "local")
 PUBLISH_LOCAL_FOLDER = get_env("PUBLISH_LOCAL_FOLDER", "/publish")
 PUBLISH_S3_BUCKET = get_env("PUBLISH_S3_BUCKET")
 PUBLISH_S3_PREFIX = get_env("PUBLISH_S3_PREFIX", "")
+
+# Cloudflare Access service token for the map screenshot (A24, D6). Set only
+# on staging, whose public site is behind Access. Never log the secret.
+CF_ACCESS_CLIENT_ID = get_env("CF_ACCESS_CLIENT_ID")
+CF_ACCESS_CLIENT_SECRET = get_env("CF_ACCESS_CLIENT_SECRET")

@@ -240,8 +240,9 @@ class ElectionMapStaticImageCurrentDefaultElectionViewSet(APIView):
             # So let's fire off a job to cache an image for this election...
             task_generate_election_map_screenshot.delay(election_id=primaryElection.id)
 
-            # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
-            return _default_map_image_response()
+        # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
+        # A24: also when no election is primary, rather than returning nothing.
+        return _default_map_image_response()
 
     # We were seeing a fair number of HEAD requests for the default map image.
     # (Presumably from the crawlers building the social previews? Or someother bot doing things there?)
@@ -282,5 +283,6 @@ class ElectionMapStaticImageViewSet(mixins.ListModelMixin, viewsets.GenericViewS
             # So let's fire off a job to cache an image for this election...
             task_generate_election_map_screenshot.delay(election_id=primaryElection.id)
 
-            # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
-            return _default_map_image_response()
+        # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
+        # A24: also when no election is primary, rather than returning nothing.
+        return _default_map_image_response()
