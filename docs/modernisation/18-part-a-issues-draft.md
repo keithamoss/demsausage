@@ -437,9 +437,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Goal:** a provider-agnostic publisher that writes versioned files through a sink chosen in settings.
 
 **Do:**
-- Create `app/sausage/publishing.py` with a `Sink` interface (`put(key, bytes, content_type, cache_control)`, `delete`, `list`). Implement three:
+- Create `app/sausage/publishing.py` with a `Sink` interface (`put(key, bytes, content_type, cache_control)`, `delete`, `list`). Implement two (no memcached sink, round 136):
   - **local folder**, for dev; the Vite dev server serves it;
-  - **memcached**, matching today's production behaviour;
   - **S3**. Take only the bucket and prefix from settings and use boto3's default credential chain (doc 16 row 5). Add `boto3`.
 - `publish_election(election_id)` becomes the body of `task_regenerate_cached_election_data` (same job name and meta). In this issue it writes only `elections.json`:
   - built from Postgres;
@@ -457,7 +456,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 **Acceptance:**
 - Tests with the local sink: file contents, determinism, idempotence and error recording.
-- Production keeps the memcached sink until the switchover; storage writes are staging only.
+- Production keeps today's job body until the switchover, chosen by a setting; the new publisher runs locally and on staging only until then (round 136).
+- Replace admin's "clear cache" action with a "Republish" button on the election that calls `queue_election_publish()`, and add a `republish_all` management command (round 136).
 
 **Depends on:** A11, A12.
 
@@ -485,7 +485,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Reference implementation:** `build_layouts.py` in git history at commit `0fd881b2` (`docs/modernisation/experiments/layout_measurement/`) shows the shapes, the Hilbert ordering and the card fields.
 
 **Acceptance:**
-- **Golden files:** publish a small fixture election to the local sink and compare every file byte for byte with checked-in expected output (round 124). Part B's tests load the same files (round 127).
+- **Golden files:** publish a fixture election (about 200 booths sliced from the public Federal 2025 points, with synthetic card text, committed; round 136) to the local sink and compare every file byte for byte with checked-in expected output (round 124). Part B's tests load the same files (round 127).
 - Tests on a fixture election: every booth is in exactly one card file, file sizes are sensible, and output is deterministic.
 - An unchanged republish writes no new card files.
 - A federal-size publish takes about 6 s or less on staging hardware. Report the time.

@@ -833,6 +833,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   There's no download queue or concurrency limit: a view needs only a handful of small files, and HTTP/2 fetches them in parallel. **Moved to the post-NSW speed work, and added only if a measurement shows they help:** prefetching chunks just outside the view, fetch priority hints, and pausing or cancelling background downloads on a click.
 - **Round 134:** **pruning is simplified:** after each publish, delete version folders older than 24 hours except the current one, with no "last 5" bookkeeping. Rollback means republishing. **All the `/api/0.1` compatibility routes in 4.3 stay for NSW.** **Stats are republished with every publish,** if A16 measures the query as fast. 
 - **Round 135: A13 simplified.** The screenshot leaves the publish job and is queued after each publish. **No throttling code:** the repo's own RQ deduplication (`CustomQueue.enqueue_call`, `_ensure_task_is_unique_in_scheduled_jobs`) already keeps it to at most one running and one waiting per election. That corrects the earlier reading of `rq_utils.py:139`. Screenshots and the loader run on a **second queue with its own worker**, so a publish never waits behind them. Whether back-to-back screenshots are too much load on polling day is checked in the sizing load test.
+- **Round 136:**
+  - **No memcached sink:** production keeps today's job body until the switchover. The new publisher runs locally and on staging, with local and S3 sinks, and takes over in production at the switchover through one setting.
+  - **The publishing code stays in one module,** `app/sausage/publishing.py`.
+  - **Golden-file tests use a slice of real public data:** about 200 booths from the Federal 2025 points (ids, positions, names, premises, state, ec_id, noms flags; all public), with synthetic card text. No stall `source`, emails or other personal data. This fixture is committed, unlike the measurement's full real map file, which never was.
+  - **Admin's "clear cache" action becomes a "Republish" button** on the election, calling `queue_election_publish()`. A "republish all" management command covers the backfill and emergencies.
 
 
 | Option | Per month | ~3 months |
