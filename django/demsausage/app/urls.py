@@ -6,7 +6,7 @@ from drf_spectacular.views import (
 )
 from rest_framework import routers
 
-from demsausage.app.views.api_views import api_not_found
+from demsausage.app.views.api_views import api_not_found, health
 from demsausage.app.views.election_views import (
     ElectionMapStaticImageCurrentDefaultElectionViewSet,
     ElectionMapStaticImageViewSet,
@@ -121,6 +121,7 @@ urlpatterns = [
         MatchUnofficialStallView.as_view(),
         name="api-stalls-match-to-polling-place",
     ),
+    re_path(r"^api/0.1/health/$", health, name="api-health"),
     re_path(r"^api/0.1/", include(router.urls)),
     re_path(
         r"^api/0.1/current_map_image/$",
