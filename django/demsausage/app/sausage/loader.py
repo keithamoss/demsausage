@@ -557,9 +557,7 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
                 for regex_error in errors:
                     self._log("error", "text", message=regex_error)
                 cleaning_regexes = self.cleaning_regexes or []
-                message = "Ran {} cleaning regexes".format(
-                    len(cleaning_regexes)
-                )
+                message = "Ran {} cleaning regexes".format(len(cleaning_regexes))
 
             self._log("summary", "text", message=message)
 
