@@ -234,6 +234,10 @@ def _check_stalls_pass_the_view_serializers(fixture: str):
             StallSubmitterType.TIPOFF_RUN_OUT,
             StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
         ):
+            # Their public forms only offer "Other", with a required explanation.
+            assert data["tipoff_source"] == "other", row["pk"]
+            assert data["tipoff_source_other"], row["pk"]
+
             reported = parse_datetime(data["reported_timestamp"])
             with patch("django.utils.timezone.now", return_value=reported):
                 assert is_it_election_day(data["election"]), row["pk"]

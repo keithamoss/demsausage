@@ -202,6 +202,12 @@ FREE_TEXT_LENGTHS = [
     (0.99, 214),
     (1, 437),
 ]
+TIPOFF_EXPLANATIONS = [
+    "I voted here this morning",
+    "Walked past on the way to the shops",
+    "My neighbour told me",
+    "Saw it while handing out how-to-vote cards",
+]
 OPENING_HOURS = ["8am-2pm", "8am - 1pm", "From 8am", "8:00-12:00", "9am until sold out"]
 
 
@@ -458,6 +464,15 @@ class Generator:
         else:
             owner_text = dict.fromkeys(text, "")
 
+        # The run-out and red-cross forms only offer "Other", with a required
+        # explanation (public-redesign stallForm.ts).
+        if is_owner:
+            tipoff_source = ""
+        elif submitter_type == StallSubmitterType.TIPOFF:
+            tipoff_source = rng.choice([s.value for s in StallTipOffSource])
+        else:
+            tipoff_source = StallTipOffSource.Other.value
+
         stall = Stalls(
             election=booth.election,
             polling_place=booth,
@@ -466,8 +481,11 @@ class Generator:
             email=f"{rng.choice(FIRST_NAMES).lower()}.{self.stall_count}@example.com",
             status=status,
             submitter_type=submitter_type,
-            tipoff_source=(
-                "" if is_owner else rng.choice([s.value for s in StallTipOffSource])
+            tipoff_source=tipoff_source,
+            tipoff_source_other=(
+                rng.choice(TIPOFF_EXPLANATIONS)
+                if tipoff_source == StallTipOffSource.Other
+                else ""
             ),
         )
         # Kept aside: bulk_create overwrites auto_now_add fields on the instance.
