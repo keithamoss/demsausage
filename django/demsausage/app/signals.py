@@ -14,6 +14,7 @@ from demsausage.app.models import (
 )
 from demsausage.app.sausage.discord import send_discord_webhook_message
 from demsausage.app.sausage.elections import clear_elections_cache
+from demsausage.app.sausage.request_ip import get_client_ip
 from demsausage.rq.jobs import task_regenerate_cached_election_data
 
 
@@ -85,14 +86,7 @@ def pre_create_historical_record_callback(sender, **kwargs):
 
     # When running in an RQ task there's no request object
     if hasattr(HistoricalRecords.thread, "request"):
-        forwarded_for = HistoricalRecords.thread.request.META["HTTP_X_FORWARDED_FOR"]
-        if ", " in forwarded_for:
-            # 123.4.5.6, 172.68.2.109
-            # Remote IP, Docker NGinx Container IP
-            remote_addr, rest = forwarded_for.split(", ")
-            history_instance.ip_address = remote_addr
-        else:
-            history_instance.ip_address = forwarded_for
+        history_instance.ip_address = get_client_ip(HistoricalRecords.thread.request)
     else:
         history_instance.ip_address = None
 
