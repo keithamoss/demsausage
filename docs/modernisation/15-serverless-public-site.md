@@ -919,7 +919,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
 - **Round 146:**
   - **Zone-wide Cloudflare settings live in one shared Terraform root, `infra/cloudflare`.** Staging and production share the `democracysausage.org` zone, and on Free each zone has one ruleset per phase (cache, transform, the one rate-limit rule), so only one root can own them. It holds the rulesets, Logpush and Access, with staging rules scoped by hostname. It's planned on every PR and applied from the `production` branch. The per-environment roots keep the AWS side and their own DNS records.
   - **CloudFront rejects direct hits:** the one CloudFront Function, attached to every behaviour, returns 403 without the secret origin header that Cloudflare adds. That keeps all traffic going through Cloudflare's cache, rate limit and Logpush. At federal scale it's about 3.2M runs, roughly US$0.12 over the free 2M.
-  - **Still open:** how CloudFront reaches the VM on DigitalOcean for the forwarded writes (the VM stays on DigitalOcean either way), and the Logpush field list (record size explained in chat).
+  - **Logpush captures every field** of the HTTP requests dataset (maintainer). How to query the logs is decided later.
+    - Size: about 3.25 kB a record raw. Victoria-size months (about 2.2M requests) come to about 7 GB, inside the free 25 GB. A federal month (about 17M) is about 55 GB, roughly US$3 over if Cloudflare bills on raw size.
+    - Stored gzipped, it's a few GB per federal month. That's cents a month in S3 kept forever.
+  - **Still open:** how the forwarded public writes reach the VM on DigitalOcean. The VM stays on DigitalOcean, and the admin site never goes through AWS.
 
 
 | Option | Per month | ~3 months |
