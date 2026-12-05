@@ -231,13 +231,11 @@ def _check_stalls_pass_the_view_serializers(fixture: str):
     create view and update_and_resubmit use for its submitter type, and check
     run-out and red-cross reports were made on polling day, as create requires.
     """
-    from unittest.mock import patch
-
     from django.utils.dateparse import parse_datetime
 
     from demsausage.app.enums import StallSubmitterType
     from demsausage.app.models import Stalls
-    from demsausage.app.sausage.elections import is_it_election_day
+    from demsausage.app.sausage.elections import get_stall_state, is_it_election_day
     from demsausage.app.serializers import (
         StallsOwnerSubmissionSerializer,
         StallsOwnerUserEditSerializer,
@@ -268,9 +266,13 @@ def _check_stalls_pass_the_view_serializers(fixture: str):
             assert data["tipoff_source"] == "other", row["pk"]
             assert data["tipoff_source_other"], row["pk"]
 
+            # Polling day where the booth is (its state, or the unofficial location's).
+            stall = Stalls.objects.select_related("election", "polling_place").get(
+                pk=row["pk"]
+            )
+            state = get_stall_state(stall.polling_place, stall.location_info)
             reported = parse_datetime(data["reported_timestamp"])
-            with patch("django.utils.timezone.now", return_value=reported):
-                assert is_it_election_day(data["election"]), row["pk"]
+            assert is_it_election_day(stall.election, state, reported), row["pk"]
 
         # Run-out and red-cross tip-offs can't be edited at all.
         if is_owner or data["submitter_type"] == StallSubmitterType.TIPOFF:
