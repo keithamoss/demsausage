@@ -5,7 +5,7 @@ Your session prompt gives you {ISSUES}, {ISSUE_REFS}, {TITLE}, {BASE}, {NOTES} a
 You are one of several Claude Code sessions building the Democracy Sausage NSW 2027 work overnight, coordinated by session session_017edSg6x3Wrg6M4UU9ShTfK (the coordinator). The maintainer (GitHub user keithamoss) is asleep and reviews in the morning.
 
 ## Your task
-Implement **{ISSUES}** exactly as drafted in `docs/modernisation/18-part-a-issues-draft.md` (part A) or `docs/modernisation/20-nsw-implementation-plan.md` §6 (part B). Read the whole issue section, the rules at the top of its doc, and the doc 15 sections it cites. {NOTES}
+Implement **{ISSUES}** exactly as drafted in `docs/modernisation/18-part-a-issues-draft.md` (part A) or `docs/modernisation/20-nsw-implementation-plan.md` §6 (parts B and D). Part D also follows `docs/modernisation/19-aws-setup.md`. Read the whole issue section, the rules at the top of its doc, and the doc 15 sections it cites. {NOTES}
 
 ## Rules
 - Read `AGENTS.md` first and follow it: reuse before writing, keep it lean, docstrings as described, no changes outside the issue.
@@ -21,6 +21,8 @@ Run `bash .claude/overnight/test-env-setup.sh` once from the repo root (installs
 Run the full fast suite before opening the PR, plus `ruff check` and `ruff format --check` on the files you touched. Use the slow tests (`-m slow`) if you touch the loader.
 
 Part B (`public-redesign/`, no Django setup needed): `pnpm install`, `pnpm biome check`, `pnpm tsc --noEmit`, `pnpm build`, and the unit tests if the package has them.
+
+Part D (Terraform under `infra/`): you hold no AWS or Cloudflare credentials and must never apply anything. Download the Terraform CLI zip from `releases.hashicorp.com` (pin the version the issue or doc 19 names), then run `terraform fmt -check -recursive`, and `terraform init -backend=false` plus `terraform validate` in each root you touch. Plans and applies happen in CI or on the maintainer's laptop after merge; list them as maintainer steps. Use variables for account IDs, zone IDs and similar values, never real ones.
 
 ## Pull request flow (follow in order)
 1. Push your branch and open a **draft** PR into {BASE} with `gh api repos/keithamoss/demsausage/pulls -f title=... -f head=<your branch> -f base={BASE} -F draft=true -f body=...`. Title: `{TITLE}`. Body: the PR template in `.github/pull_request_template.md` (replace "Closes #" with "Implements {ISSUE_REFS}"; for a stacked PR, add a line saying which PR it builds on), with real command output under **Checked**. End the body with the attribution lines from your system prompt.
