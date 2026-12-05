@@ -20,6 +20,15 @@ A folder is deleted once the folder after it is more than 24 hours old, so open 
 
 A federal-size publish takes about 7 s on a 4-core machine, most of it brotli compression. The `timings` in each publish's log line show where the time goes.
 
+## Map images
+
+Each public election's map image is at `api/0.1/map_image/{id}.png`, and the primary election's is copied to `api/0.1/current_map_image.png` (doc 15 §4.5).
+
+- Until its first successful render, an election's image is a **branded fallback card** (the logo and the election name), written by its first public publish.
+- After every public publish, the publisher queues `task_generate_election_map_screenshot`, which renders the map in Firefox and writes it through the sink. Each publish of the primary election also rewrites the current copy, so it follows a change of primary even if the render fails.
+- **A failed render keeps the last good image.** Each failure goes to Sentry and adds one to the election's `map_image_failures`; the third in a row posts one Discord message. A success resets the count. To retry, republish the election.
+- **Staging's site is behind Cloudflare Access.** The screenshot job gets through with the Access service token in `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (staging only; never log the secret). If renders fail there with "Cloudflare Access set no CF_Authorization cookie", check the token in the Access app (D6).
+
 ## Republish
 
 - **One election:** the **Republish** button in admin (Election Controls), or wait: every change queues a publish.
