@@ -19,7 +19,8 @@ The committed fixtures are this command's output (see AGENTS.md):
 import csv
 import json
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
 from django.contrib.gis.geos import Point, Polygon
@@ -58,6 +59,19 @@ STATE_BBOXES = {
     "TAS": (144.6, -43.6, 148.5, -39.6),
     "ACT": (148.76, -35.92, 149.4, -35.12),
     "NT": (129.0, -26.0, 138.0, -10.9),
+}
+# Polling hours are local. Overseas booths use Perth: every Australian zone is
+# at or ahead of it, so this keeps them on polling day in Django's TIME_ZONE.
+STATE_TIME_ZONES = {
+    "NSW": "Australia/Sydney",
+    "ACT": "Australia/Sydney",
+    "VIC": "Australia/Melbourne",
+    "QLD": "Australia/Brisbane",
+    "SA": "Australia/Adelaide",
+    "WA": "Australia/Perth",
+    "TAS": "Australia/Hobart",
+    "NT": "Australia/Darwin",
+    "Overseas": "Australia/Perth",
 }
 AUSTRALIA_BBOX = (112.0, -44.0, 154.0, -9.0)
 FIRST_POSTCODE = {
@@ -377,6 +391,26 @@ class Generator:
             for key in sorted(keys)
         }
 
+    def reported_at(self, booth, noms: dict) -> datetime:
+        """
+        When a report about `booth` came in. Run-out and red-cross reports can
+        only be made on polling day (StallsViewSet.create), so they get a time
+        between 8am and 4pm in the booth's time zone, leaving 2 hours to
+        triage before polls close; everything else comes 1-30 days earlier.
+        """
+        rng = self.rng
+        day = booth.election.election_day
+
+        if noms.get("nothing") or noms.get("run_out"):
+            local = datetime.combine(
+                day.date(),
+                time(rng.randint(8, 15), rng.randint(0, 59)),
+                ZoneInfo(STATE_TIME_ZONES[booth.state]),
+            )
+            return local.astimezone(UTC)
+
+        return _date(day, rng.randint(1, 30), rng.randint(0, 1439))
+
     def stall_text(self) -> dict:
         """Optional name, description, opening hours and website for a stall."""
         rng = self.rng
@@ -396,7 +430,7 @@ class Generator:
             ),
         }
 
-    def stall(self, booth, status, noms, text, day) -> tuple[Stalls, str]:
+    def stall(self, booth, status, noms, text) -> tuple[Stalls, str]:
         """An unsaved stall submission for `booth`, and the submitter's fake IP."""
         rng = self.rng
         self.stall_count += 1
@@ -436,7 +470,7 @@ class Generator:
             ),
         )
         # Kept aside: bulk_create overwrites auto_now_add fields on the instance.
-        stall.reported = _date(day, rng.randint(1, 30), rng.randint(0, 1439))
+        stall.reported = self.reported_at(booth, noms)
         stall.reported_timestamp = stall.reported
 
         if rng.random() < 0.5:
@@ -626,28 +660,25 @@ class Command(BaseCommand):
         noms_rows, noms_booths, noms_history = [], [], []
         stalls, stall_ips, stall_history = [], [], []
         for booth in booths:
-            day = booth.election.election_day
-
             if rng.random() < SHARE_WITH_STALL:
                 noms = generator.noms()
                 text = generator.stall_text()
-                reported = _date(day, rng.randint(1, 30), rng.randint(0, 1439))
                 noms_row = PollingPlaceNoms(
                     noms=noms,
                     favourited=rng.random() < 0.001,
                     source="Owner" if text["name"] else "Tipoff",
                     **text,
                 )
-                noms_row.reported = reported
+                noms_row.reported = generator.reported_at(booth, noms)
                 noms_rows.append(noms_row)
                 noms_booths.append(booth)
 
                 if rng.random() < SHARE_WITH_APPROVED_SUBMISSION:
-                    stall, ip = generator.stall(
-                        booth, StallStatus.APPROVED, noms, text, day
-                    )
+                    stall, ip = generator.stall(booth, StallStatus.APPROVED, noms, text)
                     stall.triaged_by = admin
-                    stall.triaged_on = stall.reported_timestamp + timedelta(hours=2)
+                    stall.triaged_on = stall.reported + timedelta(hours=2)
+                    # Approving the submission is what published the noms.
+                    noms_row.reported = stall.triaged_on
                     stalls.append(stall)
                     stall_ips.append(ip)
 
@@ -657,11 +688,11 @@ class Command(BaseCommand):
             ):
                 if rng.random() < share:
                     stall, ip = generator.stall(
-                        booth, status, generator.noms(), generator.stall_text(), day
+                        booth, status, generator.noms(), generator.stall_text()
                     )
                     if status == StallStatus.DECLINED:
                         stall.triaged_by = admin
-                        stall.triaged_on = stall.reported_timestamp + timedelta(hours=2)
+                        stall.triaged_on = stall.reported + timedelta(hours=2)
                     stalls.append(stall)
                     stall_ips.append(ip)
 
