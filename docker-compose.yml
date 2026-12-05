@@ -63,6 +63,7 @@ services:
       - ./scrapers/:/scrapers:delegated
       - ./data/:/data:delegated
       - ./electoral_boundaries/:/electoral_boundaries:delegated
+      - ./shared/:/shared:ro
     ports:
       - '8000:8000'
     env_file:

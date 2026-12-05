@@ -21,6 +21,7 @@ from demsausage.app.enums import (
 )
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.models import PollingPlaces, Stalls
+from demsausage.app.sausage.elections import get_stall_state, is_election_open
 from demsausage.app.sausage.mailgun import send_stall_approved_email
 from demsausage.app.sausage.polling_places import find_by_distance
 from demsausage.app.serializers import (
@@ -51,7 +52,7 @@ def get_pending_unofficial_stalls_queryset():
         status=StallStatus.PENDING,
         polling_place__isnull=True,
         location_info__isnull=False,
-        # Mirrors Elections.is_active()
+        # Mirrors the removed Elections.is_active() (UTC date); only lists stalls for triage.
         election__election_day__date__gte=timezone.now().date(),
     )
 
@@ -223,7 +224,9 @@ class ApproveUnofficialStallView(generics.GenericAPIView):
         if stall.polling_place is not None or stall.location_info is None:
             raise BadRequest("Stall is not an unofficial polling place submission")
 
-        if stall.election.is_active() is False:
+        if not is_election_open(
+            stall.election, get_stall_state(stall.polling_place, stall.location_info)
+        ):
             raise BadRequest("This election is no longer active")
 
         if stall.election.polling_places_loaded is True:
