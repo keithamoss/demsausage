@@ -131,8 +131,13 @@ def get_linkable_website(website: str) -> str:
 
     Example: "https://example.com" is kept; "javascript:alert(1)" gives "".
     """
-    parsed = urlparse(website.strip())
-    if parsed.scheme.lower() in ("http", "https") and parsed.netloc != "":
+    try:
+        parsed = urlparse(website.strip())
+    except ValueError:
+        # Malformed URLs such as "https://[" raise here; don't let them break the email.
+        return ""
+
+    if parsed.scheme.lower() in ("http", "https") and parsed.hostname:
         return website
     return ""
 

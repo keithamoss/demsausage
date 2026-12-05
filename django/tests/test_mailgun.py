@@ -101,7 +101,15 @@ def test_website_with_quotes_is_escaped(sent):
 
 
 @pytest.mark.parametrize(
-    "website", ["javascript:alert(1)", "ftp://example.com", "example.com", "https://"]
+    "website",
+    [
+        "javascript:alert(1)",
+        "ftp://example.com",
+        "example.com",
+        "https://",
+        "https://:80",
+        "https://[",
+    ],
 )
 def test_website_that_is_not_http_is_left_out(sent, website):
     mailgun.send_stall_submitted_email(make_stall(website=website))
