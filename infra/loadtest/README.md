@@ -27,6 +27,7 @@ Install Locust on the machine you run from (a laptop on the Pi's network, or the
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -r infra/loadtest/requirements.txt
+source .venv/bin/activate
 cd infra/loadtest
 ```
 
@@ -45,6 +46,8 @@ Add `--csv results/<name>` or `--html results/<name>.html` to any run to keep th
 ```
 locust -f reads.py --headless -u 200 -r 20 -t 5m --host https://staging.democracysausage.org
 ```
+
+Test elections are never published (doc 15 §4.1), so this reads the non-test elections staging has published (A16's backfill). If `elections.json` links no `/data/` files, every user stops with an error; publish an election first.
 
 Pass: no 5xx in the failures table. Note the error rate and the 50th, 95th and 99th percentile times per path.
 

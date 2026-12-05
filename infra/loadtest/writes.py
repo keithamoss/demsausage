@@ -24,9 +24,12 @@ class StallSubmitter(HttpUser):
 
     @task
     def submit_stall(self) -> None:
-        # Anything but 201 counts as a failure (Locust's default for >= 400).
-        self.client.post(
+        with self.client.post(
             "/api/0.1/stalls/",
             json=stall_payload(ELECTION_ID, POLLING_PLACES),
             name="POST /api/0.1/stalls/",
-        )
+            catch_response=True,
+        ) as response:
+            # Only a 201 means a stall was created; a redirect to a 200 page isn't.
+            if response.status_code != 201:
+                response.failure(f"Expected 201, got {response.status_code}")

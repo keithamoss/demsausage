@@ -57,6 +57,11 @@ class SiteVisitor(HttpUser):
         manifest = self.client.get("/data/elections.json").json()
         self.paths = data_paths(manifest)
 
+        # Test elections are never published (doc 15 §4.1), so an empty list
+        # means staging has nothing to read; stop rather than report empty runs.
+        if not self.paths:
+            raise RuntimeError("elections.json links no /data/ files to read")
+
     @task(1)
     def site(self) -> None:
         self.client.get("/", name="/")
@@ -67,6 +72,5 @@ class SiteVisitor(HttpUser):
 
     @task(6)
     def data_file(self) -> None:
-        if self.paths:
-            path = random.choice(self.paths)
-            self.client.get(path, name=stats_name(path))
+        path = random.choice(self.paths)
+        self.client.get(path, name=stats_name(path))
