@@ -28,10 +28,12 @@ jobs:
           filters: |
             django:
               - 'django/**'
+              - 'shared/**'
               - '.github/ci-test.env'
               - '.github/workflows/checks.yml'
             public-redesign:
               - 'public-redesign/**'
+              - 'shared/**'
               - 'biome.json'
               - '.github/workflows/checks.yml'
 
@@ -99,6 +101,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec biome ci .
       - run: pnpm exec knip
+      # Vitest, including the vectors in shared/. --if-present until the test script lands with B2.
+      - run: pnpm run --if-present test
       # The build script typechecks first (tsc && vite build).
       - run: pnpm build
         env:
