@@ -364,7 +364,11 @@ class Generator:
         count = _weighted(rng, NOMS_KEY_COUNT_WEIGHTS)
         keys = {"bbq"} if count > 1 or rng.random() < SHARE_ONE_KEY_IS_BBQ else set()
         while len(keys) < count:
-            keys.add(_weighted(rng, OTHER_NOMS_KEY_WEIGHTS))
+            key = _weighted(rng, OTHER_NOMS_KEY_WEIGHTS)
+            # "Run out" needs another key (_check_noms_validity), and stalls
+            # with 2+ keys always have bbq, so only a lone run_out is skipped.
+            if key != "run_out" or count > 1:
+                keys.add(key)
 
         return {
             key: (

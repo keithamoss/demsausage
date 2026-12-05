@@ -180,3 +180,16 @@ def test_federal_fixture_text_lengths_match_federal_2025(field, documented_p99):
 
     p99 = lengths[int(len(lengths) * 0.99)]
     assert p99 == pytest.approx(documented_p99, rel=0.1)
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixture_noms_pass_the_serializer_rules(fixture):
+    """Admins must be able to edit every synthetic booth's noms and stalls."""
+    from demsausage.app.serializers import PollingPlaceNomsSerializer
+
+    serializer = PollingPlaceNomsSerializer()
+    for row in load_fixture(fixture):
+        if row["model"] in ("app.pollingplacenoms", "app.stalls"):
+            serializer._check_noms_validity({"noms": row["fields"]["noms"]})
