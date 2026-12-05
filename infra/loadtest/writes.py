@@ -10,6 +10,8 @@ submits one stall every 3 seconds, so `-u 10` gives 200 a minute.
 See README.md for the environment variables and the host-file entry.
 """
 
+import os
+
 from common import env, polling_place_ids, stall_payload
 from locust import HttpUser, constant_throughput, task
 
@@ -21,6 +23,12 @@ class StallSubmitter(HttpUser):
     """Posts synthetic stalls the way the public site's forms do."""
 
     wait_time = constant_throughput(1 / 3)
+
+    def on_start(self) -> None:
+        # Locust turns off trust_env, so requests won't read REQUESTS_CA_BUNDLE
+        # itself. Use it to trust the Pi's origin certificate; verify as normal
+        # when it isn't set.
+        self.client.verify = os.environ.get("REQUESTS_CA_BUNDLE", True)
 
     @task
     def submit_stall(self) -> None:
