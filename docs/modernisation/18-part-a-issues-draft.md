@@ -40,14 +40,14 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | A12 publish-state columns | 1 | A11, A14 and the lag alarm need them |
 | A14 publisher, sinks, `elections.json` | 1 | The switchover itself |
 | A15 points and card files | 1 | The switchover itself. **Defer content-hashing:** write each version's card files in full (already on the cut list) |
-| A17 backfill (publish every past election) | 1 | Past elections, permalinks and embeds need files. **Defer `--diff`** until A16 lands |
+| A17 backfill (publish every past election) | 1 | Past elections, permalinks and embeds need files. Its `--diff` runs once A16 lands, still before the switchover |
 | A4 stall create allow-list | 1 (early, with A5) | Fixes a live hole now; changes serializers the publisher reuses, so it should land before A15/A16 |
 | A5 resubmit status | 1 (early, with A4) | Same serializers as A4; one PR |
 | A6 email escaping | 1 (early, with A10) | A live phishing risk; same send path as A10; one PR |
 | A7 constant-time checks | 1 (early) | Small and independent |
 | A9 hide `stall.source` | 1 (early) | Today's API publishes it now; the base serializer change shapes A16's compat copies, so it goes before them |
 | A10 staging allowlist and timeouts | 1 (early, with A6) | Same send path as A6 |
-| A16 compat copies and stats | 2 | **Cut list:** until it lands, Django keeps serving `/api/0.1/*` and stats. *How* after the switchover is an open item (doc 15 §10): CloudFront has no Django origin, and `backend.` allows only write routes. Stats must be live for NSW |
+| A16 compat copies and stats | **1** (round 153) | Lands before the switchover (week of 4 Jan), so nothing public needs Django reads afterwards. If it slips: a temporary CloudFront behaviour sends those GETs to `backend.` until it lands. Stats must be live for NSW |
 | A13 screenshot split and second queue | 2 | Keeps publishing fast while screenshots run; relies on the existing RQ deduplication, so there's no throttling code (round 135) |
 | A8 stall ULIDs | **3** | Only part C's edit links need them, and part C is a stretch. Today's permalinks and links keep working |
 | A2 Python 3.12 | **3** | Not needed for reads or the NSW baseline. Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2 (round 107) |
@@ -70,9 +70,9 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | 7 Dec | A0; A1 + Copilot setup + Redis swap (one PR); A19 (once the Azure query is in); A7+A20 (one PR) | Terraform bootstrap and account baseline, after the doc 19 steps |
 | 14 Dec | A4+A5; A9; A6+A10; A3+A21 (one PR each pair) | Staging buckets and CloudFront |
 | 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
-| 4 Jan | Buffer | Basic load test, a switchover dry run on staging, go/no-go |
+| 4 Jan | A16 (moved before the switchover, round 153) | Stats page and embeds on the new files; basic load test, a switchover dry run on staging, go/no-go |
 | 16-17 Jan | **Switchover** | |
-| 18 Jan to 6 Feb | A16, A13, rest of A18 | Embeds and stats page on the new files, polling-day alarms and paging, Web Vitals, sizing load test |
+| 18 Jan to 6 Feb | A13, rest of A18 | Polling-day alarms and paging, Web Vitals, sizing load test |
 | After NSW | A2, A8 | Shadow mode, extended load tests, content hashing, share card |
 
 **Dependencies:**

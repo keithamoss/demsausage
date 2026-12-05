@@ -251,7 +251,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 | Redis image | **Official `redis:6.2`**, replacing the unpullable `bitnami/redis:6.2-debian-10` (A18, early). The password config and data path change with it. |
 | Hiding a published election | **Dropped from `elections.json`**; its files expire through normal pruning. |
 | Storage writes before the switchover | **Local and staging only.** Production keeps memcached until the switchover. |
-| Backfill | **Every past election published once** before the switchover (A17), so old permalinks, Sausagelytics and embeds keep working, with the branded fallback card as each past election's map image. Its `--diff` mode (each compat file against Django's live response) waits for A16. |
+| Backfill | **Every past election published once** before the switchover (A17), so old permalinks, Sausagelytics and embeds keep working, with the branded fallback card as each past election's map image. Its `--diff` mode (each compat file against Django's live response) runs once A16 lands, before the switchover (round 153). |
 
 **NSW polling places are probably loaded about 5 weeks before polling day** (around 20 February 2027), after the switchover (round 120). Before then, stalls arrive through the usual unofficial-stalls path: admin approval creates the polling place (`stall_unofficial_views.py:257`), and its post-save signal already queues a publish (round 121). The NSW load runs on staging first, then production, the same day, with the same file. The rehearsal includes a federal-size load on staging beforehand. Fixes to loading and publishing are exempt from the freeze (round 121).
 
@@ -269,7 +269,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 - **CORS:** Django already uses `django-cors-headers` (`CORS_ALLOWED_ORIGINS` from `ALLOWED_HOSTS_AND_WHITELIST`). The public origin must be on that list and `backend.` in `ALLOWED_HOSTS`. Each JSON POST gets a preflight; set `CORS_PREFLIGHT_MAX_AGE` (browsers cap it, for example Chrome at 2 hours).
 - **Cookies:** fetch's default `credentials: 'same-origin'` sends no cookies cross-origin, so public writes carry no session and DRF's CSRF check (session-authenticated users only) doesn't apply.
 - **Client IP:** Cloudflare → nginx → Django, as today, so nginx's Cloudflare `set_real_ip_from` list and `CF-Connecting-IP` work unchanged. Part A's `get_client_ip()` (A3) makes the parsing robust to extra hops and a missing header.
-- **nginx:** one server block for `backend.`, allowing only the public write routes and returning 404 for everything else (but see 10 on reads Django still serves before A16).
+- **nginx:** one server block for `backend.`, allowing only the public write routes and returning 404 for everything else. The switchover has no Django read dependency: A16 and part B's stats page and embeds land first (round 153).
 - **Protections:** the part A fixes (mass assignment allow-list, email HTML escaping, `compare_digest` checks, resubmit status), plus **Cloudflare's one rate-limit rule on `backend.`'s write paths**. No Turnstile for NSW (round 43).
 - **Links:** edit and opt-out emails keep today's link scheme, with the constant-time check from part A.
 - **Mailgun webhook:** moves from the public hostname to the admin host before the switchover (round 63; runbook step). Part A fixes its crash on a call with no signature (`mail_management_views.py:44-56`).
@@ -495,9 +495,9 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142). In out
 | Week of 7 Dec | A0; A1 with the Copilot setup and the Redis swap; A19; A7+A20. Terraform bootstrap and account baseline after doc 19's steps. |
 | Week of 14 Dec | A4+A5; A9; A6+A10; A3+A21. Staging buckets and CloudFront. |
 | 21 Dec to 3 Jan | A12+A11, A14, A15, A17. Part B's core read path; Cloudflare rules, compat rewrites, `backend.` and Logpush. |
-| Week of 4 Jan | Buffer: basic load test, a switchover dry run on staging, go/no-go. |
+| Week of 4 Jan | A16 (moved before the switchover, round 153). Part B's stats page and embeds on the new files. Basic load test, a switchover dry run on staging, go/no-go. |
 | **16-17 Jan** | **Switchover.** If bucket 1 slips, move to 30-31 January rather than cut more. |
-| 18 Jan to 6 Feb | A16, A13, rest of A18. Embeds and stats on the new files, polling-day alarms and paging, Web Vitals, sizing load test. |
+| 18 Jan to 6 Feb | A13, rest of A18. Polling-day alarms and paging, Web Vitals, sizing load test. |
 | ~6-13 Feb | NSW submissions open. |
 | ~20 Feb | NSW polling places loaded (staging, then production). |
 | 20-21 Feb | Polling-day dress rehearsal on staging, including a federal-size load. |
@@ -510,8 +510,8 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142). In out
 - **The delivery-architect agent** reviews each piece before it's built, and its expectations go into the issue.
 
 ### 9.3 Cut list
-- **Already deferred:** content-hashed card files, shadow mode and the extended load-test scenarios, `--diff` until A16, the per-election share card (doc 18 triage).
-- **If the schedule slips** (round 68): the switchover ships with the map, cards and the site's own data only. The compat copies, stats and map images follow as soon as they're ready, served by Django until then (how is open, 10). NSW opening isn't delayed for them.
+- **Already deferred:** content-hashed card files, shadow mode and the extended load-test scenarios, the per-election share card (doc 18 triage).
+- **If the schedule slips** (round 68): the switchover ships with the map, cards and the site's own data only. The compat copies, stats and map images follow as soon as they're ready. Until then they're served by Django through a temporary CloudFront behaviour that sends those GET routes to `backend.`, whose nginx block allows them; both are removed once A16 lands (round 153). NSW opening isn't delayed for them.
 - **Must stay for NSW:** the compat copies, stats published with each publish, and the national map image.
 - **Publish speed:** if a federal-size publish can't meet the 5-15 s target, the maintainer is consulted before choosing a fallback.
 
@@ -544,7 +544,6 @@ Tabs open across the switchover still run the old code and get errors until relo
 | **Logpush on our account:** HTTP requests dataset, S3 destination, and whether a payment method is needed (round 145) | The maintainer's dashboard check (inputs §9) |
 | **Stale serving when Cloudflare can't connect at all (52x), and `max-age=0` behaviour** (round 144) | The part D staging test: cache a file, make the origin return 503, check Cloudflare serves stale for `index.html` and a short-cache file, repeat with the origin unreachable, check `max-age=0` is cached and revalidated |
 | **Brotli to gzip:** whether Cloudflare re-encodes br as gzip for gzip-only clients (round 126) | The part D staging check (either outcome is readable) |
-| **Django reads still used before A16 and B's stats and embeds land** (stats, the compat routes on the cut list, anything else the site calls through `VITE_API_BASE_URL`) | A decision on how they're served after the switchover. The `backend.` nginx block allows only write routes (round 148), and CloudFront has no Django origin. Options include allowing those GET routes on `backend.` until A16 lands, or treating A16 as bucket 1 |
 | **Stall permalinks for NSW** with A8 (ULIDs) deferred | A decision: today's permalinks use `stall_lookup/`, which becomes a 410 for the public, and no numeric lookup is published (round 58) |
 | **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
 | **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time) |

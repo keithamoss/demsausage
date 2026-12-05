@@ -396,3 +396,6 @@ The log was moved out of doc 15 (where it was §15) on 2026-12-05, verbatim. The
     - **Plan token:** read-only (zone, DNS, rulesets, Logpush, Access), stored as a repository secret and used by `terraform plan` on every PR. Agent PRs can reach it, but it can't change anything.
     - **Apply token:** the same scope with edit rights, stored in a `cloudflare-apply` GitHub Environment limited to the `staging` branch, so only post-merge applies use it.
     This matches the AWS side (a read-only plan role for PRs, apply roles trusted per branch) and keeps "agents never hold anything that can change staging or production".
+- **Round 153:**
+  - **A16 (compat copies and stats) moves before the switchover,** into the week of 4 January, along with part B's stats page and embeds on the new files. The switchover then has no Django read dependency (CloudFront has no Django origin, and `backend.` allows only write routes). A17's `--diff` runs before the switchover too.
+  - **If A16 slips:** a temporary CloudFront behaviour sends those GET routes to `backend.`, whose nginx block allows them until A16 lands. Then both are removed.
