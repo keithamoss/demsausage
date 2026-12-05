@@ -13,7 +13,6 @@ from demsausage.app.models import (
     Stalls,
 )
 from demsausage.app.sausage.discord import send_discord_webhook_message
-from demsausage.app.sausage.elections import clear_elections_cache
 from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.app.sausage.request_ip import get_client_ip
 
@@ -66,17 +65,6 @@ def regenerate_geojson_for_new_polling_place_or_noms_link(
     if instance.status == PollingPlaceStatus.ACTIVE:
         if created is True or instance.tracker.has_changed("noms") is True:
             queue_election_publish(instance.election_id)
-
-
-@receiver(post_save, sender=Elections)
-@receiver(post_delete, sender=Elections)
-def clear_elections_json(sender, instance, **kwargs):
-    # A18: post_delete sends no `created`, so it mustn't be a named parameter.
-    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
-    if kwargs.get("raw"):
-        return
-
-    clear_elections_cache()
 
 
 @receiver(post_save, sender=Elections)

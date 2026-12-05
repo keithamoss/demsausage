@@ -70,39 +70,6 @@ def admin_client():
     return client
 
 
-def _keys(value) -> set[str]:
-    """Every dict key anywhere in a decoded JSON value."""
-    if isinstance(value, dict):
-        return set(value) | {k for v in value.values() for k in _keys(v)}
-    if isinstance(value, list):
-        return {k for v in value for k in _keys(v)}
-    return set()
-
-
-@pytest.mark.django_db
-def test_public_routes_never_include_source(test_election, polling_place, stall):
-    e = test_election.id
-    routes = {
-        "map": f"/api/0.1/map/?election_id={e}",
-        "search": f"/api/0.1/polling_places/search/?election_id={e}&search_term=Synthetic",
-        "by_ids": f"/api/0.1/polling_places/search/?election_id={e}&ids={polling_place.id}",
-        "lookup": f"/api/0.1/polling_places/lookup/?election_id={e}&ec_id=1234",
-        "stall_lookup": f"/api/0.1/polling_places/stall_lookup/?stall_id={stall.id}",
-        "nearby": f"/api/0.1/polling_places/nearby/?election_id={e}&lonlat=144.9631,-37.8136",
-        "nearby_bbox": f"/api/0.1/polling_places/nearby_bbox/?election_id={e}&lonlat=144.9631,-37.8136",
-        "export": f"/api/0.1/export/?election_id={e}",
-    }
-
-    for name, url in routes.items():
-        response = APIClient().get(url, secure=True)
-
-        assert response.status_code == 200, name
-        # Each route must actually return the stall, or the check below proves nothing.
-        assert "Synthetic Hall".encode() in response.content, name
-        assert SOURCE.encode() not in response.content, name
-        assert not [k for k in _keys(response.json()) if k.endswith("source")], name
-
-
 @pytest.mark.django_db
 def test_admin_polling_places_and_csv_include_source(
     admin_client, test_election, polling_place

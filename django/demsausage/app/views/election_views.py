@@ -1,26 +1,16 @@
 import json
-from datetime import datetime, timedelta
 
-from django.core.cache import cache
 from django.db import transaction
-from django.http import HttpResponseBadRequest, HttpResponseNotFound
-from django.utils.timezone import make_aware
-from rest_framework import mixins, viewsets
+from django.http import HttpResponseNotFound
+from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.views import APIView
 from rq.job import Job
 
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.models import Elections
-from demsausage.app.permissions import AnonymousOnlyGET
-from demsausage.app.renderers import PNGRenderer
-from demsausage.app.sausage.elections import (
-    get_default_election,
-    get_elections_cache_key,
-)
 from demsausage.app.sausage.loader import RollbackPollingPlaces
 from demsausage.app.sausage.polling_places import data_quality
 from demsausage.app.sausage.publishing import queue_election_publish
@@ -30,14 +20,8 @@ from demsausage.app.serializers import (
     ElectionsSerializer,
     ElectionsStatsSerializer,
 )
-from demsausage.rq.jobs import (
-    task_generate_election_map_screenshot,
-)
 from demsausage.rq.jobs_loader import task_refresh_polling_place_data
 from demsausage.rq.rq_utils import get_redis_connection
-from demsausage.util import make_logger
-
-logger = make_logger(__name__)
 
 
 class ElectionsViewSet(viewsets.ModelViewSet):
@@ -53,50 +37,6 @@ class ElectionsViewSet(viewsets.ModelViewSet):
         if self.action == "create":
             return ElectionsCreationSerializer
         return super(ElectionsViewSet, self).get_serializer_class()
-
-    @action(
-        detail=False,
-        methods=["get", "delete"],
-        permission_classes=(AnonymousOnlyGET,),
-        serializer_class=ElectionsSerializer,
-    )
-    def public(self, request, format=None):
-        """
-        Retrieve a list of all publicly visible elections that have been, or will be, available.
-        """
-        cache_key = get_elections_cache_key()
-
-        if request.method == "GET":
-            serializer = ElectionsSerializer(
-                Elections.objects.filter(is_hidden=False).order_by("-election_day"),
-                many=True,
-            )
-
-            cache.set(cache_key, json.dumps(serializer.data))
-            return Response(serializer.data)
-
-        elif request.method == "DELETE":
-            cache.delete(cache_key)
-            return Response()
-
-    @action(
-        detail=False,
-        methods=["get"],
-        permission_classes=(AnonymousOnlyGET,),
-        serializer_class=ElectionsSerializer,
-    )
-    def upcoming(self, request, format=None):
-        """
-        Retrieve a list of all elections coming up in the near future.
-        """
-        serializer = ElectionsSerializer(
-            Elections.objects.filter(is_hidden=True, is_test=False)
-            .filter(election_day__lte=make_aware(datetime.now()) + timedelta(weeks=12))
-            .order_by("-election_day"),
-            many=True,
-        )
-
-        return Response(serializer.data)
 
     @action(
         detail=True,
@@ -189,7 +129,7 @@ class ElectionsViewSet(viewsets.ModelViewSet):
         rollback.collects_logs()
         return Response({})
 
-    @action(detail=True, methods=["get"], permission_classes=(AllowAny,))
+    @action(detail=True, methods=["get"], permission_classes=(IsAuthenticated,))
     def stats(self, request, pk=None, format=None):
         stats = get_sausagelytics(self.get_object())
         if stats is None:
@@ -205,74 +145,3 @@ class ElectionsViewSet(viewsets.ModelViewSet):
 
         report = data_quality(election)
         return Response({"report": report})
-
-
-def _default_map_image_response():
-    try:
-        with open("/app/demsausage/static_maps/federal_2019_australia.png", "rb") as f:
-            return Response(f.read())
-    except OSError:
-        logger.exception("Could not read the default election map image")
-        return HttpResponseBadRequest()
-
-
-class ElectionMapStaticImageCurrentDefaultElectionViewSet(APIView):
-    permission_classes = (AllowAny,)
-    queryset = Elections.objects
-    renderer_classes = (PNGRenderer,)
-
-    # A screenshot of the default election (i.e. the current active primary election) for use where no specific election needs to be shown
-    def get(self, request):
-        # We've gotten past the NGINX caching layer, so we can assume there's nothing in memcached right now
-
-        primaryElection = get_default_election()
-        if primaryElection is not None:
-            # So let's fire off a job to cache an image for this election...
-            task_generate_election_map_screenshot.delay(election_id=primaryElection.id)
-
-        # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
-        # A24: also when no election is primary, rather than returning nothing.
-        return _default_map_image_response()
-
-    # We were seeing a fair number of HEAD requests for the default map image.
-    # (Presumably from the crawlers building the social previews? Or someother bot doing things there?)
-    # Not sure why it was only the default and not a specific election. I guess because the homepage uses
-    # the default map image?
-    # Anyway, this is a hacky fix for that.
-    # Couldn't find a good way to make the old ElectionMapStaticImageViewSet.list() route respond to HEAD
-    # requests, so this is the workaround.
-    # I guess we could also have done it in NGINX by terminating there and returning a 200 OK? Meh.
-    def head(self, request):
-        return Response()
-
-
-class ElectionMapStaticImageViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """
-    Retrieve a static embeddable image of an election map.
-    """
-
-    queryset = Elections.objects
-    renderer_classes = (PNGRenderer,)
-    permission_classes = (AllowAny,)
-
-    # A screenshot of a specific election
-    def retrieve(self, request, pk=None, format=None):
-        # We've gotten past the NGINX caching layer, so we can assume there's nothing in memcached right now
-        # So let's fire off a job to cache an image for this election...
-        task_generate_election_map_screenshot.delay(election_id=pk)
-
-        # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
-        return _default_map_image_response()
-
-    # Hacky hacky...make this all work better
-    def list(self, request, format=None):
-        # We've gotten past the NGINX caching layer, so we can assume there's nothing in memcached right now
-
-        primaryElection = get_default_election()
-        if primaryElection is not None:
-            # So let's fire off a job to cache an image for this election...
-            task_generate_election_map_screenshot.delay(election_id=primaryElection.id)
-
-        # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
-        # A24: also when no election is primary, rather than returning nothing.
-        return _default_map_image_response()

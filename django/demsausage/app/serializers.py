@@ -344,7 +344,7 @@ class ElectionsStatsSerializer(ElectionsSerializer):
         is_inactive = not is_election_active(obj)
 
         if is_inactive:
-            # Assumes deployment restarts Memcached, clearing stale stats payloads.
+            # A25: Django's local-memory cache, so a deploy (a restart) clears it.
             cached = cache.get(get_election_stats_cache_key(obj.id))
             if cached is not None:
                 return cached
