@@ -917,7 +917,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
     - **Storage either way:** a dedicated log bucket, gzipped, moved to Glacier Instant Retrieval after 90 days, never expired. Victoria 2026 was 2.19M requests, so a few GB a year even with a federal election: cents a month.
     - **Privacy:** keeping IPs forever goes against round 36's "IP retention as a post-NSW privacy item". The privacy policy should say access logs, including IP addresses, are kept indefinitely.
 - **Round 146:**
-  - **Zone-wide Cloudflare settings live in one shared Terraform root, `infra/cloudflare`.** Staging and production share the `democracysausage.org` zone, and on Free each zone has one ruleset per phase (cache, transform, the one rate-limit rule), so only one root can own them. It holds the rulesets, Logpush and Access, with staging rules scoped by hostname. It's planned on every PR and applied from the `production` branch. The per-environment roots keep the AWS side and their own DNS records.
+  - **Zone-wide Cloudflare settings live in one shared Terraform root, `infra/cloudflare`.** Staging and production share the `democracysausage.org` zone, and on Free each zone has one ruleset per phase (cache, transform, the one rate-limit rule), so only one root can own them. It holds the rulesets, Logpush and Access, with staging rules scoped by hostname. It's planned on every PR and applied from the `staging` branch (round 151). The per-environment roots keep the AWS side and their own DNS records.
   - **CloudFront rejects direct hits:** the one CloudFront Function, attached to every behaviour, returns 403 without the secret origin header that Cloudflare adds. That keeps all traffic going through Cloudflare's cache, rate limit and Logpush. At federal scale it's about 3.2M runs, roughly US$0.12 over the free 2M.
   - **Logpush captures every field** of the HTTP requests dataset (maintainer). How to query the logs is decided later.
     - Size: about 3.25 kB a record raw. Victoria-size months (about 2.2M requests) come to about 7 GB, inside the free 25 GB. A federal month (about 17M) is about 55 GB, roughly US$3 over if Cloudflare bills on raw size.
@@ -945,6 +945,17 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Terraform auto-applies on merge for both staging and production,** including the shared Cloudflare root (applied from `production`). Plans run on every PR, so review happens there.
   - **The VM's IAM keys:** one per environment, each scoped to that environment's data bucket and queue. Terraform creates the IAM users, and the maintainer creates each key by hand so it never sits in Terraform state. The key is stored in the VM's existing secrets env file, never in the repo. It's rotated after NSW and on any suspected leak (a runbook step).
   - **`prevent_destroy` on the data bucket and the access-log bucket** (maintainer). Production auto-applies, so a plan that would delete either one fails instead. Removing one on purpose means first editing the lifecycle setting in a reviewed PR.
+- **Round 151: testing Cloudflare rule changes on staging within the one zone.** A subdomain can't be its own zone on Free (Enterprise only, Cloudflare docs checked 2026-12-05), and the maintainer doesn't want a second domain for staging.
+  - **The shared Cloudflare rules stay environment-neutral plumbing.** Everything that varies by environment lives in each environment's own AWS root:
+    - caching is set by origin headers;
+    - rewrites, deep links and 410s are in the CloudFront Function;
+    - writes go straight to `backend.`.
+    The zone holds one cache rule, the secret-header transform rule, the one rate-limit rule (covering `backend.` and `staging-backend.`), the `www` redirect, the disabled "pause submissions" rule, Logpush and Access. Each rule names its hostnames in its expression.
+  - **The shared `infra/cloudflare` root is applied from the `staging` branch** (changes round 146's "applied from `production`").
+  - **Rule changes roll out by hostname, in two PRs:**
+    1. Add the new version scoped to staging's hostname only; production keeps the old one.
+    2. Once it works on staging, widen it to production's hostname and remove the old version.
+  - **One rule to remember:** a widened Cloudflare change goes live when its PR merges to `staging`, so it mustn't depend on site or backend code that hasn't reached production yet.
 
 
 | Option | Per month | ~3 months |
