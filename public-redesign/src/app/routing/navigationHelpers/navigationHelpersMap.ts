@@ -65,6 +65,39 @@ export const addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace = (
 	}
 };
 
+/**
+ * Put the map's view in the URL once the map stops moving.
+ *
+ * While a drawer (search results or a booth's card) is open it covers the map, so the move is the first draw
+ * settling the URL's view, for example `z12` becoming `z12.00000`. The drawer's route is kept and the URL
+ * replaced; going to the map route here bounced direct `/search/by_ids/` and booth links to the map (B5).
+ * Otherwise the user moved the map, and the map route gets a new history entry, as before.
+ *
+ * @param params - The route's params.
+ * @param navigate - The router's `navigate`.
+ * @param pathname - The current URL path.
+ * @param lastMatchedRoutePath - The matched route's path, from `useCurrentPath()`.
+ * @param view - The map's view.
+ */
+export const navigateToMapViewAfterMove = (
+	params: Params<string>,
+	navigate: NavigateFunction,
+	pathname: string,
+	lastMatchedRoutePath: string | undefined,
+	view: View,
+) => {
+	const mapViewString = createMapViewURLPathComponent(view);
+	if (mapViewString === undefined || pathname.includes(mapViewString) === true) {
+		return;
+	}
+
+	if (pathname.includes('/search/') === true || pathname.includes('/polling_places/') === true) {
+		addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace(params, navigate, lastMatchedRoutePath, view);
+	} else {
+		navigateToMapWithoutUpdatingTheView(params, navigate, mapViewString);
+	}
+};
+
 export const navigateToMapAndUpdateMapWithNewView = (
 	params: Params<string>,
 	navigate: NavigateFunction,
