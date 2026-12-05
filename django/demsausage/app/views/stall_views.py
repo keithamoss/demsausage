@@ -33,10 +33,10 @@ from demsausage.app.serializers import (
     PendingStallsSerializer,
     PollingPlaceNomsSerializer,
     StallsManagementSerializer,
-    StallsOwnerManagementSerializer,
+    StallsOwnerSubmissionSerializer,
     StallsOwnerUserEditSerializer,
     StallsSerializer,
-    StallsTipOffManagementSerializer,
+    StallsTipOffSubmissionSerializer,
     StallsTipOffUserEditSerializer,
 )
 from demsausage.app.views.stall_unofficial_views import (
@@ -82,9 +82,9 @@ class StallsViewSet(viewsets.ModelViewSet):
                     StallSubmitterType.TIPOFF_RUN_OUT,
                     StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
                 ]:
-                    serializer = StallsTipOffManagementSerializer(data=request.data)
+                    serializer = StallsTipOffSubmissionSerializer(data=request.data)
                 elif request.data["submitter_type"] == StallSubmitterType.OWNER:
-                    serializer = StallsOwnerManagementSerializer(data=request.data)
+                    serializer = StallsOwnerSubmissionSerializer(data=request.data)
                 else:
                     raise BadRequest(
                         f"Unhandled submitter_type '{request.data['submitter_type']}'"
@@ -107,7 +107,8 @@ class StallsViewSet(viewsets.ModelViewSet):
 
             if serializer is not None:
                 if serializer.is_valid() is True:
-                    serializer.save()
+                    # A4: every new submission waits for a moderator.
+                    serializer.save(status=StallStatus.PENDING)
 
                     send_stall_submitted_email(
                         Stalls.objects.get(id=serializer.instance.id)
@@ -164,14 +165,14 @@ class StallsViewSet(viewsets.ModelViewSet):
         del data["token"]
         del data["signature"]
 
-        if stall.status == StallStatus.APPROVED or stall.status == StallStatus.DECLINED:
-            data["status"] = StallStatus.PENDING
-
         data["owner_edit_timestamp"] = datetime.now(pytz.utc)
 
         serializer = self.get_serializer_class()(stall, data, partial=True)
         if serializer.is_valid() is True:
-            serializer.save()
+            # A5: a resubmitted stall always goes back to Pending for review.
+            # Approved and Declined stalls moved to Pending before; Pending ones
+            # stay Pending. `status` is read-only, so the client can't set it.
+            serializer.save(status=StallStatus.PENDING)
 
             send_stall_edited_email(Stalls.objects.get(id=stall.id))
             return Response({})
