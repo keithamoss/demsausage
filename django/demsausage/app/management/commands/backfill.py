@@ -237,9 +237,14 @@ def diff_compat_copies(sink: Sink) -> dict:
             row.pop("stall_source", None)
         compare(export_key, _api_json_bytes(rows), sink.get(export_key))
 
-        # The stats view's response is copied as it is; a 404 means no copy.
-        response = _live_response(f"/api/0.1/elections/{election.id}/stats/")
-        stats = response.content if response.status_code == 200 else None
+        # The stats view's response is copied as it is; a 404 means no copy,
+        # and so does a stats error (the view's 500): the publish then writes
+        # none either (_build_stats()).
+        try:
+            response = _live_response(f"/api/0.1/elections/{election.id}/stats/")
+            stats = response.content if response.status_code == 200 else None
+        except Exception:
+            stats = None
         compare(stats_key, stats, sink.get(stats_key))
 
     key = publish_keys.COMPAT_ELECTIONS_PUBLIC

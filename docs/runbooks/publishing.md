@@ -60,7 +60,7 @@ Before the switchover (it's on the go/no-go list), check the `/api/0.1` copies a
 ```
 python manage.py backfill --sink s3 --diff
 ```
-- Publishes nothing, so the worker can keep running; run it after the backfill, with no publishes pending, or a newer change shows up as a difference. `--sink` must still match `PUBLISH_SINK`.
+- Publishes nothing, so the worker can keep running, but the live map, export and election list views it calls write their responses into memcached as they always do (a federal-size run can evict other entries); run it after the backfill, with no publishes pending, or a newer change shows up as a difference. `--sink` must still match `PUBLISH_SINK`.
 - For each public election it reads `map/{id}.json`, `export/{id}.json` and `elections/{id}/stats.json` from the sink and compares each, byte for byte, with the live view's response; then `elections/public.json` and `elections/upcoming.json`. A hidden or test election's map, export or stats copy is reported as `unexpected`. Map images aren't compared.
 - The documented differences are ignored: booths in id order, no `stall_source`, no test elections in `public`, and `upcoming` is compared only on hidden elections from today (Perth) to 12 weeks out (the view has no lower bound, the copy no upper one).
 - Prints a JSON report (indented; one line with `--json`): `files_compared` and `differences`, each with the `key` and `missing`, `unexpected` or `changed`. A changed file lists up to 20 changed paths (such as `features[id=12].properties.stall`) and the full count; it never prints values. A changed file with no paths has the same JSON rendered differently. The command exits non-zero if anything differs; explain each difference in the rehearsal notes.

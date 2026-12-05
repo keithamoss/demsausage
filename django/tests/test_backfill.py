@@ -191,3 +191,12 @@ def test_diff_compares_upcoming_on_the_elections_both_list(sink):
             "paths": [f"[id={HIDDEN}].name", f"[id={HIDDEN}].name_url_safe"],
         }
     ]
+
+
+def test_diff_expects_no_stats_copy_where_stats_fail(sink):
+    with patch(
+        "demsausage.app.sausage.sausagelytics.FederalSausagelytics.get_stats",
+        side_effect=ZeroDivisionError,
+    ):
+        backfill()
+        assert diff()["differences"] == []
