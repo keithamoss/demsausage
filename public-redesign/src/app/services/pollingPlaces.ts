@@ -1,6 +1,11 @@
 import { createEntityAdapter } from '@reduxjs/toolkit';
+import { selectElectionById } from '../../features/elections/electionsSlice';
 import type { IPollingPlace } from '../../features/pollingPlaces/pollingPlacesInterfaces';
+import type { RootState } from '../store';
 import { api } from './api';
+import { fetchPollingPlaceFromCardFile } from './cardFiles';
+import { findNearbyFeatures } from './nearby';
+import { loadPointsFile } from './publishedData';
 
 export const pollingPlacesAdapter = createEntityAdapter<IPollingPlace>();
 
@@ -9,11 +14,32 @@ export { initialState as initialPollingPlacesState };
 
 export const pollingPlacesApi = api.injectEndpoints({
 	endpoints: (builder) => ({
+		// Nearby search, from the points file and the card files rather than `polling_places/nearby/` (B6).
+		// The election comes from the loaded elections list, as the search page already has it.
 		getPollingPlaceByLatLonLookup: builder.query<IPollingPlace[], { electionId: number; lon: number; lat: number }>({
-			query: ({ electionId, lon, lat }) => ({
-				url: 'polling_places/nearby/',
-				params: { election_id: electionId, lonlat: `${lon},${lat}` },
-			}),
+			queryFn: async ({ electionId, lon, lat }, { getState }) => {
+				const election = selectElectionById(getState() as RootState, electionId);
+				const points = await loadPointsFile(election.files.points);
+				if ('error' in points) {
+					return points;
+				}
+
+				const results = await Promise.all(
+					findNearbyFeatures(points.data.features, lon, lat).map(({ feature }) =>
+						fetchPollingPlaceFromCardFile(election, feature),
+					),
+				);
+
+				// Any card that failed fails the search, which shows today's "hit a snag" message.
+				const pollingPlaces: IPollingPlace[] = [];
+				for (const result of results) {
+					if ('error' in result) {
+						return result;
+					}
+					pollingPlaces.push(result.data);
+				}
+				return { data: pollingPlaces };
+			},
 		}),
 		getPollingPlaceByUniqueDetailsLookup: builder.query<
 			IPollingPlace,
