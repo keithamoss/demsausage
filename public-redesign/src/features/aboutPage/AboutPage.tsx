@@ -172,7 +172,7 @@ export default function AboutPage() {
 				{/* B13 (rounds 82, 145, 156): say plainly what's collected and kept. */}
 				<Question id="privacy">Privacy</Question>
 				<Answer>
-					<p>Democracy Sausage is run by volunteers. This is what we collect, why, and how long we keep it.</p>
+					<p>Democracy Sausage is run by volunteers. This is what we collect and why.</p>
 					<p>
 						<strong>Access logs.</strong> Cloudflare, which delivers this site, logs every request: your IP address, the
 						page you asked for, the page that sent you here, your browser and the time. Our own server logs stall
@@ -187,7 +187,9 @@ export default function AboutPage() {
 					</p>
 					<p>
 						<strong>Errors.</strong> When something breaks, the site and our server send an error report to Sentry: the
-						page, your browser and device, and what went wrong. Sentry also measures how fast some pages load.
+						page, your browser and device, and what went wrong. Reports from our server also include your IP address,
+						and can include what you submitted. If the site asks, you can add your name and email address to a report.
+						Sentry also measures how fast some pages load.
 					</p>
 					<p>
 						<strong>Adding a stall or a tip-off.</strong> We store what you enter, your email address and the IP address
@@ -201,8 +203,8 @@ export default function AboutPage() {
 						opt-out link.
 					</p>
 					<p>
-						We don't sell your personal information or give it to anyone else. Sites that show our stall data get the
-						stall details only, never anything about you. Questions? Email us at{' '}
+						Apart from the services named above, we don't sell or give your personal information to anyone. Sites that
+						show our stall data get the stall details only, never anything about you. Questions? Email us at{' '}
 						<a href="mailto:help@democracysausage.org">help@democracysausage.org</a>.
 					</p>
 				</Answer>

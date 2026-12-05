@@ -84,7 +84,7 @@ export default function AddStallFormPrivacyNotice() {
 				<br />
 				<br />
 				{/* A new tab, so following the link doesn't lose what's typed into the form. */}
-				More on what we collect and how long we keep it:{' '}
+				More on what we collect and keep:{' '}
 				<a href="/about#privacy" target="_blank" rel="noreferrer">
 					Privacy, on our About page
 				</a>
