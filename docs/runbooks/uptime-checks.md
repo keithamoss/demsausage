@@ -24,7 +24,7 @@ In the Cronitor dashboard, for each new check:
 3. **Schedule:** every 5 minutes.
 4. **Assertions:**
    - all checks: response status code is `200`;
-   - `elections.json`: the body is valid JSON. If the assertion list has no "valid JSON" option, use a JSON assertion on the first entry (for example `$[0].id` exists), or the body contains `"id"`;
+   - `elections.json`: the body is valid JSON. If the assertion list has no "valid JSON" option, use a JSON assertion on the first entry (for example `$[0].id` exists), or the body contains `"id"`.
 5. **Name:** `elections.json`, `backend health`. Use the same names in the Discord alerts so they're recognisable on a lock screen.
 6. **Notify:** the existing Discord integration (the one the map image check uses).
 7. Save, and confirm the first run passes.
