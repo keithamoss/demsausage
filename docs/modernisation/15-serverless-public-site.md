@@ -392,7 +392,7 @@ On the Free plan, Cloudflare's Origin Rules can only override the destination po
   
   It's unit-tested in CI and can be tested against AWS with `aws cloudfront test-function`. 2M invocations a month are free, then US$0.10 a million; federal scale is about 3.2M.
 - **Custom error response:** origin 404s get the branded `404.html` with a 404 status (round 152). The function's own 403s and 410s aren't affected.
-- **CloudFront standard logs** go to S3 and are kept 30 days, as an origin-debugging aid (round 145). They see only Cloudflare's cache misses, and their client IP is Cloudflare's edge.
+- **CloudFront standard logs** go to S3 and are kept 30 days, as an origin-debugging aid (round 145). They see only Cloudflare's cache misses. Their client IP is Cloudflare's edge, but the visitor's IP is in the `X-Forwarded-For` field, so they hold visitor IPs too.
 
 **Cloudflare cache rules respect origin headers** (round 143), with "use Cache-Control if present, bypass if not", so a file missing its header goes uncached to CloudFront, which is safe. **Cloudflare honours `stale-if-error` and `stale-while-revalidate` on every plan** for origin 500, 502, 503 and 504 (round 144). Two things turn that off and are avoided: **Always Online** (Terraform turns it off explicitly) and the directives listed in 4.1. Whether stale serving also covers Cloudflare failing to connect at all (52x) isn't documented; the staging test in 10 settles it.
 
