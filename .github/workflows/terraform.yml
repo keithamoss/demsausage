@@ -1,0 +1,325 @@
+# Terraform for infra/ (doc 20 D3; doc 15 §7.4). A plan on every PR, and an
+# apply on merge: staging-side roots from `staging`, in order, and
+# infra/envs/production from `production`. infra/README.md explains the layout.
+name: Terraform
+
+on:
+  pull_request:
+    branches: [staging, production]
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [staging, production]
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  # Roots that read another root's state (terraform_remote_state) take the
+  # bucket as `var.state_bucket`. Roots without that variable ignore it.
+  TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+
+jobs:
+  # Which roots this PR or push touches, as names under infra/ ("account",
+  # "envs/staging", ...). A root is any directory under infra/ with .tf files,
+  # except infra/modules, so new roots are picked up without editing this file.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      roots: ${{ steps.roots.outputs.roots }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      # Checks every root and module in one go, fork PRs included.
+      - name: terraform fmt
+        if: github.event_name == 'pull_request'
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: Find changed roots
+        id: roots
+        env:
+          FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          TO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          changed=$(git diff --name-only "$FROM...$TO")
+          echo "Changed files:"
+          echo "$changed"
+
+          # A change to this workflow runs every root, so the change itself is tested.
+          all=false
+          if grep -qx '.github/workflows/terraform.yml' <<<"$changed"; then
+            all=true
+          fi
+
+          # Modules changed: infra/modules/<name>/...
+          modules=$(grep -oE '^infra/modules/[^/]+' <<<"$changed" | cut -d/ -f3 | sort -u || true)
+
+          roots=()
+          for dir in $(find infra -name '*.tf' -not -path 'infra/modules/*' -not -path '*/.terraform/*' -printf '%h\n' | sort -u); do
+            hit=$all
+            if grep -q "^$dir/" <<<"$changed"; then
+              hit=true
+            fi
+            # A root uses a module when its source path ends in modules/<name>.
+            for module in $modules; do
+              if grep -qE "source *= *\"[./]*/modules/$module\"" "$dir"/*.tf; then
+                hit=true
+              fi
+            done
+            if [ "$hit" = true ]; then
+              roots+=("${dir#infra/}")
+            fi
+          done
+
+          json=$(printf '%s\n' "${roots[@]}" | jq -R . | jq -sc 'map(select(. != ""))')
+          echo "Roots: $json"
+          echo "roots=$json" >> "$GITHUB_OUTPUT"
+
+  # fmt (above), validate and plan for each changed root, with the read-only
+  # `plan` role. Fork PRs get no OIDC token, so they stop after validate.
+  plan:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.roots != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        root: ${{ fromJSON(needs.changes.outputs.roots) }}
+    concurrency:
+      group: terraform-plan-${{ github.event.pull_request.number }}-${{ matrix.root }}
+      # Not cancelled mid-run: a killed plan can leave its state lock behind.
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infra/${{ matrix.root }}
+    env:
+      ROOT: ${{ matrix.root }}
+      # Only infra/cloudflare gets the read-only Cloudflare token (doc 19 §9).
+      CLOUDFLARE_API_TOKEN: ${{ matrix.root == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN_PLAN || '' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: terraform validate
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Should this root plan?
+        id: check
+        env:
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          skip=""
+          if [ "$FORK" = true ]; then
+            skip="fork PRs get no OIDC token, so there's no plan."
+          elif [ "$ROOT" = bootstrap ]; then
+            skip="infra/bootstrap is applied by hand from the maintainer's laptop (infra/bootstrap/README.md)."
+          elif [ "$ROOT" = cloudflare ] && [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            skip="the repository secret CLOUDFLARE_API_TOKEN_PLAN isn't set yet (doc 19 §9)."
+          fi
+          if [ -n "$skip" ]; then
+            echo "::notice title=infra/$ROOT not planned::Skipped: $skip"
+            echo "### \`infra/$ROOT\`: not planned" >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipped: $skip" >> "$GITHUB_STEP_SUMMARY"
+            echo "plan=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "plan=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        if: steps.check.outputs.plan == 'true'
+        with:
+          role-to-assume: ${{ vars.PLAN_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: terraform plan
+        if: steps.check.outputs.plan == 'true'
+        run: |
+          terraform init -reconfigure -backend-config="bucket=$TF_VAR_state_bucket"
+          terraform plan -lock-timeout=10m -no-color -out=tfplan
+          terraform show -no-color tfplan > plan.txt
+
+          {
+            echo "### \`infra/$ROOT\`"
+            grep -E '^(Plan:|No changes\.)' plan.txt || echo "See the full plan."
+            echo
+            echo "<details><summary>Full plan</summary>"
+            echo
+            echo '```'
+            cat plan.txt
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Applies on push to staging, in order: account -> cloudflare -> envs/staging.
+  # Each runs only if its root changed, and a failure stops the ones after it.
+  apply-account:
+    needs: changes
+    if: github.ref == 'refs/heads/staging' && contains(fromJSON(needs.changes.outputs.roots), 'account')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: terraform-apply-account
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infra/account
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: terraform apply
+        run: |
+          terraform init -backend-config="bucket=$TF_VAR_state_bucket"
+          terraform apply -auto-approve -lock-timeout=10m
+
+  # The only job that names cloudflare-apply, so the only one that gets the
+  # Cloudflare edit token. Its OIDC subject is the environment one, which
+  # apply-staging trusts (D1, round 158).
+  apply-cloudflare:
+    needs: [changes, apply-account]
+    if: >-
+      !cancelled() && !failure()
+      && github.ref == 'refs/heads/staging'
+      && contains(fromJSON(needs.changes.outputs.roots), 'cloudflare')
+    runs-on: ubuntu-latest
+    environment: cloudflare-apply
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: terraform-apply-cloudflare
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infra/cloudflare
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Is the Cloudflare token set?
+        id: check
+        working-directory: .
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            msg="the cloudflare-apply environment secret CLOUDFLARE_API_TOKEN isn't set yet (doc 19 §9)."
+            echo "::notice title=infra/cloudflare not applied::Skipped: $msg"
+            echo "### \`infra/cloudflare\`: not applied" >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipped: $msg" >> "$GITHUB_STEP_SUMMARY"
+            echo "apply=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "apply=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7.0.1
+        if: steps.check.outputs.apply == 'true'
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        if: steps.check.outputs.apply == 'true'
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        if: steps.check.outputs.apply == 'true'
+        with:
+          role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: terraform apply
+        if: steps.check.outputs.apply == 'true'
+        run: |
+          terraform init -backend-config="bucket=$TF_VAR_state_bucket"
+          terraform apply -auto-approve -lock-timeout=10m
+
+  apply-staging:
+    needs: [changes, apply-account, apply-cloudflare]
+    if: >-
+      !cancelled() && !failure()
+      && github.ref == 'refs/heads/staging'
+      && contains(fromJSON(needs.changes.outputs.roots), 'envs/staging')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: terraform-apply-envs-staging
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infra/envs/staging
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: terraform apply
+        run: |
+          terraform init -backend-config="bucket=$TF_VAR_state_bucket"
+          terraform apply -auto-approve -lock-timeout=10m
+
+  apply-production:
+    needs: changes
+    if: github.ref == 'refs/heads/production' && contains(fromJSON(needs.changes.outputs.roots), 'envs/production')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: terraform-apply-envs-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infra/envs/production
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.APPLY_PRODUCTION_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: terraform apply
+        run: |
+          terraform init -backend-config="bucket=$TF_VAR_state_bucket"
+          terraform apply -auto-approve -lock-timeout=10m
