@@ -2,7 +2,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import appReducer from '../../features/app/appSlice';
 import { api } from './api';
-import { isDataVersionPruned } from './cardFiles';
+import { isCardFileVersionPruned } from './cardFiles';
 import { electionsApi } from './elections';
 import { findNearbyFeatures } from './nearby';
 import { pollingPlacesApi } from './pollingPlaces';
@@ -126,7 +126,7 @@ describe('getPollingPlaceByLatLonLookup', () => {
 		const { error } = await request;
 
 		expect(error).toMatchObject({ status: 'CUSTOM_ERROR', error: 'CARD_FILE_ERROR' });
-		expect(isDataVersionPruned(error)).toBe(false);
+		expect(isCardFileVersionPruned(error)).toBe(false);
 	});
 
 	it.each([
@@ -152,6 +152,6 @@ describe('getPollingPlaceByLatLonLookup', () => {
 			}),
 		);
 
-		expect(isDataVersionPruned(error)).toBe(true);
+		expect(isCardFileVersionPruned(error)).toBe(true);
 	});
 });

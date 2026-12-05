@@ -2,7 +2,7 @@ import { Alert, AlertTitle, Button } from '@mui/material';
 import type { SerializedError } from '@reduxjs/toolkit';
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import type React from 'react';
-import { isDataVersionPruned } from '../../app/services/cardFiles';
+import { isCardFileVersionPruned } from '../../app/services/cardFiles';
 
 interface Props {
 	/** The lookup query's error. Nothing is shown while it's undefined. */
@@ -28,7 +28,7 @@ export default function PollingPlaceLoadError(props: Props) {
 	}
 
 	// The tab's data version has been pruned: only a reload gets the current one.
-	if (isDataVersionPruned(error)) {
+	if (isCardFileVersionPruned(error)) {
 		return (
 			<Alert
 				severity="info"
