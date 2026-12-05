@@ -1,0 +1,48 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"ignoreFiles": [
+		"src/app/localStorage.ts",
+		"src/features/addStall/addStallStallForm/addStallExistingSubmissionWarning.tsx",
+		"src/features/icons/fontawesome/facebook.tsx",
+		"src/features/icons/fontawesome/instagram.tsx",
+		"src/features/icons/fontawesome/twitter.tsx",
+		"src/features/map/upcomingElection/upcomingElections.tsx"
+	],
+	"ignoreDependencies": [
+		"@mui/lab",
+		"@testing-library/dom",
+		"@testing-library/jest-dom",
+		"@testing-library/react",
+		"@testing-library/user-event",
+		"@types/react-helmet-async",
+		"@types/react-redux",
+		"@types/react-router-dom",
+		"@types/recompose",
+		"@vitejs/plugin-react"
+	],
+	"ignoreIssues": {
+		"src/app/forms/stallForm.ts": ["exports"],
+		"src/app/routing/navigationHelpers/navigationHelpers.ts": ["exports"],
+		"src/app/routing/navigationHelpers/navigationHelpersMap.ts": ["exports"],
+		"src/app/services/electionsStats.ts": ["types"],
+		"src/app/services/mapbox.ts": ["exports"],
+		"src/app/services/pollingPlaces.ts": ["exports"],
+		"src/app/services/rtkQueryErrorReporting.ts": ["exports"],
+		"src/app/services/stalls.ts": ["exports", "types"],
+		"src/app/store.ts": ["types"],
+		"src/app/ui/theme.ts": ["exports", "duplicates"],
+		"src/app/utils.ts": ["exports"],
+		"src/features/addStall/AddStall.tsx": ["exports"],
+		"src/features/app/appSlice.ts": ["exports", "types"],
+		"src/features/elections/electionHelpers.ts": ["exports"],
+		"src/features/elections/electionsSlice.ts": ["exports"],
+		"src/features/icons/iconHelpers.tsx": ["exports"],
+		"src/features/map/mapHelpers.ts": ["exports", "types"],
+		"src/features/pollingPlaces/pollingPlaceHelpers.ts": ["exports"],
+		"src/features/pollingPlaces/pollingPlacesInterfaces.ts": [
+			"types",
+			"enumMembers"
+		],
+		"src/features/search/searchBarHelpers.tsx": ["exports", "types"]
+	}
+}
