@@ -67,7 +67,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 
 | Week | Part A | Parts B and D (parallel) |
 |---|---|---|
-| 7 Dec | A0, A1, Redis swap (from A18), A19 (once the Azure query is in), A7 | Terraform bootstrap and account baseline, after the doc 19 steps |
+| 7 Dec | A0, A1, Redis swap (from A18), A19 (once the Azure query is in), A7, A20 | Terraform bootstrap and account baseline, after the doc 19 steps |
 | 14 Dec | A4+A5, A9, A6+A10, A3 | Staging buckets and CloudFront |
 | 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, write forwarding |
 | 4 Jan | Buffer | Basic load test, a switchover dry run on staging, go/no-go |
@@ -120,6 +120,31 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 - Dependabot opens its first PRs against `staging`.
 - CodeQL runs on a PR into `staging`.
 - The repository's security tab shows alerts for the live lockfiles.
+
+---
+
+## A20. Frontends: make the browser floor explicit; remove the `browserslist` leftover (round 126)
+
+**Goal:** one honest statement of which browsers the site supports, in the place the build actually reads.
+
+**Context (verified 2026-12-05):**
+- `public-redesign` and `admin-redesign` both carry a `browserslist` field in `package.json` (`">0.2%", "not dead", "not op_mini all"`), left over from Create React App.
+- **Vite doesn't read it.** Vite's build uses `build.target`, which defaults to `modules` = `es2020, edge88, firefox78, chrome87, safari14` in Vite 6, and `build.cssTarget` defaults to the same. Vite 6.4.6's built code doesn't reference browserslist at all.
+- The only package in `public-redesign`'s lockfile that reads browserslist is Babel's `@babel/helper-compilation-targets`, which comes in through `@vitejs/plugin-react`. Both apps install that plugin but **import `@vitejs/plugin-react-swc`** instead, so it's unused.
+- **Empirical check:** a production build of `public-redesign` with and without the `browserslist` field produced byte-identical output, 29 files excluding source maps. The bundles ship ES2020 syntax (`?.`, `??`) untranspiled, as the target says.
+- One thing still loads browserslist during the build: it prints a "caniuse-lite is 22 months old" warning, probably from a plugin. It doesn't affect the output.
+
+**Do (each app):**
+- Set `build.target` explicitly in `vite.config.ts` to today's effective value, `['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14']`, with a comment saying it's the supported-browser floor and pointing to doc 15 round 125 (brotli relies on it).
+- Delete the `browserslist` field from `package.json`.
+- Remove the unused `@vitejs/plugin-react` devDependency.
+- Find what prints the browserslist warning, and note it in the PR.
+
+**Acceptance:**
+- The build output is byte-identical before and after (compare hashes, excluding `.map`). If it isn't, explain why.
+- CI and the app still work.
+
+**Week:** 7 Dec (small; Copilot).
 
 ---
 

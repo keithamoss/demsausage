@@ -109,6 +109,25 @@ To size the managed election database, look at the database EC2's CloudWatch met
 
 **Send back:** the four numbers (or whichever you can get). Most of that load came from uncached public map and search requests, which the new design removes, so this is an upper bound.
 
+## 8. Visitor browser and OS versions (round 126)
+
+This checks how many visitors are below the site's browser floor (Safari/iOS 14, Chrome 87, Firefox 78, Edge 88). In **Google Analytics 4**, for the Democracy Sausage property:
+
+1. **Reports → Tech → Tech details.**
+2. Date range: **1 April - 4 May 2025** (the Federal 2025 run-up and polling day). Repeat for **SA 2026** (about 1 - 21 March 2026).
+3. Change the table's dimension to **Operating system with version**, then to **Browser** with a secondary dimension **Browser version**. In GA4, click the "+" next to the dimension column for the secondary dimension.
+4. For each table, **Share → Download file → CSV**. Or just read off the rows below.
+
+**Send back** (percentages of users, no personal data involved):
+- iOS 13 or older, and iOS 14;
+- Safari below 14;
+- Chrome below 87 (including Android WebView, if listed);
+- Firefox below 78;
+- Samsung Internet below 14;
+- "(not set)" or other.
+
+If GA's version detail is thin, Cloudflare's dashboard has a rougher breakdown: **Analytics & Logs → Web Analytics → the site → Browsers / Operating systems**.
+
 ---
 
 ## After these come in

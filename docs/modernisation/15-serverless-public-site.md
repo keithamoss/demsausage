@@ -798,6 +798,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
     - **Two conditions to keep:** never set `Cache-Control: no-transform` on site files (it stops Cloudflare converting), and keep Cloudflare features that rewrite content (Rocket Loader, Email Obfuscation, Automatic HTTPS Rewrites and the others in that doc) off for `/data/*`.
     - **Staging check (part D):** `curl` a card file with no `Accept-Encoding`, with `gzip` only, and with `br`. Expect plain JSON, gzip and br respectively.
   - **Terraform: shared modules plus one root folder per environment** (`infra/modules/`, `infra/envs/staging`, `infra/envs/production`, `infra/bootstrap`, `infra/account`), each with its own state, following HashiCorp's guidance that workspaces don't suit environments with separate credentials.
+- **Round 126:**
+  - **The browser-stats check is in the inputs checklist** (§8): Google Analytics 4 browser and OS versions for Federal 2025 and SA 2026.
+  - **The `browserslist` leftover is fixed early** (new issue A20, week of 7 December). It has no effect today: Vite reads `build.target`, not `browserslist`. The only reader in the lockfile, Babel's compilation-targets helper, comes through an unused `@vitejs/plugin-react` (both apps import the SWC plugin). Builds with and without the field are byte-identical. A20 sets `build.target` explicitly to today's floor, deletes the field, and removes the unused plugin.
+  - **Brotli conversion:** Cloudflare's docs explicitly cover brotli to uncompressed. Whether it re-encodes brotli as gzip for gzip-only clients isn't stated outright, so the part D staging check tests it. Either outcome is readable.
 
 
 | Option | Per month | ~3 months |
