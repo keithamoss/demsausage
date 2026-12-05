@@ -1,6 +1,3 @@
-from datetime import datetime
-
-import pytz
 from django.contrib.auth.models import User
 from django.contrib.gis.db import models
 from django.contrib.postgres.indexes import GinIndex
@@ -113,9 +110,6 @@ class Elections(models.Model):
     last_publish_error = models.TextField(blank=True)
     map_image_key = models.TextField(blank=True)
     map_image_failures = models.IntegerField(default=0)
-
-    def is_active(self):
-        return datetime.now(pytz.utc).date() <= self.election_day.date()
 
 
 class PollingPlaceFacilityType(models.Model):
