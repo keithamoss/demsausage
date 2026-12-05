@@ -338,7 +338,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 **Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost, weighted equally: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14.
 - **Hybrid 1:** Cloudflare stays in front as today (DNS, proxy, Turnstile, rate-limit rule, caching of immutable files); behind it CloudFront, S3 (separate site and data buckets), Python Lambdas behind API Gateway, DynamoDB with strong reads, SQS, and the VM long-polling SQS. Its estimated cost is about $0.46 quiet, $1.60 state, $2.62 federal, because Cloudflare absorbs most traffic.
 - **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
-- **Its risks:** two cache layers (Cloudflare must bypass `elections.json`, `index.html` and `/api/0.1/map/` so CloudFront owns the 5 s cache and stale-if-error); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
+- **Its risks:** two cache layers (both follow the origin's Cache-Control and both serve stale on error; round 144 replaced the earlier plan of Cloudflare bypassing the short-cache files); direct calls to CloudFront skipping Cloudflare (a secret origin header checked in the Lambdas, and `CF-Connecting-IP` trusted only when it's valid); a long-lived IAM key on the VM.
 - **Traffic figures received (2026-12-03):**
 
   | | Victoria 2026 state election (30 Oct to 29 Nov 2026) | Federal 2025 (27 Apr to 4 May 2025) |
@@ -870,7 +870,25 @@ Kept here with the reason, so they aren't re-proposed without new information.
     - **A Worker that signs requests to S3:** Workers run before the cache on every request, and the free plan allows 100k requests a day, which polling day exceeds. That means new spend and code.
     - **R2 instead of S3:** free egress and no second cache layer, but the data moves outside the AWS account. It also needs the write routes on a separate hostname (with CORS), and SPA fallback and the 410s done as rules. It undoes decided work for little gain.
     CloudFront with OAC gives a private bucket, HTTPS to the origin, path routing, and a CloudFront Function for the 410s and rewrites, inside the free tier. **No Origin Shield:** Cloudflare is the real cache.
-  - **Cloudflare cache rules respect origin headers** with "use Cache-Control if present, bypass if not". The publisher sets one header per file class, and CloudFront and Cloudflare both follow it. A file with a missing header goes uncached to CloudFront, which is safe. The alternative, fixed edge TTLs in the rule, keeps TTLs visible in Terraform and immune to header bugs, but they live in two places and can serve stale unversioned files (`index.html`, the upcoming file) for the TTL. Cloudflare's docs don't say whether `stale-if-error` from the origin is honoured, so CloudFront keeps that job (7.1).
+  - **Cloudflare cache rules respect origin headers** with "use Cache-Control if present, bypass if not". The publisher sets one header per file class, and CloudFront and Cloudflare both follow it. A file with a missing header goes uncached to CloudFront, which is safe. The alternative, fixed edge TTLs in the rule, keeps TTLs visible in Terraform and immune to header bugs, but they live in two places and can serve stale unversioned files (`index.html`, the upcoming file) for the TTL. Respect origin headers is **agreed by the maintainer**.
+- **Round 144: the `stale-if-error` gap, checked on Cloudflare's cache docs (2026-12-05):**
+  - **Cloudflare does honour it, on every plan.** It applies when the origin returns 500, 502, 503 or 504. A 404 isn't an error: it replaces the stale copy. `stale-while-revalidate` is honoured too, and it revalidates in the background.
+  - **Turned off by:**
+    - **Always Online:** when it's on, Cloudflare ignores both directives. So Terraform turns Always Online off explicitly. It only helps when Cloudflare can't reach the origin at all, and serves Internet Archive copies of pages, which is no use for our data files.
+    - **`no-cache`, `must-revalidate`, `proxy-revalidate` or `s-maxage`:** `no-cache` means "caches and always revalidates, does not serve stale".
+  - **Still not documented:** whether it applies when Cloudflare can't connect at all (its 52x errors) rather than getting a 5xx back. Our origin is CloudFront: if S3 fails, CloudFront answers 5xx (or serves its own stale copy), which is the documented case. CloudFront itself being unreachable is the undocumented case.
+  - **What changes:**
+    - **`index.html` uses `public, max-age=0, stale-if-error=86400` instead of `no-cache`** (amends round 138). It's still revalidated on every request, so deploys show immediately, but a stale copy can be served if the origin errors. With `no-cache`, an origin error would break the whole site even though the data files are cached. Cloudflare's docs conflict slightly on `max-age=0` (one page says it isn't cached, the more specific page says it's cached and revalidated when Origin Cache Control is on, which is the Free default), so the test below settles it.
+    - **Short-cache files** (the pointer and upcoming files, compat copies): `public, max-age=5, stale-while-revalidate=30, stale-if-error=86400`.
+    - **Versioned files and hashed assets:** `public, max-age=31536000, immutable`, unchanged.
+    - **Never `s-maxage`, `must-revalidate` or `no-cache`** on anything that should survive an origin error.
+    - **Cloudflare no longer bypasses** the short-cache files: it follows their headers like everything else, so both layers serve stale on error. This replaces the bypass in 7.1's risks.
+  - **Confirm by test on staging with part D (an acceptance check):**
+    1. Load a file through Cloudflare so it's cached.
+    2. Make the origin return 503, for example with a temporary CloudFront Function on a test path.
+    3. Check Cloudflare serves the stale copy, for both `index.html` and a short-cache file.
+    4. Repeat with the origin unreachable (a test hostname pointed at a dead origin) to see what 52x does.
+    5. Check `max-age=0` gives a cached-and-revalidated response, not a bypass.
 
 
 | Option | Per month | ~3 months |
