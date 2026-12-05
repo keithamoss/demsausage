@@ -50,7 +50,11 @@ Pass: no 5xx in the failures table. Note the error rate and the 50th, 95th and 9
 
 ## 2. Writes
 
-The rate-limit rule counts by IP, so send the writes straight to the Pi's nginx. Point `staging-backend.democracysausage.org` at the Pi's LAN address in `/etc/hosts` (or at `127.0.0.1` if you run on the Pi; if nginx's port 443 isn't reachable on the LAN, run on the Pi). nginx serves the Cloudflare origin certificate, which isn't publicly trusted: download Cloudflare's Origin CA root certificate (RSA) from Cloudflare's Origin CA documentation and point `REQUESTS_CA_BUNDLE` at it.
+The rate-limit rule counts by IP, so send the writes straight to the Pi's nginx.
+
+First check how nginx serves the `staging-backend.` block on the Pi: its `listen` port and `ssl_certificate` in the installed `backend_server.conf` (A23 ships it as `listen 443 ssl` with the `*.democracysausage.org` Cloudflare origin certificate), and that the port is published by the compose file (`docker compose port nginx 443`). If it is different, adjust the steps below to match.
+
+Point `staging-backend.democracysausage.org` at the Pi's LAN address in `/etc/hosts` (or at `127.0.0.1` if you run on the Pi; if the port isn't reachable on the LAN, run on the Pi). A Cloudflare origin certificate isn't publicly trusted: download Cloudflare's Origin CA root certificate (RSA) from Cloudflare's Origin CA documentation and point `REQUESTS_CA_BUNDLE` at it.
 
 ```
 export REQUESTS_CA_BUNDLE=/path/to/origin_ca_rsa_root.pem
