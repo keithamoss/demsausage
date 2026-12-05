@@ -135,6 +135,7 @@ demsausage/rq/rq_utils.py
 tests/test_election_benchmark.py
 tests/test_election_open.py
 tests/test_local_admin_session.py
+tests/test_map_images.py
 tests/test_pending_stalls.py
 tests/test_publish_points_cards.py
 tests/test_publish_queueing.py
