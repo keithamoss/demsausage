@@ -72,16 +72,30 @@ docker run -d --name redis --restart unless-stopped --network host redis:6.2 red
 docker run -d --name memcached --restart unless-stopped --network host memcached -l 127.0.0.1 -I 5m
 docker pull '${django_image}'
 
-# The database host may still be starting: retry until migrate gets through.
-until docker run --rm --network host --env-file /srv/clone/django.env --entrypoint django-admin '${django_image}' migrate; do
+# Django logs to /app/logs (settings.py), which only the image's entrypoint
+# creates, so every container gets it from the host. Publishes write to a
+# local folder (A14's local sink) instead of S3. Split into words on purpose.
+mkdir -p /srv/logs/django /srv/publish
+DJANGO_OPTS="--network host --env-file /srv/clone/django.env -v /srv/logs:/app/logs -v /srv/publish:/publish"
+
+# The database host may still be starting: give migrate ten minutes.
+for attempt in $(seq 1 60); do
+  if docker run --rm $DJANGO_OPTS --entrypoint django-admin '${django_image}' migrate; then
+    break
+  fi
+  [ "$attempt" -lt 60 ] || exit 1
   sleep 10
 done
-docker run --rm --network host --env-file /srv/clone/django.env --entrypoint django-admin '${django_image}' loaddata synthetic_federal
+docker run --rm $DJANGO_OPTS --entrypoint django-admin '${django_image}' loaddata synthetic_federal
 
-# Publishes write to a local folder (A14's local sink) instead of S3.
-mkdir -p /srv/publish
-docker run -d --name django --restart unless-stopped --network host --env-file /srv/clone/django.env \
-  -v /srv/publish:/publish '${django_image}' supervisord
+# The screenshot job opens the election on PUBLIC_SITE_URL by name, so the
+# clone's election takes the name of a federal-size election there: Firefox
+# then renders a federal-size map, as on polling day.
+docker run --rm $DJANGO_OPTS -e ELECTION_NAME='${screenshot_election_name}' \
+  --entrypoint django-admin '${django_image}' shell -c \
+  "import os; from demsausage.app.models import Elections; Elections.objects.filter(id=1).update(name=os.environ['ELECTION_NAME'])"
+
+docker run -d --name django --restart unless-stopped $DJANGO_OPTS '${django_image}' supervisord
 
 # nginx last: the workflow waits for port 80 to answer, so it means "ready".
 docker run -d --name nginx --restart unless-stopped --network host \
@@ -93,7 +107,8 @@ docker run -d --name nginx --restart unless-stopped --network host \
 # election (id 1) every 10 seconds, so publishes run back to back on the
 # cache_hydration queue, and each one queues a map screenshot on A13's slow
 # queue (A24), so screenshots run back to back too. The queue's deduplication
-# keeps at most one of each waiting (round 135). Prints the peak memory used.
+# keeps at most one of each waiting (round 135). Prints the peak memory used,
+# publish_status and the last screenshot times.
 cat > /srv/clone/pressure.sh <<'SH'
 #!/bin/bash
 set -euo pipefail
@@ -118,5 +133,9 @@ wait
 peak=$(sort -n /tmp/memory.log | tail -1)
 echo "Peak memory used: $${peak} MB of $(free -m | awk '/^Mem:/ {print $2}') MB"
 docker exec django python manage.py publish_status
+
+# How long the screenshots took (RQ logs each finished job with its time).
+echo "Last screenshots on the slow queue:"
+grep -h "Successfully completed" /srv/logs/rq_workers/rq_workers_slow.log | tail -5 || true
 SH
 chmod +x /srv/clone/pressure.sh

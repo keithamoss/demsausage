@@ -25,13 +25,17 @@ on:
         required: true
         type: string
         default: keithmoss/demsausage-django:latest-production
+      screenshot_election_name:
+        description: "Name of a federal-size election on the production site (federal 2025), so screenshots render a federal-size map"
+        required: true
+        type: string
       users:
         description: "Locust users: each submits a stall every 3 seconds, so 10 is round 81's 200 a minute"
         required: true
         type: string
         default: "20"
       minutes:
-        description: "How long the test runs, in minutes"
+        description: "How long the test runs, in minutes (at most 60)"
         required: true
         type: string
         default: "20"
@@ -51,6 +55,7 @@ env:
   TF_VAR_vm_instance_type: ${{ inputs.vm_instance_type }}
   TF_VAR_db_instance_type: ${{ inputs.db_instance_type }}
   TF_VAR_django_image: ${{ inputs.django_image }}
+  TF_VAR_screenshot_election_name: ${{ inputs.screenshot_election_name }}
 
 jobs:
   loadtest:
@@ -73,8 +78,9 @@ jobs:
             echo "::error::Type \"create and destroy\" in the confirm box to run this."
             exit 1
           fi
-          if ! [[ "$USERS" =~ ^[0-9]+$ && "$MINUTES" =~ ^[0-9]+$ ]]; then
-            echo "::error::Users and minutes must be whole numbers."
+          # Locust's step times out at 90 minutes, after the boot wait.
+          if ! [[ "$USERS" =~ ^[0-9]+$ && "$MINUTES" =~ ^[0-9]+$ ]] || [ "$MINUTES" -lt 1 ] || [ "$MINUTES" -gt 60 ]; then
+            echo "::error::Users must be a whole number, and minutes a whole number from 1 to 60."
             exit 1
           fi
 
@@ -144,7 +150,7 @@ jobs:
           MINUTES: ${{ inputs.minutes }}
         run: |
           id=$(aws ssm send-command --instance-ids "$VM" --document-name AWS-RunShellScript \
-            --parameters "commands=[\"/srv/clone/pressure.sh $((MINUTES * 60))\"]" \
+            --parameters "commands=[\"/srv/clone/pressure.sh $((MINUTES * 60))\"],executionTimeout=[\"$((MINUTES * 60 + 600))\"]" \
             --timeout-seconds 600 --query Command.CommandId --output text)
           echo "command=$id" >> "$GITHUB_OUTPUT"
 
@@ -164,6 +170,14 @@ jobs:
           /tmp/venv/bin/locust -f sizing.py --headless --host "$HOST" \
             --users "$USERS" --spawn-rate 10 --run-time "${MINUTES}m" \
             --csv report/sizing --html report/sizing.html --only-summary
+
+      # Fresh credentials: the first session may have expired during a long run
+      # (it lasts an hour), before the report's AWS calls and the destroy.
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        if: always() && steps.init.outcome == 'success'
+        with:
+          role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
+          aws-region: ap-southeast-2
 
       # Headroom: CPU on both hosts over the test, from one-minute CloudWatch
       # metrics, and the CPU credit balance for burstable (t) types.
@@ -198,7 +212,7 @@ jobs:
             echo "| VM | $(metric "$VM" CPUUtilization Maximum '$p') | $(metric "$VM" CPUCreditBalance Minimum '1p') |"
             echo "| Database | $(metric "$DB" CPUUtilization Maximum '$p') | $(metric "$DB" CPUCreditBalance Minimum '1p') |"
             echo
-            echo "On the VM at the end (peak memory, publish status):"
+            echo "On the VM at the end (peak memory, publish status, screenshot times):"
             echo
             echo '```'
             cat report/vm.txt
@@ -216,13 +230,6 @@ jobs:
         with:
           name: sizing-report
           path: infra/loadtest/report/
-
-      # Fresh credentials: the first session may have expired during a long run.
-      - uses: aws-actions/configure-aws-credentials@v6.3.2
-        if: always() && steps.init.outcome == 'success'
-        with:
-          role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
-          aws-region: ap-southeast-2
 
       # Always, whatever failed above, so the clone never outlives the run.
       - name: terraform destroy

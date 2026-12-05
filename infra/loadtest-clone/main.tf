@@ -145,6 +145,8 @@ resource "aws_instance" "vm" {
     django_image      = var.django_image
     django_secret_key = random_password.django_secret_key.result
     public_site_url   = var.public_site_url
+
+    screenshot_election_name = var.screenshot_election_name
   })
 
   root_block_device {
