@@ -304,3 +304,37 @@ def test_elections_json_beats_a_newer_restored_published_at(sink):
 
     # v1 was replaced only now, so it stays a day; v2 goes.
     assert sink.list_folders("data/1/") == [f"v1-{stamp(72)}", "v3-20270116093012"]
+
+
+def publish_version(sink: LocalFolderSink, version: int, listed: tuple[int, int]):
+    """Publish `version` at NOW; Postgres lists version listed[0], listed[1] hours old."""
+    call_command("loaddata", "synthetic_small", verbosity=0)
+    Elections.objects.filter(id=NSW).update(
+        data_version=version,
+        published_version=listed[0],
+        published_at=hours_ago(listed[1]),
+    )
+    publish_election(NSW, sink=sink, now=NOW)
+
+
+def test_same_second_unlisted_folder_is_deleted(sink):
+    # v1 was listed; a publish in the same second failed, leaving v2.
+    make_version(sink, f"v1-{stamp(30)}")
+    make_version(sink, f"v2-{stamp(30)}")
+
+    publish_version(sink, 3, listed=(1, 30))
+
+    assert sink.list_folders("data/1/") == [f"v1-{stamp(30)}", "v3-20270116093012"]
+
+
+def test_same_second_versions_are_ordered_by_number(sink):
+    # v9 and v10 were both published in one second; v10 was current until now.
+    make_version(sink, f"v9-{stamp(72)}")
+    make_version(sink, f"v10-{stamp(72)}")
+
+    publish_version(sink, 11, listed=(10, 72))
+
+    assert sink.list_folders("data/1/") == [
+        f"v10-{stamp(72)}",
+        "v11-20270116093012",
+    ]
