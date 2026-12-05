@@ -49,3 +49,15 @@ variable "backend_vm_ip" {
   type        = string
   sensitive   = true
 }
+
+variable "apex_record_id" {
+  description = "Id of the hand-made apex record pointing at the VM, so Terraform imports it instead of failing to create a duplicate. Empty if it was deleted just before the apply."
+  type        = string
+  default     = ""
+}
+
+variable "www_record_id" {
+  description = "Id of the hand-made www record, so Terraform imports it instead of failing to create a duplicate. Empty if it was deleted just before the apply."
+  type        = string
+  default     = ""
+}
