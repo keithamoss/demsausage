@@ -316,3 +316,13 @@ sentry_sdk.set_extra("site", get_env("RAVEN_SITE_NAME"))
 
 
 # Project-specific settings
+
+# Publishing to static storage (A14, doc 15 §5.2). Off: the publish job keeps
+# writing memcached. On: it runs publish_election() through the sink below.
+# Production stays off until the switchover window (round 157).
+PUBLISH_TO_SINK = get_env("PUBLISH_TO_SINK", "false").lower() == "true"
+# "local" (a folder, for dev and tests) or "s3".
+PUBLISH_SINK = get_env("PUBLISH_SINK", "local")
+PUBLISH_LOCAL_FOLDER = get_env("PUBLISH_LOCAL_FOLDER", "/publish")
+PUBLISH_S3_BUCKET = get_env("PUBLISH_S3_BUCKET")
+PUBLISH_S3_PREFIX = get_env("PUBLISH_S3_PREFIX", "")
