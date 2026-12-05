@@ -178,11 +178,10 @@ export const electionsApi = api.injectEndpoints({
 			}),
 			invalidatesTags: [{ type: 'Election', id: 'LIST' }],
 		}),
-		clearElectionMapDataCache: builder.mutation<void, number>({
+		republishElection: builder.mutation<void, number>({
 			query: (electionId) => ({
-				url: 'map/clear_cache/',
-				method: 'DELETE',
-				body: { election_id: electionId },
+				url: `elections/${electionId}/republish/`,
+				method: 'POST',
 			}),
 		}),
 		getImpossibilitiesReport: builder.query<
@@ -216,6 +215,6 @@ export const {
 	useLoadPollingPlaceFileMutation,
 	useGetPollingPlaceLoaderJobInfoQuery,
 	useSetPrimaryElectionMutation,
-	useClearElectionMapDataCacheMutation,
+	useRepublishElectionMutation,
 	useGetImpossibilitiesReportQuery,
 } = electionsApi;

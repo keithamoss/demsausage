@@ -64,6 +64,9 @@ services:
       - ./data/:/data:delegated
       - ./electoral_boundaries/:/electoral_boundaries:delegated
       - ./shared/:/shared:ro
+      - ./infra/:/infra:ro
+      # A14: the local publish sink's folder (PUBLISH_LOCAL_FOLDER)
+      - ./publish/:/publish:delegated
     ports:
       - '8000:8000'
     env_file:
@@ -78,6 +81,7 @@ services:
     command: python_rq_supervisord
     volumes:
       - ./django/:/app:delegated
+      - ./publish/:/publish:delegated
     env_file:
       - secrets/dev/sausage-web.dev.env
       - secrets/dev/sausage-web-db.dev.env
@@ -117,6 +121,8 @@ services:
       - ./keys/:/app/keys/:delegated
       - ./public-legacy/:/frontend/public-legacy/
       - ./admin-legacy/:/frontend/admin-legacy/
+      # A14: serves the local publish sink's folder at /data/
+      - ./publish/:/publish:ro
     depends_on:
       - django
       - frontend_public_redesign
