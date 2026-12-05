@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/browser';
+import { CARD_FILE_ERROR } from './cardFiles';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -74,6 +75,11 @@ export function reportRtkQueryRejectedAction(action: unknown): void {
 
 	// A missing polling place is a normal result for these lookup endpoints.
 	if (status === '404' && EXPECTED_404_ENDPOINTS.has(endpointName)) {
+		return;
+	}
+
+	// The card file loader sends its own events, on the first and final failure (round 137).
+	if (isRecord(action.payload) && action.payload.error === CARD_FILE_ERROR) {
 		return;
 	}
 
