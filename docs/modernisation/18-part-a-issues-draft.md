@@ -32,6 +32,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 |---|---|---|
 | A0 automation to `staging`, `AGENTS.md` | 1 (first) | An hour of work; stops agents building on dead `main` |
 | A1 Django tests in CI | 1 (first) | Checks every later PR |
+| A23 `backend.` hostname: Django and nginx | 1 | The site's writes go there at the switchover (round 148); nothing else owns the Django and nginx side |
 | A22 stall emails link to booths | 1 | Tiny. Without it, every NSW stall email's permalink leads to not-found after the switchover (round 154) |
 | A19 Azure AD login | 1, or sooner | Possible admin takeover today. If the query shows nobody uses Microsoft, it's a one-line removal |
 | A18 Redis image swap | 1 (early) | `bitnami/redis:6.2-debian-10` can't be pulled, so a fresh deploy or rebuild could fail |
@@ -70,7 +71,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 |---|---|---|
 | 7 Dec | A0; A1 + Copilot setup + Redis swap (one PR); A19 (once the Azure query is in); A7+A20 (one PR) | Terraform bootstrap and account baseline, after the doc 19 steps |
 | 14 Dec | A4+A5; A9; A6+A10; A3+A21 (one PR each pair) | Staging buckets and CloudFront |
-| 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17, A22 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
+| 21 Dec to 3 Jan (holiday block) | A12+A11, A14, A15, A17, A22, A23 | B core read path (against fixture files shaped like A15's output); Cloudflare rules, `/api/0.1` rewrites, `backend.` hostname and the site's API base URL, Logpush |
 | 4 Jan | A16 (moved before the switchover, round 153) | Stats page and embeds on the new files; basic load test, a switchover dry run on staging, go/no-go |
 | 16-17 Jan | **Switchover** | |
 | 18 Jan to 6 Feb | A13, rest of A18 | The `elections.json` Cronitor check, Web Vitals, sizing load test |
@@ -600,6 +601,30 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Out of scope:** the site's `/{election}/stalls/{id}` route. Part B makes it a friendly not-found ("this link no longer works; find the booth on the map").
 
 **Acceptance:** email tests check the booth URL for a stall with premises, without premises, and with no polling place (no link).
+
+**Week:** holiday block.
+
+---
+
+## A23. `backend.` hostname: Django and nginx side (round 148)
+
+**Goal:** the public site's writes work against `backend.democracysausage.org` (and `staging-backend.`), cross-origin, before the switchover.
+
+**Context:** doc 15 §6.0. Cloudflare DNS and the rate-limit rule for `backend.` are part D (Terraform). The site's `VITE_API_BASE_URL` change is part B.
+
+**Do:**
+- **Django settings** (`django/demsausage/settings.py`):
+  - add the `backend.` hostnames to `ALLOWED_HOSTS` through the environment;
+  - make sure the public site's origins (production, staging, dev) are in `ALLOWED_HOSTS_AND_WHITELIST`, which feeds `CORS_ALLOWED_ORIGINS`;
+  - set `CORS_PREFLIGHT_MAX_AGE` (for example 7200);
+  - check whether `CORS_ALLOW_CREDENTIALS = True` is still needed (public writes send no cookies; admin is same-origin) and say what you find in the PR.
+- **nginx** (`nginx-prod/nginx/`): a server block for the `backend.` hostnames, with Cloudflare's real-IP config, that proxies only `/api/0.1/stalls*` (submit, the token-checked `GET` for the edit page, `update_and_resubmit`) and the opt-out route to Django, and returns 404 for everything else.
+- **Env templates and `ENVIRONMENTS.md`:** the new hostnames and settings.
+
+**Acceptance:**
+- Tests: a CORS preflight and a POST from the public origin to the stall create route succeed; a request from another origin gets no CORS headers.
+- An nginx config test (`nginx -t` in CI or a container) passes.
+- A manual check on staging once part D's DNS exists: submit and edit a stall through `staging-backend.`.
 
 **Week:** holiday block.
 

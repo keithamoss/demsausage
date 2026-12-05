@@ -564,7 +564,7 @@ Tabs open across the switchover still run the old code and get errors until relo
 ## 12. Superseded in earlier docs
 - **Doc 08:** per-booth fan-out as the default (now light points plus Hilbert card chunks); `manifest.json` with a 30 s cache (now `elections.json` at about 5 s); `/by_ids/` cap of 50 (now 20).
 - **Doc 09:** Discord pending counter in DynamoDB and its reconcile (now counted from Postgres after ingest); "Django as fallback origin" for rollback (now no rollback); Discord ping from the notifier function (now from Django); AWS assumed (now Hybrid 1); in-function per-IP limit and idempotency keys (not in the first version); writes forwarded through the CDN (now the site posts to `backend.` for NSW).
-- **Doc 13:** publisher before the static site, and "memcached first" (now RQ plus `publish_election()` for NSW, with no memcached sink); scheduled sweep (now alarm only); LISTEN/NOTIFY publisher (now SQS plus a sweep after NSW).
+- **Doc 13:** publisher before the static site, and "memcached first" (now RQ plus `publish_election()` for NSW, with no memcached sink); scheduled sweep (now watched by hand for NSW, round 155); LISTEN/NOTIFY publisher (now SQS plus a sweep after NSW).
 - **Doc 14:** Pillow render and zoomed-in views before NSW (now after; national image only for NSW).
 
 ## 13. Post-NSW list
