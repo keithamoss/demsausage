@@ -1,10 +1,12 @@
 import { List, ListItemButton, ListItemIcon, ListItemText } from '@mui/material';
 import { grey } from '@mui/material/colors';
 import { styled } from '@mui/material/styles';
+import { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
+import { useLocation } from 'react-router-dom';
 import { getDefaultOGMetaTags } from '../../app/ui/socialSharingTagsHelpers';
 import { StyledInteractableBoxFullHeight } from '../../app/ui/styledInteractableBoxFullHeight';
-import { mapaThemePrimaryGrey } from '../../app/ui/theme';
+import { appBarHeight, mapaThemePrimaryGrey } from '../../app/ui/theme';
 import { getBaseURL } from '../../app/utils';
 import { getAllFoodsAvailableOnStalls, getSupportingIconsForAboutPage, standaloneIconSize } from '../icons/iconHelpers';
 
@@ -20,6 +22,8 @@ const Question = styled('h3')(({ theme }) => ({
 	borderTop: `3px solid ${mapaThemePrimaryGrey}`,
 	marginTop: theme.spacing(3),
 	marginBottom: theme.spacing(1),
+	// Keeps a heading scrolled to by its anchor (#privacy) clear of the app bar.
+	scrollMarginTop: appBarHeight,
 }));
 
 const Answer = styled('div')(({ theme }) => ({
@@ -35,6 +39,15 @@ const Answer = styled('div')(({ theme }) => ({
 }));
 
 export default function AboutPage() {
+	const location = useLocation();
+
+	// B13: the add-stall privacy notice links to /about#privacy. The router doesn't scroll to a hash, so do it here.
+	useEffect(() => {
+		if (location.hash !== '') {
+			document.getElementById(location.hash.slice(1))?.scrollIntoView();
+		}
+	}, [location.hash]);
+
 	return (
 		<StyledInteractableBoxFullHeight>
 			<Helmet>
@@ -153,6 +166,50 @@ export default function AboutPage() {
 					<p>
 						We do occasionally work with other websites to share data about sausage sizzles, but we only ever send them
 						information about the stalls and locations and polling booths.
+					</p>
+				</Answer>
+
+				{/* B13 (rounds 82, 145, 156): say plainly what's collected and kept. */}
+				<Question id="privacy">Privacy</Question>
+				<Answer>
+					<p>Democracy Sausage is run by volunteers. This is what we collect and why.</p>
+					<p>
+						<strong>Access logs.</strong> Cloudflare, which delivers this site, logs every request: your IP address, the
+						page you asked for, the page that sent you here, your browser and the time. Our own server logs stall
+						submissions and edits in the same way. We keep these logs, including IP addresses, indefinitely, to look
+						into problems and misuse. Amazon CloudFront, which sits behind Cloudflare, keeps similar logs, also with IP
+						addresses, for 30 days.
+					</p>
+					<p>
+						<strong>Analytics.</strong> We use Google Analytics and Cloudflare Web Analytics to count visits, see how
+						fast pages load, and see which features get used (such as the search filters). Google Analytics uses
+						cookies; Cloudflare Web Analytics doesn't.
+					</p>
+					<p>
+						<strong>Errors.</strong> When something breaks, the site and our server send an error report to Sentry: the
+						page, your browser and device, and what went wrong. Reports from our server also include your IP address,
+						and can include what you submitted. If the site asks, you can add your name and email address to a report.
+						Sentry also measures how fast some pages load.
+					</p>
+					<p>
+						<strong>Maps and address search.</strong> The map comes from Mapbox, and when you search for an address,
+						what you type is sent to Mapbox to find it.
+					</p>
+					<p>
+						<strong>Adding a stall or a tip-off.</strong> We store what you enter, your email address and the IP address
+						you sent it from. The stall's details (its name, description, website and what's on offer) go on the map.
+						Your email address and IP address never do.
+					</p>
+					<p>
+						<strong>Your email address.</strong> We use it to email you about your stall, through Mailgun: to say we've
+						received it, to tell you when it's approved, to let you edit it, and sometimes to check its details. We may
+						also email you before future elections to tell you stall entries are open; those emails always have an
+						opt-out link.
+					</p>
+					<p>
+						Apart from the services named above, we don't sell or give your personal information to anyone. Sites that
+						show our stall data get the stall details only, never anything about you. Questions? Email us at{' '}
+						<a href="mailto:help@democracysausage.org">help@democracysausage.org</a>.
 					</p>
 				</Answer>
 			</PageWrapper>
