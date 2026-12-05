@@ -821,7 +821,16 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **The site's chunk loading is written by us,** about 60-90 lines (cache, retry, background loading). It doesn't use OpenLayers' loading strategies, since card files aren't map features.
   - **Voronoi and size-constrained k-means were considered and set aside:** every point already carries its chunk key, so no coordinate-to-chunk lookup is needed. Constrained k-means can cap sizes, but clusters reshuffle when booths change, need a seeded solver dependency inside every publish, and promise only a small, unmeasured cut in files per view.
   - **With content hashing (post-NSW), consider an adaptive quadtree** (split until a square holds 100 booths or fewer), or Hilbert with cut points fixed at first load. Then a booth change rewrites only its own chunk.
-  - Still open: whether newly visible chunks also load after a pan or zoom.
+  - **Newly visible chunks load after a pan or zoom** (round 132), once the map has been still for about 0.3 s, 2-3 files at a time.
+- **Round 132: chunk loading after pans and zooms.**
+  - Newly visible chunks load once the map has been still for about 0.3 s.
+  - **Chunks just outside the view also load,** at lower priority:
+    - only after every in-view chunk has arrived;
+    - a margin of about 25% of the view on each side (about 2.25 times the area);
+    - at most about 6 extra files per settle;
+    - skipped when the device asks to save data (`navigator.connection.saveData`) or reports a 2G-class connection;
+    - skipped when the view already covers more than about 10 chunks (zoomed out), where a margin would mean most of the country.
+  - **This is unmeasured.** Its cost is extra bytes competing with a click on slow links, which is why it waits for the in-view files and is capped. About 10-15 more lines.
 
 
 | Option | Per month | ~3 months |
