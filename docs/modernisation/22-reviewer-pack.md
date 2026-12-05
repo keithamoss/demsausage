@@ -375,7 +375,7 @@ What happens between an admin pressing Approve and a visitor seeing it, and what
 The steps:
 1. An admin approves and Django commits.
 2. A publish job is queued after the commit (about instant).
-3. The worker writes a new version folder to S3 (seconds; timed before NSW).
+3. The worker writes a new version folder to S3 (about 6 seconds for a federal-size election).
 4. `elections.json` is rewritten last, pointing at the new folder.
 5. Caches: `elections.json` is cached for 5 seconds, then refreshed in the background (usually about 5 seconds more).
 6. The visitor sees it on their next load or reload. There are no live updates.

@@ -54,6 +54,7 @@ CI needs a role before it can run Terraform. This one role is made by hand (or b
   - a `plan` role that any PR in `keithamoss/demsausage` can assume, read-only plus state access;
   - `apply-staging` and `apply-production` roles trusted only from the `staging` and `production` branches (`repo:keithamoss/demsausage:ref:refs/heads/staging`, and the same for `production`);
   - `apply-staging` also trusts `repo:keithamoss/demsausage:environment:cloudflare-apply`. A job that names a GitHub Environment gets that subject instead of the branch ref, and the job applying `infra/cloudflare` names `cloudflare-apply` to reach the Cloudflare edit token. The environment's "`staging` only" branch rule keeps the branch restriction (doc 15 round 158);
+  - optionally the per-environment **site-deploy** roles for D7, each writing only its site bucket (or D7 adds them later, doc 20 D1);
   - the `plan` role is read-only, with an explicit deny on `s3:GetObject` for the Logpush, CloudFront log and CloudTrail buckets, so PR plans can't read logs (they hold visitor IPs).
 
   Then nothing else is clicked by hand.
@@ -76,8 +77,8 @@ The agent's first Terraform PR covers:
 
 ## 9. Cloudflare (week of 14 December)
 Terraform uses two custom API tokens (doc 15 round 152). Create them in the **week of 14 December**, so the shared Cloudflare root (D6) can plan and apply from the start of the holiday block. Use the Cloudflare dashboard (My Profile → API Tokens → Create Token → Custom token). Never put either in the repo or chat.
-- [ ] **Plan token (read only):** Zone Read, Zone Settings Read, DNS Read, Zone WAF / rulesets Read (cache, transform, rate limiting, redirect), Logs Read, and Access: Apps and Policies Read. Zone resources: only `democracysausage.org`. Save it as the GitHub **repository secret** `CLOUDFLARE_API_TOKEN_PLAN`.
-- [ ] **Apply token (edit):** the same permissions at Edit level, plus Account: Access edit if Access is managed at account level. Same zone only. In GitHub → Settings → Environments, create **`cloudflare-apply`**, set deployment branches to **`staging` only**, and save the token there as the **environment secret** `CLOUDFLARE_API_TOKEN`.
+- [ ] **Plan token (read only):** Zone Read, Zone Settings Read, DNS Read, Zone WAF / rulesets Read (cache, transform, rate limiting, redirect), Logs Read, Access: Apps and Policies Read (account level too, if Access is managed there), and Cloudflare Tunnel Read if the Pi's tunnel is remotely managed. Zone resources: only `democracysausage.org`. Save it as the GitHub **repository secret** `CLOUDFLARE_API_TOKEN_PLAN`.
+- [ ] **Apply token (edit):** the same permissions at Edit level, plus Account: Access edit if Access is managed at account level, and Cloudflare Tunnel Edit if the Pi's tunnel is remotely managed (D6 adds the `staging-backend.` route). Same zone only. In GitHub → Settings → Environments, create **`cloudflare-apply`**, set deployment branches to **`staging` only**, and save the token there as the **environment secret** `CLOUDFLARE_API_TOKEN`.
 - [ ] Optionally set an expiry on both, with a calendar reminder to replace them.
 - [ ] **Access service token** (Zero Trust → Access → Service credentials): one for automated tests on staging, used by the Selenium screenshot job and the load test. Create it by hand so its secret never sits in Terraform state; Terraform's Access policy refers to it by id. Put the id and secret in the Pi's secrets env file. Leave **strict service token authentication** off: with it on, Access doesn't return the `CF_Authorization` cookie the screenshot job relies on.
 - [ ] **The Pi's tunnel:** check whether it's remotely managed (dashboard) or locally managed (a config file on the Pi): Zero Trust → Networks → Tunnels (inputs file §10).

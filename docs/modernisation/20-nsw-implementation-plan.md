@@ -593,7 +593,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 - **A small fetch helper** for `/data/...` JSON (errors surface as today's RTK Query errors).
 - **URLs:**
   - `VITE_API_BASE_URL` becomes the **write** base: `https://backend.democracysausage.org/api` in production and `https://staging-backend.democracysausage.org/api` on staging (round 148). Only the stall endpoints in `src/app/services/stalls.ts` use it after part B.
-  - The map image URLs (`og:image`, the embed builder's static image) become **same-origin** `/api/0.1/map_image/{id}/` and `/api/0.1/current_map_image/` on the public hostname, which the CloudFront Function rewrites to A24's images. They must not move to `backend.`.
+  - The map image URLs (`og:image`, the embed builder's static image) become `/api/0.1/map_image/{id}/` and `/api/0.1/current_map_image/` on the **public hostname**, written as absolute URLs (`getBaseURL()` plus the path, because crawlers need an absolute `og:image`), which the CloudFront Function rewrites to A24's images. They must not move to `backend.`.
   - The points URL moves to the published file (B3).
 - **`public/404.html`:** a small branded page (the logo, "We couldn't find that page", a link home), self-contained with inline CSS, served by CloudFront's custom error response (round 152).
 - **Dev:** document in `public-redesign/README.md` how to run the site against the local sink, with the dev nginx container serving `/data/` (A14) and the committed small synthetic fixture (A21) published into it. Vite proxies `/data` to that container.

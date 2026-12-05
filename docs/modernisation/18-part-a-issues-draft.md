@@ -160,7 +160,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 
 **Do:**
 - Add a workflow that runs on PRs into `staging` and `production`, and on pushes to `staging`, with path filters per job:
-  - **`django`** (on `django/**`): PostGIS (matching production's major version; check the compose files and the prod image) and `redis:6.2` service containers; `uv sync --frozen`; `pytest`; `ruff check`; `ruff format --check`; **`python manage.py makemigrations --check --dry-run`**, so a model change without a migration fails.
+  - **`django`** (on `django/**`): PostGIS (matching production's major version; the deployed compose files aren't in this repo, so ask the maintainer for the version in the PR) and `redis:6.2` service containers; `uv sync --frozen`; `pytest`; `ruff check`; `ruff format --check`; **`python manage.py makemigrations --check --dry-run`**, so a model change without a migration fails.
   - **`public-redesign`** (on `public-redesign/**`): `pnpm install --frozen-lockfile`, typecheck, build and Biome. Cache the pnpm store.
 - Cache uv. Give the workflow read-only `permissions:`.
 - **Wider Ruff rules, in their own commit:** add `B`, `UP`, `SIM` and `C4` to `[tool.ruff.lint] select` in `django/pyproject.toml`. Counted on 2026-12-05: 151 violations (UP 107, SIM 20, B 19, C4 5), 109 fixed by `ruff check --fix`, about 40 by hand; 67 are in `app/sausage/loader.py`, mostly f-strings. Fix them all with no behaviour change; the fast suite plus the slow loader tests (`-m slow`) must pass before and after. Fix the real bug risks properly: mutable default arguments (B006, B008) and `raise ... from err` (B904). Ignore a rule in `pyproject.toml` only if fixing it would change behaviour, with a comment saying why.
@@ -422,8 +422,8 @@ These fields are inserted unescaped:
 
 **Where (call sites of `task_regenerate_cached_election_data.delay`):**
 - `app/signals.py:26, 35, 47, 61`;
-- `app/sausage/loader.py:1976, 2061, 2100, 2285`;
-- `app/views/election_views.py:186`;
+- `app/sausage/loader.py:1976, 2061, 2285`;
+- **Delete, don't replace,** the dry-run regeneration hacks at `loader.py:2098-2102` and `election_views.py:184-186`: `on_commit` makes them unnecessary;
 - `app/views/pollingplace_views.py:515`;
 - `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`, run from `apps.py:19` and `rq/init.py:15` on every start). A25 removes it.
 
@@ -479,7 +479,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - `django/demsausage/rq/jobs.py`: `task_generate_election_map_screenshot` (line 71) is on the `cache_hydration` queue.
 - `rq/jobs_loader.py`: the loader job.
 - `rq/custom_classes.py` (`CustomQueue.enqueue_call`): the existing deduplication.
-- `supervisord.conf` and the compose files for the workers.
+- `supervisord.conf` and the dev `docker-compose.yml` for the workers. The deployed compose files are in `keithamoss/digitalocean-stack`; say in the PR what the maintainer needs to change there.
 
 **Do:**
 - Move the screenshot job and the loader job to a second queue, for example `slow`, via the `@job(...)` queue name. Add a worker for it in `supervisord.conf` and the compose files.
@@ -626,7 +626,6 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 **Do:**
 - `clear_elections_json` is registered for `post_delete`, which passes no `created`, so deleting an election raises `TypeError` (`signals.py:66-67`). Fix it. (A25 removes the function's memcached body; whichever lands second resolves the overlap.)
-- Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` (A11) makes unnecessary.
 - Swap Redis to the official `redis:6.2` image, replacing the unpullable `bitnami/redis:6.2-debian-10`. Its password config (bitnami environment variables) and data path (`/bitnami/redis/data`) change with it. **This part ships in the week of 7 Dec with A1.**
 - `get_default_election()` now moves to A24, which needs it.
 - **Postgres TLS (round 84):** add a `DB_SSLMODE` setting, read from the environment into `DATABASES["default"]["OPTIONS"]["sslmode"]` (`settings.py:201`), defaulting to libpq's `prefer` so nothing changes until it's set. The maintainer checks production's and the Pi's Postgres have `ssl = on` (inputs §13), then sets `DB_SSLMODE=require` in each secrets env file. Document it in `ARCHITECTURE.md` and the runbook. It also makes a home-hosted database safer later (round 86).
@@ -841,7 +840,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - `rq/jobs.py:44, 50, 56, 60` (the old regeneration body, kept behind `PUBLISH_TO_SINK` until now) and `83, 87` (the screenshot job's memcached writes);
   - `views/election_views.py:78, 82` (inside the `public` view) and `views/pollingplace_views.py:486, 540` (inside the `map/` and `export/` list views), and the `map/clear_cache/` action (`pollingplace_views.py:489-521`), replaced by A14's Republish;
   - `serializers.py:348, 374`: the election stats cache. **This one stays,** on Django's local-memory cache;
-  - `django-pymemcache` in `pyproject.toml:24` and `uv.lock`; the `memcached` services in the compose files; `MEMCACHED_LOCATION` in the env templates.
+  - `django-pymemcache` in `pyproject.toml:24` and `uv.lock`; the `memcached` service in the dev `docker-compose.yml` (the deployed compose files are in `keithamoss/digitalocean-stack`; the maintainer removes it there, doc 20 §4.1); `MEMCACHED_LOCATION` in the env templates;
+  - `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`) and its calls in `apps.py:19` and `rq/init.py:15`.
 - **nginx:** `nginx-prod/nginx/django_memcached.conf`; `ADD build/public-redesign.tgz` in `nginx-prod/Dockerfile:14`; the `public-redesign` build steps in `prod_cicd.yml` and `staging_cicd.yml` (the site deploys through D7 now).
 - **Public-only read views to remove:** `map/` (`PollingPlacesGeoJSONViewSet`), `export/` (`PollingPlacesJSONViewSet`), `elections/public/` and `elections/upcoming/` (actions on `ElectionsViewSet`), `map_image/` (`ElectionMapStaticImageViewSet`) and `current_map_image/` (`ElectionMapStaticImageCurrentDefaultElectionViewSet`, `urls.py:125-129`). admin-redesign calls none of them (grep checked 2026-12-05).
 - **Lookups that now require login** (all `AllowAny` today): `polling_places/search/` (`PollingPlacesSearchViewSet`), `polling_places/lookup/`, `polling_places/stall_lookup/`, `polling_places/nearby_bbox/` (actions on `PollingPlacesViewSet`), `polling_places/nearby/` (`PollingPlacesNearbyViewSet`) and `elections/{id}/stats/`.

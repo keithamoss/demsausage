@@ -259,6 +259,7 @@ flowchart TB
   CFB -->|"Forwards<br/>[HTTPS]"| TUN -->|"Forwards<br/>[tunnel]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
   W -.->|"publish_election: files, PNGs<br/>[S3 API, IAM key]"| S3D
+  W -.->|"Screenshots load the staging map<br/>[HTTPS, Access service token]"| CFS
   TF -.->|"Applies<br/>[OIDC role]"| CFD
   TF -.->|"Applies records<br/>[API token]"| CFS
   SD -.->|"Uploads build<br/>[OIDC role]"| S3S
