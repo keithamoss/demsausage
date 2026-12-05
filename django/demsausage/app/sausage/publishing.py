@@ -965,11 +965,12 @@ def publish_map_screenshot(election_id: int, sink: Sink | None = None) -> None:
     # A13: this job runs on its own worker, so the election may have been
     # hidden during the render and its files deleted already. Check after
     # writing and undo: if it's hidden after this check, that publish runs
-    # later and deletes these files itself.
-    election.refresh_from_db(fields=["is_hidden", "is_test"])
+    # later and deletes these files itself. Like the hide, the current copy
+    # goes only while it's still primary: otherwise it's the new primary's.
+    election.refresh_from_db(fields=["is_hidden", "is_test", "is_primary"])
     if election.is_hidden or election.is_test:
         sink.delete(key)
-        if wrote_current:
+        if wrote_current and election.is_primary:
             sink.delete(publish_keys.CURRENT_MAP_IMAGE)
         return
 
