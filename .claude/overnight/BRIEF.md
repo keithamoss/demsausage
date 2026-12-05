@@ -1,15 +1,15 @@
 # Overnight build brief
 
-Your session prompt gives you {ISSUES}, {TITLE}, {NOTES} and {SECURITY}; substitute them below.
+Your session prompt gives you {ISSUES}, {ISSUE_REFS}, {TITLE}, {BASE}, {NOTES} and {SECURITY}; substitute them below. {BASE} is `claude/nsw-build` unless your prompt names another branch (a stacked PR builds on an unmerged one).
 
 You are one of several Claude Code sessions building the Democracy Sausage NSW 2027 work overnight, coordinated by session session_017edSg6x3Wrg6M4UU9ShTfK (the coordinator). The maintainer (GitHub user keithamoss) is asleep and reviews in the morning.
 
 ## Your task
-Implement **{ISSUES}** exactly as drafted in `docs/modernisation/18-part-a-issues-draft.md` (read the whole issue section, its "Rules for every issue" at the top of that doc, and doc 15 sections it cites). {NOTES}
+Implement **{ISSUES}** exactly as drafted in `docs/modernisation/18-part-a-issues-draft.md` (part A) or `docs/modernisation/20-nsw-implementation-plan.md` §6 (part B). Read the whole issue section, the rules at the top of its doc, and the doc 15 sections it cites. {NOTES}
 
 ## Rules
 - Read `AGENTS.md` first and follow it: reuse before writing, keep it lean, docstrings as described, no changes outside the issue.
-- Base branch: `claude/nsw-build` (already checked out). Commit and push only to your session branch. One PR per issue pair as listed.
+- Base branch: {BASE} (check it out first if it isn't already). Commit and push only to your session branch. One PR per issue pair as listed.
 - Never use real or production data, never ask for credentials, never commit secrets or personal data.
 - The repo is **public**. {SECURITY}
 - If the issue needs something only the maintainer can do (GitHub settings, servers, credentials, another repo), do the code part and list the rest under "Outside the issue" or a "Maintainer steps" line in the PR body. Don't block on it.
@@ -20,8 +20,10 @@ Run `bash .claude/overnight/test-env-setup.sh` once from the repo root (installs
 `cd django && source /tmp/test.env && /opt/dsvenv/bin/python -m pytest tests/ -q --tb=short -p no:warnings`.
 Run the full fast suite before opening the PR, plus `ruff check` and `ruff format --check` on the files you touched. Use the slow tests (`-m slow`) if you touch the loader.
 
+Part B (`public-redesign/`, no Django setup needed): `pnpm install`, `pnpm biome check`, `pnpm tsc --noEmit`, `pnpm build`, and the unit tests if the package has them.
+
 ## Pull request flow (follow in order)
-1. Push your branch and open a **draft** PR into `claude/nsw-build` with `gh api repos/keithamoss/demsausage/pulls -f title=... -f head=<your branch> -f base=claude/nsw-build -F draft=true -f body=...`. Title: `{TITLE}`. Body: the PR template in `.github/pull_request_template.md` (replace "Closes #" with "Implements {ISSUES} from docs/modernisation/18-part-a-issues-draft.md"), with real command output under **Checked**. End the body with the attribution lines from your system prompt.
+1. Push your branch and open a **draft** PR into {BASE} with `gh api repos/keithamoss/demsausage/pulls -f title=... -f head=<your branch> -f base={BASE} -F draft=true -f body=...`. Title: `{TITLE}`. Body: the PR template in `.github/pull_request_template.md` (replace "Closes #" with "Implements {ISSUE_REFS}"; for a stacked PR, add a line saying which PR it builds on), with real command output under **Checked**. End the body with the attribution lines from your system prompt.
 2. Run the `pr-reviewer` agent (`.claude/agents/pr-reviewer.md`) on your diff against the issue text. Fix or decline (with a one-line reason in the PR) each finding.
 3. Request a GitHub Copilot review: `gh api -X POST repos/keithamoss/demsausage/pulls/<n>/requested_reviewers -f 'reviewers[]=Copilot'` (Copilot won't appear in requested_reviewers; the PR timeline shows `copilot_work_started`). Subscribe to the PR's activity with `subscribe_pr_activity` and end your turn; Copilot's review arrives as an event. If no Copilot review can be requested or none arrives within about an hour, say so in a PR comment and continue.
 4. For each Copilot comment: fix it, or reply in the thread with a one-line reason for declining. Don't add abstractions or tests for impossible cases just to satisfy a reviewer. Push, and re-run the tests.
