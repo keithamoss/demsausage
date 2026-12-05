@@ -14,6 +14,8 @@ openssl x509 -in keys/wildcard.democracysausage.org.pem -noout -subject -ext sub
 
 It must list `*.democracysausage.org` (or the `backend.` host itself). If it doesn't, issue a Cloudflare origin certificate that does and install it before going on.
 
+**Staging only:** the Pi is reached through Cloudflare Tunnel. `staging-backend.` needs a tunnel route to nginx over HTTPS on 443, the same as the other staging hosts. D6 adds it if the tunnel is remotely managed; if it's locally managed, add it to the Pi's `config.yml` and restart `cloudflared` (doc 20 §4.1).
+
 ## 2. Install the server block
 
 1. Copy `nginx-prod/nginx/backend_server.conf` from this repo into the folder with the other server blocks.
