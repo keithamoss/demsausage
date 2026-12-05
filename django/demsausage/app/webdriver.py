@@ -4,7 +4,7 @@ from time import sleep
 import requests
 from django.conf import settings
 from selenium import webdriver
-from selenium.common.exceptions import NoSuchElementException
+from selenium.common.exceptions import NoSuchElementException, WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.firefox.options import Options as FirefoxOptions
 from selenium.webdriver.firefox.service import Service
@@ -28,8 +28,8 @@ def _add_cloudflare_access_cookie(driver: webdriver.Firefox, site_url: str) -> N
         site_url: the public site's URL, for example "https://staging.example.org".
 
     Raises:
-        RuntimeError: if the site can't be reached, or its response sets no
-            `CF_Authorization` cookie.
+        RuntimeError: if the site can't be reached, its response sets no
+            `CF_Authorization` cookie, or the browser can't take the cookie.
     """
     try:
         # The headers are passed inline, never kept in a local: Sentry records
@@ -49,17 +49,28 @@ def _add_cloudflare_access_cookie(driver: webdriver.Firefox, site_url: str) -> N
             f"Couldn't reach the site through Cloudflare Access ({type(err).__name__})"
         ) from None
 
-    token = response.cookies.get("CF_Authorization")
-    if token is None:
+    if "CF_Authorization" not in response.cookies:
         raise RuntimeError(
             "Cloudflare Access set no CF_Authorization cookie "
             f"(HTTP {response.status_code} from {site_url})"
         )
 
-    driver.get(f"{site_url}/cdn-cgi/trace")
-    driver.add_cookie(
-        {"name": "CF_Authorization", "value": token, "path": "/", "secure": True}
-    )
+    # The cookie is read inline, never kept in a local, and a browser error is
+    # replaced by one without its frames: Selenium's frames hold the cookie.
+    try:
+        driver.get(f"{site_url}/cdn-cgi/trace")
+        driver.add_cookie(
+            {
+                "name": "CF_Authorization",
+                "value": response.cookies["CF_Authorization"],
+                "path": "/",
+                "secure": True,
+            }
+        )
+    except WebDriverException as err:
+        raise RuntimeError(
+            f"Couldn't add the Cloudflare Access cookie to the browser ({type(err).__name__})"
+        ) from None
 
 
 def get_map_screenshot(election):
