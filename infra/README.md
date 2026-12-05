@@ -11,6 +11,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` |
 | `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` |
 | `modules/` | Shared modules, not roots: `static_site` (buckets and CloudFront) and `vm_publisher_user` (the VM's publishing user), D4 | With the roots that use them |
+| `staging-checks/` | Not Terraform: D9's Cloudflare caching checks, run by hand at the rehearsal ([README](staging-checks/README.md)) | The maintainer |
 
 Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstate`), in the state bucket passed at init with `-backend-config="bucket=..."`.
 
