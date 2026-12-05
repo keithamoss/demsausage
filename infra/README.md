@@ -21,7 +21,7 @@ Only changes under `infra/` (or to the workflow) run it. A root counts as change
 - **Push to `staging`:** apply, in order, **`account/` → `cloudflare/` → `envs/staging/`**, each only if changed. A failure stops the roots after it; once the cause is fixed, use **Re-run failed jobs** on that run, which also runs the skipped roots after it. A later push applies only the roots it changes, so it won't pick them up. `cloudflare/` is the only job that names the `cloudflare-apply` environment, so it is the only one with the Cloudflare edit token; it's skipped, with a notice, until that token exists.
 - **Push to `production`:** apply `envs/production/` if changed.
 
-Each root's applies share a concurrency group, so two applies of one root never overlap. Plans take the state lock too and wait up to 10 minutes for an apply to finish.
+Each root's applies share a concurrency group, so two applies of one root never overlap. Applies check out the branch's latest commit, not the push's, so a run that waited in the queue can't roll a root back to older code. Plans take the state lock too and wait up to 10 minutes for an apply to finish.
 
 A new root is planned automatically, but it is applied only once the workflow has an apply job for it.
 

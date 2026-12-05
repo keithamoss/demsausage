@@ -184,7 +184,11 @@ jobs:
       run:
         working-directory: infra/account
     steps:
+      # The branch's current head, not this push's commit: a queued apply that
+      # runs after a newer one must not put the root back to older code.
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.ref }}
 
       - uses: hashicorp/setup-terraform@v4.0.1
         with:
@@ -238,8 +242,11 @@ jobs:
             echo "apply=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The branch's current head, as in apply-account.
       - uses: actions/checkout@v7.0.1
         if: steps.check.outputs.apply == 'true'
+        with:
+          ref: ${{ github.ref }}
 
       - uses: hashicorp/setup-terraform@v4.0.1
         if: steps.check.outputs.apply == 'true'
@@ -276,7 +283,11 @@ jobs:
       run:
         working-directory: infra/envs/staging
     steps:
+      # The branch's current head, not this push's commit: a queued apply that
+      # runs after a newer one must not put the root back to older code.
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.ref }}
 
       - uses: hashicorp/setup-terraform@v4.0.1
         with:
@@ -307,7 +318,11 @@ jobs:
       run:
         working-directory: infra/envs/production
     steps:
+      # The branch's current head, not this push's commit: a queued apply that
+      # runs after a newer one must not put the root back to older code.
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.ref }}
 
       - uses: hashicorp/setup-terraform@v4.0.1
         with:
