@@ -944,6 +944,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **Rolling back a bad site deploy:** fix it on `staging` and promote through the usual deploy workflow. There's no special rollback path. Hashed assets are kept 30 days, so open tabs keep working meanwhile.
   - **Terraform auto-applies on merge for both staging and production,** including the shared Cloudflare root (applied from `production`). Plans run on every PR, so review happens there.
   - **The VM's IAM keys:** one per environment, each scoped to that environment's data bucket and queue. Terraform creates the IAM users, and the maintainer creates each key by hand so it never sits in Terraform state. The key is stored in the VM's existing secrets env file, never in the repo. It's rotated after NSW and on any suspected leak (a runbook step).
+  - **`prevent_destroy` on the data bucket and the access-log bucket** (maintainer). Production auto-applies, so a plan that would delete either one fails instead. Removing one on purpose means first editing the lifecycle setting in a reviewed PR.
 
 
 | Option | Per month | ~3 months |
