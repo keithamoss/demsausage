@@ -24,7 +24,6 @@ from demsausage.app.sausage.publishing import (
     publish_election,
     publish_map_screenshot,
 )
-from demsausage.app.views import election_views
 from demsausage.app.views.election_views import ElectionsViewSet
 from demsausage.rq.jobs import task_generate_election_map_screenshot
 
@@ -261,8 +260,7 @@ def test_hidden_screenshot_leaves_a_new_primarys_current_copy(
     assert sink.get(CURRENT) == b"federal"
 
 
-def test_screenshot_job_writes_through_the_sink_when_on(settings):
-    settings.PUBLISH_TO_SINK = True
+def test_screenshot_job_writes_through_the_sink():
     with (
         patch("demsausage.rq.jobs.log_task_debug_info"),
         patch(
@@ -278,28 +276,6 @@ def test_no_primary_election_does_not_raise(synthetic_small):
     Elections.objects.update(is_primary=False)
 
     assert get_default_election() is None
-
-
-@pytest.mark.parametrize(
-    ("view_class", "method"),
-    [
-        (election_views.ElectionMapStaticImageCurrentDefaultElectionViewSet, "get"),
-        (election_views.ElectionMapStaticImageViewSet, "list"),
-    ],
-)
-def test_map_views_serve_the_default_image_with_no_primary_election(
-    synthetic_small, view_class, method
-):
-    Elections.objects.update(is_primary=False)
-    with (
-        patch.object(election_views, "task_generate_election_map_screenshot") as task,
-        patch.object(
-            election_views, "_default_map_image_response", return_value="image"
-        ),
-    ):
-        assert getattr(view_class(), method)(None) == "image"
-
-    task.delay.assert_not_called()
 
 
 def test_access_cookie_is_added_to_the_browser(settings):

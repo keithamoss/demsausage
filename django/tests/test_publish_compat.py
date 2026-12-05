@@ -1,9 +1,11 @@
 """
 A16: the /api/0.1 compatibility copies and the stats file.
 
-Each copy is compared byte for byte with the live view's response for the
+Each copy is compared byte for byte with the old view's response for the
 same synthetic data, after applying the differences documented in
-`build_compat_copies()`.
+`build_compat_copies()`. A25 removed the public views; their responses are
+rebuilt by backfill's removed_*_view() helpers, and the stats view now needs
+a login.
 """
 
 import json
@@ -12,11 +14,18 @@ from unittest.mock import patch
 
 import brotli
 import pytest
+from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.utils import timezone as django_timezone
 from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient
 
+from demsausage.app.management.commands.backfill import (
+    removed_elections_public_view,
+    removed_elections_upcoming_view,
+    removed_export_view,
+    removed_map_view,
+)
 from demsausage.app.models import Elections, PollingPlaceNoms
 from demsausage.app.sausage.publishing import LocalFolderSink, publish_election
 
@@ -39,15 +48,11 @@ def publish(sink, election_id, now=NOW):
     return publish_election(election_id, sink=sink, now=now)
 
 
-def live(path: str):
-    """Return an anonymous GET's parsed JSON from today's view."""
-    response = APIClient().get(path, secure=True)
-    assert response.status_code == 200, path
-    return json.loads(response.content)
-
-
-def live_status(path: str) -> int:
-    return APIClient().get(path, secure=True).status_code
+def stats_view(election_id: int):
+    """Return the stats view's response to a logged-in GET."""
+    client = APIClient()
+    client.force_authenticate(User.objects.create(username="stats-reader"))
+    return client.get(f"/api/0.1/elections/{election_id}/stats/", secure=True)
 
 
 def render(data) -> bytes:
@@ -55,26 +60,24 @@ def render(data) -> bytes:
 
 
 @pytest.mark.parametrize("election_id", [NSW, FEDERAL])
-def test_map_copy_matches_the_live_view(sink, election_id):
+def test_map_copy_matches_the_old_view(sink, election_id):
     publish(sink, election_id)
 
-    expected = live(f"/api/0.1/map/?election_id={election_id}")
+    expected = removed_map_view(election_id)
     expected["features"].sort(key=lambda feature: feature["id"])
 
     assert sink.get(f"api/0.1/map/{election_id}.json") == render(expected)
 
 
 @pytest.mark.parametrize("election_id", [NSW, FEDERAL])
-def test_export_copy_matches_the_live_view_without_source(sink, election_id):
+def test_export_copy_matches_the_old_view_without_source(sink, election_id):
     # A stall with a source: it must not reach the public copy (round 54).
     PollingPlaceNoms.objects.filter(
         polling_place__election_id=election_id, deleted=False
     ).update(source="someone@example.com")
     publish(sink, election_id)
 
-    expected = sorted(
-        live(f"/api/0.1/export/?election_id={election_id}"), key=lambda r: r["id"]
-    )
+    expected = sorted(removed_export_view(election_id), key=lambda r: r["id"])
     for row in expected:
         row.pop("stall_source", None)
     copy = sink.get(f"api/0.1/export/{election_id}.json")
@@ -88,14 +91,14 @@ def test_elections_public_copy_leaves_out_test_elections(sink):
     Elections.objects.filter(id=HIDDEN).update(is_hidden=False, is_test=True)
     publish(sink, NSW)
 
-    expected = [e for e in live("/api/0.1/elections/public/") if not e["is_test"]]
+    expected = [e for e in removed_elections_public_view() if not e["is_test"]]
 
     assert [e["id"] for e in expected] == [NSW, FEDERAL]
     assert sink.get("api/0.1/elections/public.json") == render(expected)
 
 
 def test_elections_upcoming_copy_has_a_lower_date_bound(sink):
-    # The view's 12-week window is from the real clock, so publish "now".
+    # The view's 12-week window was from the real clock, so publish "now".
     now = django_timezone.now()
     Elections.objects.filter(id=HIDDEN).update(election_day=now + timedelta(weeks=4))
     past = Elections.objects.get(id=HIDDEN)
@@ -106,7 +109,7 @@ def test_elections_upcoming_copy_has_a_lower_date_bound(sink):
     Elections.objects.bulk_create([past])
     publish(sink, NSW, now=now)
 
-    upcoming = live("/api/0.1/elections/upcoming/")
+    upcoming = removed_elections_upcoming_view(now)
     expected = [e for e in upcoming if e["id"] == HIDDEN]
 
     assert len(upcoming) == 2
@@ -114,14 +117,13 @@ def test_elections_upcoming_copy_has_a_lower_date_bound(sink):
 
 
 @pytest.mark.parametrize("election_id", [FEDERAL, HIDDEN])
-def test_stats_copy_and_stats_file_match_the_live_view(sink, election_id):
+def test_stats_copy_and_stats_file_match_the_stats_view(sink, election_id):
     # HIDDEN, made public, is the state election with stats: the synthetic
     # NSW election has id 1, which the stats view refuses.
     Elections.objects.filter(id=HIDDEN).update(is_hidden=False)
     publish(sink, election_id)
 
-    path = f"/api/0.1/elections/{election_id}/stats/"
-    response = APIClient().get(path, secure=True)
+    response = stats_view(election_id)
     assert response.status_code == 200
 
     copy = sink.get(f"api/0.1/elections/{election_id}/stats.json")
@@ -156,7 +158,7 @@ def test_stats_failure_still_publishes_the_site_files(sink):
 
 def test_election_without_stats_gets_no_stats_files(sink):
     # The stats view refuses id 1 (production's first election): no copy.
-    assert live_status(f"/api/0.1/elections/{NSW}/stats/") == 404
+    assert stats_view(NSW).status_code == 404
     publish(sink, NSW)
 
     assert sink.list("api/0.1/elections/1/") == []
