@@ -1,6 +1,6 @@
 # 20. NSW 2027 implementation plan
 
-Status: **draft, 2026-12-05.** For the maintainer to review before the first issues are created. It follows doc 15 through round 158.
+Status: **draft, 2026-12-05.** For the maintainer to review before the first issues are created. It follows doc 15 through round 158, and a last pass checked every round of the decision log against this doc, docs 15, 18 and 19 and the inputs file (doc 15 §16).
 
 ## 1. Purpose and how to use it
 
@@ -29,9 +29,10 @@ Issue drafts use doc 18's format and rules ("Rules for every issue" in doc 18 ap
 | M8 | **Switchover** | Sat 16 - Sun 17 Jan 2027 (fallback Sat 30 - Sun 31 Jan) | M7 passed; the part 2 list ticked inside the window before the DNS flip (§5) |
 | M9 | **NSW submissions open** | About Sat 6 - Sat 13 Feb | M8 done; the `elections.json` Cronitor check live (D13); NSW election set up |
 | M10 | **NSW polling places loaded** | About Sat 20 Feb | Loaded on staging, then production |
-| M11 | **Dress rehearsal** | Sat 20 - Sun 21 Feb, on staging | Includes a federal-size load (doc 15 §9.2); D11's sizing result applied to the NSW VM and database sizes |
+| M11 | **Dress rehearsal** | Sat 20 - Sun 21 Feb, on staging | Includes a federal-size load (doc 15 §9.2); D11's sizing result applied to the NSW VM and database sizes; D14's runbooks used and fixed from what breaks |
 | M12 | **Code freeze** | Sat 27 Feb (4 weeks before polling day) | Fixes only from here; loading and publishing fixes are exempt (rounds 102, 121) |
-| M13 | **NSW polling day** | Sat 27 Mar 2027 | The polling-day runbook ready; the maintainer on call |
+| M12a | **Polling-day change freeze** | Sat 20 Mar - Mon 29 Mar | Only urgent fixes, through the normal path, fast (rounds 37, 117) |
+| M13 | **NSW polling day** | Sat 27 Mar 2027 | The polling-day runbook ready (D14); the maintainer on call |
 | M14 | **Post-NSW review** | Week after polling day | Drafted by Claude against the four success measures (doc 15 §8) |
 
 **Go/no-go, part 1, by Friday 15 January** (doc 15 §9.4; checked on staging):
@@ -118,9 +119,9 @@ A23 + D6 (`staging-backend.`) ─► writes checked on staging ───┤
 | **Mon 4 Jan** | A16, A27; A25 at the rehearsal | B9 stats; B10 embeds and map images; B11 Sentry; B13 privacy wording | D8 production root (plan only); D12 runbook and rehearsal (D6 PR 2, the `staging.` flip); then D9, D10 | §4.1; run the timed rehearsal; review its notes | M6 |
 | **Mon 11 Jan** | Buffer: fixes from the rehearsal | Buffer | D12 runbook final | Final go/no-go by Fri 15 Jan | M7 |
 | **Sat 16 - Sun 17 Jan** | **Switchover** (§5): the one release; A17 on production | | D8 applied; D6 PRs 3 and 4 | Runs the switchover with the coordinating session | M8 |
-| **Mon 18 Jan to Fri 5 Feb** | A13; rest of A18 | B12 clean-up | D6 PR 5 (remove `preview.`); D13 Cronitor check; D11 sizing load test | Apply D11's sizing; set up the NSW election | M9 |
-| **Feb** | Fixes | Fixes | Fixes | NSW polling places loaded (~20 Feb); dress rehearsal 20-21 Feb | M10, M11, M12 |
-| **March** | Freeze: fixes only | | | Polling-day runbook; on call 27 Mar | M13 |
+| **Mon 18 Jan to Fri 5 Feb** | A13; rest of A18 | B12 clean-up | D6 PR 5 (remove `preview.`); D13 Cronitor check; D11 sizing load test; D14 runbooks (draft) | Apply D11's sizing; set up the NSW election | M9 |
+| **Feb** | Fixes | Fixes | D14 fixed from the dress rehearsal | NSW polling places loaded (~20 Feb); dress rehearsal 20-21 Feb | M10, M11, M12 |
+| **March** | Freeze: fixes only; urgent fixes only from Sat 20 Mar to Mon 29 Mar | | | Polling-day runbook (D14); on call 27 Mar | M12a, M13 |
 | **After NSW** | A2, A8 | Share card, Playwright | Shadow mode, extended load tests, content hashing | Post-NSW review | M14 |
 
 The holiday block keeps the load agreed in round 157: 8 part A PRs, 8 part B and 4 part D. Doc 18's schedule matches this table.
@@ -132,13 +133,13 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
 - **Week of 7 Dec:**
   - merge #4646; make `staging` the default branch; tag and delete `main` (A0);
   - doc 19 steps 1-5, then apply D1 from the laptop;
-  - run `azure_login_usage.sql` (counts only) for A19;
+  - run `azure_login_usage.sql` (counts only) for A19 (inputs §11);
   - after A0 merges, revoke the token behind `GH_PERSONAL_ACCESS_TOKEN` and delete the secret.
 - **Week of 14 Dec:**
   - the two Cloudflare tokens and the `cloudflare-apply` environment (doc 19 §9);
   - the Access service token, by hand, into the Pi's secrets env file (doc 19 §9);
   - **the Pi's tunnel: remotely or locally managed?** (inputs §10);
-  - inputs §6-9 (Mapbox, Federal 2025 database figures, browser versions, the Logpush check);
+  - inputs §6-9 (Mapbox, Federal 2025 database figures, browser versions, the Logpush check), §12 (`loader_duration.sql`) and §13 (Postgres `ssl = on`, for A18);
   - the staging IAM key, once D4 has applied, into the Pi's secrets env file;
   - the record ids of the hand-made `staging.`, apex and `www` records, for D6's `import` blocks (ids aren't secret).
 - **Holiday block:**
@@ -154,7 +155,7 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
   - the real-device check through a device cloud; approve B13's wording;
   - draft the production env changes for the window (`PUBLISH_TO_SINK`, the S3 bucket, `PUBLIC_API_BASE_URL`, `ALLOWED_HOSTS`) on the laptop, never in the repo.
 - **The window:** §5.
-- **After:** merge D6 PR 5; configure D13 in Cronitor.
+- **After:** merge D6 PR 5; configure D13 in Cronitor; push the ops dashboard branch when there's a weekend (inputs §14).
 
 ## 5. Releases and the switchover window (round 157)
 
@@ -199,6 +200,8 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 4. **If the staging time is over 60 minutes:** add a `--jobs N` option to A17 (parallel elections), or move the slow stats to after the flip, or start the window earlier. Raise it at the part 1 go/no-go.
 
 ## 6. Issue drafts
+
+**55 issues in all:** part A 28 (A0-A27, of which A2 and A8 are deferred to after NSW; doc 18), part B 13 (B1-B13) and part D 14 (D1-D14). Suggested agents: Claude 40, Copilot 14, the maintainer 1 (D13).
 
 **Rules for every part D issue, on top of doc 18's:**
 - Terraform 1.10+ with S3-native state locking (`use_lockfile = true`) and the committed `.terraform.lock.hcl`.
@@ -548,6 +551,31 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 
 ---
 
+### D14. The election runbook and the polling-day runbook
+
+**Goal:** the maintainer can run NSW, and polling day alone, from a phone (doc 15 §8; rounds 71, 109, 120).
+
+**Do:**
+- **`docs/runbooks/election.md`:** fold `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` into one election runbook with three parts: before (set up the election, load polling places on staging then production the same day with the same file, resize from D11's result), polling day, and after (resize down, stats final). Leave the old files as one-line pointers (round 120).
+- **`docs/runbooks/polling-day.md`, one page:** short numbered steps and copy-paste commands, readable on GitHub mobile:
+  - what alerts and where (the current Discord channel, which is the phone push; the Cronitor checks; the map image's three-failures alarm; budget emails) (round 155);
+  - checking publish lag with `publish_status`, and republishing one election or all (`republish_all`);
+  - the Cloudflare and AWS consoles: where to look, and the rate-limit rule;
+  - **Django or the database down:** what still works (every read), what fails (submissions, edits, admin), what to tell admins, what to check when it's back (round 22);
+  - problems are announced on social media only, with no site banner (round 73);
+  - the polling-day change freeze (Sat 20 Mar to Mon 29 Mar): urgent fixes only, through the normal PR path, fast (rounds 37, 117).
+- **The polling-day dress rehearsal (20-21 Feb)** uses both, including a federal-size load on staging before the real NSW load (round 120). Fix them from what breaks.
+
+**Acceptance:** both pages render on GitHub mobile; every command in them was run on staging at the dress rehearsal; `docs/runbooks/README.md` links them.
+
+**Ready when:** the switchover done; A13, A14 and D13 merged.
+
+**Suggested agent:** Claude (the runbook; the maintainer runs the rehearsal).
+
+**Week:** 18 Jan to 5 Feb (draft); dress rehearsal 20-21 Feb (fixes).
+
+---
+
 ### B1. Data layer foundations: types, fixtures, URLs, `404.html` and dev setup
 
 **Goal:** everything the other B issues build on.
@@ -848,9 +876,10 @@ Details are in doc 15 §8a and §9.2, and in doc 18. In short:
   - **Batch 1 (weeks of 7 and 14 Dec):** A0, A1, A19, A7+A20, A4+A5, A9, A6+A10, A3+A21, and D1-D4.
   - **Batch 2 (holiday block):** A26, A12+A11, A14, A15, A24, A17, A22, A23, B1-B8, and D5-D7.
   - **Batch 3 (week of 4 Jan):** A16, A27, A25, B9-B11, B13, D8-D10, D12.
-  - **Batch 4:** the rest.
+  - **Batch 4:** the rest (A13, A18's rest, B12, D11, D13, D14).
 - **Routing:** each issue's **Suggested agent** line. Copilot gets the small isolated fixes (A3, A6+A10, A7+A20, A9, A18, A22, A26, B6, B7, B9, B11, B12); Claude sessions get the rest (round 118).
 - **At most 2-3 build sessions at once.**
+- **No weekly progress note** (round 113): ready PRs and blockers are announced in the coordinating session as they happen.
 - **Each PR** opens as a draft and is marked ready only when CI is green and the review agent's findings are fixed. Then the coordinating session messages the maintainer (round 142).
 - **Agents use synthetic data only and never hold staging or production credentials** (rounds 119, 139). Anything touching real infrastructure goes through CI after merge, or through the maintainer (§4.1).
 - **Releases (round 157):** everything merges to `staging`. Nothing goes to `production` until the switchover's release PR (§5).
@@ -905,3 +934,5 @@ See doc 15 §10. The ones that gate dates here:
 4. **The VM's TLS certificate.** Does the certificate nginx uses on the VM cover `backend.democracysausage.org` (for example a wildcard Cloudflare origin certificate)? If not, one needs issuing before the window.
 5. **Device cloud.** Which service (or your own devices) for the real-device check on the go/no-go list?
 6. **Production deploys.** Is production updated only by pulling images on the VM by hand (`prod_cicd.yml` builds and pushes, with no deploy step)? The window's order (§5.2) depends on the old containers running until you restart them.
+7. **The rate-limit rule out of season.** Round 4 had the firewall on "in election months"; later rounds just say "the one rate-limit rule". Keep it on all year, or switch it on only around elections? **Suggestion:** on all year. A threshold that suits admins doesn't bother anyone off-season, and there's nothing to remember to switch on.
+8. **A status endpoint for the ops dashboard.** Round 89 said the dashboard needs only an authenticated status endpoint for NSW (per-election publish version, lag, last error); round 96 then said it can't rely on admin alone, and round 123 made a hosted collector optional. Build the endpoint for NSW? **Suggestion:** no. The laptop script already reads Postgres directly, so it can read A12's publish columns itself; decide the endpoint with the dashboard design after the branch is pushed.

@@ -1,6 +1,6 @@
 # 15. Serverless public site: architecture and implementation plan
 
-Status: **current plan as of 2026-12-05**, covering every decision through round 158. **Building starts the week of 7 December 2026.** The platform is decided (Hybrid 1, round 56). How each decision was reached, including every reversal, is in [`15-decision-log.md`](15-decision-log.md); "round N" references point there.
+Status: **current plan as of 2026-12-05**, covering every decision through round 158. A last pass checked every round against this doc, docs 18-20 and the inputs file; section 16 maps each topic to its rounds and where it's covered. **Building starts the week of 7 December 2026.** The platform is decided (Hybrid 1, round 56). How each decision was reached, including every reversal, is in [`15-decision-log.md`](15-decision-log.md); "round N" references point there.
 
 This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded. The part A issues are drafted in [doc 18](18-part-a-issues-draft.md), and the AWS account setup is in [doc 19](19-aws-account-setup.md).
 
@@ -254,7 +254,7 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 | Storage writes before the switchover | **Local and staging only, until the switchover weekend** (round 157). Production keeps memcached until then: nothing is released from `staging` to `production` before the switchover. |
 | Backfill | **Every election published once** (A17) **inside the switchover window**, on production (round 157), so old permalinks, Sausagelytics and embeds keep working, with the branded fallback card for any election without a map image. It's timed on staging first (doc 20 §5, D12). The `--diff` check (A27: each compat file against Django's live response) runs on staging once A16 lands, before the switchover (round 153). |
 
-**NSW polling places are probably loaded about 5 weeks before polling day** (around 20 February 2027), after the switchover (round 120). Before then, stalls arrive through the usual unofficial-stalls path: admin approval creates the polling place (`stall_unofficial_views.py:257`), and its post-save signal already queues a publish (round 121). The NSW load runs on staging first, then production, the same day, with the same file. The rehearsal includes a federal-size load on staging beforehand. Fixes to loading and publishing are exempt from the freeze (round 121).
+**NSW polling places are probably loaded about 5 weeks before polling day** (around 20 February 2027), after the switchover (round 120). Before then, stalls arrive through the usual unofficial-stalls path: admin approval creates the polling place (`stall_unofficial_views.py:257`), and its post-save signal already queues a publish (round 121). The NSW load runs on staging first, then production, the same day, with the same file. The rehearsal includes a federal-size load on staging beforehand. Fixes to loading and publishing are exempt from the freeze (round 121). **No NSW-specific features:** the loader handles NSW like any other state election (round 121).
 
 ### 5.3 Election lifecycle
 - **Active:** publishing on every change; submissions and edits accepted (run-out and red-cross tip-offs on polling day only).
@@ -451,10 +451,14 @@ Today's nginx access logs are kept forever. The equivalent after the switchover:
 
 ## 8. Operations
 - **Uptime: the existing Cronitor checks** ("Monibot", alerting Discord) gain `elections.json` reachable and valid JSON, which replaces the `lookup/` check at the switchover (that route returns 410). The `current_map_image/` check stays. A freshness check would false-alarm when nothing changes, so publish lag is checked with the runbook command (no alarm for NSW, round 155).
-- **Runbooks:** phone-friendly Markdown in `docs/runbooks/` (round 120): short numbered steps and copy-paste commands, readable on GitHub mobile. `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` fold into one election runbook (before, polling day, after). Each PR updates `ARCHITECTURE.md` (a short current-state summary at the repo root, round 72) and the runbook where behaviour changes (round 119).
+- **Runbooks:** phone-friendly Markdown in `docs/runbooks/` (round 120): short numbered steps and copy-paste commands, readable on GitHub mobile. `FEDERAL_ELECTIONS.md` and `STATE_ELECTIONS.md` fold into one election runbook (before, polling day, after), with the one-page polling-day runbook beside it (both doc 20 D14; the switchover runbook is D12). Each PR updates `ARCHITECTURE.md` (a short current-state summary at the repo root, created in A0, round 72) and the runbook where behaviour changes (round 119).
+- **Operational tasks are non-interactive management commands** with JSON output, run with `docker exec` for NSW (round 85); admin buttons for the common ones (the Republish button) call the same code (round 87).
+- **Polling-day change freeze** from the Saturday before polling day to the Monday after (20-29 March 2027): urgent fixes only, through the normal PR path, fast (rounds 37, 117). It sits inside the wider code freeze from the end of February.
 - **Polling day:** one person, the maintainer, on call (round 109), with a one-page runbook: alarms, republishing, the Cloudflare and AWS consoles, and Django or the database being down (what still works, what to tell admins, what to check when it's back). Problems are announced on social media only; no on-site banner (round 73).
 - **Alerts for NSW go to the current Discord channel, which is also the phone push** (round 155). There's no separate paging channel or new alarm code. What alerts: the existing Cronitor checks (with `elections.json` added), the map image's three-failures alarm (round 65), and the AWS budget and anomaly emails.
 - **Deferred until after NSW** (round 155): the publish-lag alarm, a Sentry alert rule on write-route 5xx spikes, a budget-to-Discord forwarder, and with part C the dead-letter, queue-backlog, function-error and Turnstile fail-open alarms. Email bounce and complaint alarms are also post-NSW (round 65). On polling day, publish lag is watched with the runbook command and the dashboard.
+- **No extra RQ worker monitoring** for NSW (round 80): a stuck worker shows as publish lag in `publish_status`. **The database EC2's existing backups are trusted for NSW,** with no restore test or extra dump (round 80).
+- **Postgres TLS** (round 84): A18 adds a `DB_SSLMODE` setting; it's set to `require` on production and staging once the maintainer confirms `ssl = on` (inputs §13).
 - **Monitoring:** Sentry, in Django's existing project (sponsored plan, so polling-day quota isn't a concern; round 73), tagged by component. For NSW, a runbook command prints last publish and publish lag; the admins-only status page is post-NSW.
 - **Ops dashboard:** for election-day monitoring by the maintainer and one or two others; it must keep working when the admin or database is down, and it's the alert inbox, keeping history (rounds 96-97, 101). Today it's a laptop Python script generating static HTML from many sources. A hosted collector is nice to have for NSW, not essential; the laptop script is the fallback (round 123). Design open (10).
 - **Billing:** the US$20 budget (alerts at 50%, 80% and 100% of actual and 100% of forecast) and a daily anomaly alert, both alert-only; nothing shuts down automatically. Election-month costs are also checked by hand (rounds 112, 123).
@@ -489,7 +493,7 @@ Today's nginx access logs are kept forever. The equivalent after the switchover:
 
 ### 9.1 Parts
 The build is four parts, tracked as GitHub issues under an **NSW 2027** milestone with a label per part:
-- **A. Django prep,** shipped to production as each piece is ready (round 48). Drafted in [doc 18](18-part-a-issues-draft.md): automation to `staging` and `AGENTS.md` (A0), CI (A1), the client IP helper (A3), the stall endpoint fixes (A4-A7), hiding `stall.source` (A9), the staging email allowlist and timeouts (A10), the publishing chain (A11-A17), small fixes (A18), the Azure AD login fix (A19), the `browserslist` leftover (A20), synthetic data (A21), stall emails linking to booths (A22), the `backend.` hostname's Django and nginx side (A23), map images (A24), the switchover Django PR (A25), the one "open" rule (A26) and the backfill diff (A27). **Deferred to after NSW:** A2 (Python 3.12; Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2) and A8 (stall ULIDs) (round 116).
+- **A. Django prep,** merged to `staging` as each piece is ready and released to production in the one release inside the switchover window (round 157, replacing round 48's "shipped as ready"; urgent fixes are cherry-picked, doc 20 §7). Drafted in [doc 18](18-part-a-issues-draft.md): automation to `staging` and `AGENTS.md` (A0), CI (A1), the client IP helper (A3), the stall endpoint fixes (A4-A7), hiding `stall.source` (A9), the staging email allowlist and timeouts (A10), the publishing chain (A11-A17), small fixes (A18), the Azure AD login fix (A19), the `browserslist` leftover (A20), synthetic data (A21), stall emails linking to booths (A22), the `backend.` hostname's Django and nginx side (A23), map images (A24), the switchover Django PR (A25), the one "open" rule (A26) and the backfill diff (A27). **Deferred to after NSW:** A2 (Python 3.12; Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2) and A8 (stall ULIDs) (round 116).
 - **B. Read path:** the site reading `elections.json`, the points and card files, client-side nearby, lookup and by-ids, permalinks, then embeds and the stats page.
 - **C. Write path** (stretch): schema, functions, store, queue, ingest, ULID links, templates.
 - **D. Infrastructure and switchover:** Terraform (7.4), staging, Logpush, load tests, the switchover.
@@ -509,11 +513,12 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142, 157). I
 | Week of 4 Jan | A16, A27, A25 (on staging). Part B's stats page, embeds and privacy wording. The staging flip as the timed switchover rehearsal; staging checks; basic load test; the production root written (plan only). |
 | Week of 11 Jan | Buffer for fixes from the rehearsal. Final go/no-go by Fri 15 Jan. |
 | **16-17 Jan** | **Switchover:** the one release to production, the production stack, backfill, preview checks, the DNS flip (9.4). If bucket 1 slips, move to 30-31 January rather than cut more. |
-| 18 Jan to 6 Feb | A13, rest of A18. The `elections.json` Cronitor check, Web Vitals, sizing load test. |
+| 18 Jan to 6 Feb | A13, rest of A18. The `elections.json` Cronitor check, Web Vitals, sizing load test, the election and polling-day runbooks (D14). |
 | ~6-13 Feb | NSW submissions open. |
 | ~20 Feb | NSW polling places loaded (staging, then production). |
 | 20-21 Feb | Polling-day dress rehearsal on staging, including a federal-size load. |
 | End of Feb | Code freeze: fixes only; loading and publishing fixes exempt (rounds 102, 121). |
+| 20-29 Mar | Polling-day change freeze: urgent fixes only (round 37). |
 | 27 Mar | NSW polling day. |
 | Week after | Post-NSW review. |
 
@@ -567,7 +572,7 @@ Then point the public hostname at CloudFront. **No rollback to Django** for read
 | **Stale serving when Cloudflare can't connect at all (52x), and `max-age=0` behaviour** (round 144) | The part D staging test: cache a file, make the origin return 503, check Cloudflare serves stale for `index.html` and a short-cache file, repeat with the origin unreachable, check `max-age=0` is cached and revalidated |
 | **Brotli to gzip:** whether Cloudflare re-encodes br as gzip for gzip-only clients (round 126) | The part D staging check (either outcome is readable) |
 | **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
-| **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time) |
+| **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time, §12), Postgres `ssl = on` on production and the Pi (§13) |
 
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.
@@ -596,7 +601,7 @@ Parked until after NSW 2027. Not in priority order. **Before the federal electio
 - **A2 Python 3.12 and A8 stall ULIDs** (deferred in round 116).
 - **Publish trigger off RQ** (round 83): SQS on commit plus a 1-minute scheduled sweep; remove Redis, the RQ worker and rq-dashboard.
 - **Import model (doc 13):** the loader becomes upload, process, review, approve, apply.
-- **Pillow map images (doc 14):** remove Selenium, Firefox and geckodriver; apply to Mapbox's non-profit programme.
+- **Pillow map images (doc 14):** remove Selenium, Firefox and geckodriver; apply to Mapbox's non-profit programme. The renderer reads the published points file, not Postgres, so it runs outside the VPC with Mapbox access (round 86).
 - **Faster GeoJSON build,** if the ~6 s federal build is too slow.
 - **Scheduled stale sweep** (NSW watches publish lag by hand).
 - **Alarms** (round 155): publish lag, a Sentry alert rule on write-route 5xx spikes, a budget-to-Discord forwarder, and with part C the dead-letter, backlog, function-error and Turnstile fail-open alarms.
@@ -626,6 +631,9 @@ Parked until after NSW 2027. Not in priority order. **Before the federal electio
 - **Security headers at the CDN** (Content-Security-Policy, starting report-only, allowing Google Analytics and Cloudflare Web Analytics; HSTS and the rest).
 - **Fully serverless admin on Mapa's pattern,** then **retire the VM**.
 - **Import existing infrastructure into Terraform** (round 77).
+- **A GitHub Actions "Run command" workflow** as the break-glass path for management commands when admin is down, and later EventBridge through a management Lambda for scheduled ones (rounds 85, 87).
+- **IPv4-only services from a no-NAT VPC** (round 85): Mailgun, Discord and Mapbox have no IPv6. Email moves to SES (dual-stack); urgent alarms go CloudWatch → SNS → a non-VPC Lambda → Discord (round 87). No NAT gateway.
+- **The ops dashboard's feed** from the new stack: an authenticated admin status endpoint, if the dashboard design wants one (rounds 88-89; doc 20 question 8).
 - **Dependabot for Terraform providers and GitHub Actions** (round 152); **Dependabot auto-merge** only with the safe `on: pull_request` pattern (round 114); **Dependabot triage** after deleting legacy folders.
 - **Protect the `staging` branch** (round 119).
 - **Delete legacy frontends and dead folders** (round 72).
@@ -674,6 +682,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
 | NAT gateway for a fixed egress IP | About US$47 a month; IPv6 or the VM pull avoid it. |
 | Real production data for agents, even scrubbed | Synthetic only (round 139). |
 | Cloudflare Zaraz usage events, and dropping Google Analytics (rounds 73-75) | Analytics stay as they are for NSW (round 122). |
+| A backup geocoder | Doc 17's fallback covers the base map only; address search stays on Mapbox (round 102). |
+| A separate paging channel for polling day | The current Discord channel is also the phone push (round 155). |
+| A weekly progress note | Ready PRs and blockers are announced as they happen (round 113). |
+| Playwright smoke tests after each staging deploy, for NSW | Part B is tested by hand for NSW; automation after (rounds 40, 112). |
+| Notifying external API users by email or a site note | The 410 body is the only notice; none were contactable (rounds 25, 47, 59). |
 
 ## 15. Decision log
 

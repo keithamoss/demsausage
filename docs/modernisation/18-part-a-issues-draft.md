@@ -20,6 +20,7 @@ Status: **draft, 2026-12-05,** updated for doc 15 rounds 157-158. For the mainta
 - Don't log or commit personal data: emails, IPs, or `stall.source` values.
 - Agents never get staging or production credentials (round 119), and use synthetic data only (round 139).
 - Where behaviour changes, update `ARCHITECTURE.md` and the runbook in the same PR (round 119).
+- Operational tasks are **non-interactive management commands** with a JSON output option, run today with `docker exec` (round 85). Admin buttons, where an issue adds one, call the same code (round 87).
 
 ---
 
@@ -83,7 +84,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 | 4 Jan | A16, A27; A25 merged to `staging` during the rehearsal | B9 stats, B10 embeds, B13 privacy wording; D8 production root (plan only), D12 staging flip as the timed rehearsal, D9 checks, D10 load test |
 | 11 Jan | Buffer: fixes from the rehearsal | Final go/no-go by Fri 15 Jan |
 | 16-17 Jan | **Switchover:** the one release to production; A17 runs on production | D8 applied; D6's in-window PRs; D12 runbook |
-| 18 Jan to 6 Feb | A13, rest of A18 | B11, B12; D13 Cronitor check, D11 sizing load test |
+| 18 Jan to 6 Feb | A13, rest of A18 | B11, B12; D13 Cronitor check, D11 sizing load test, D14 runbooks |
 | After NSW | A2, A8 | Shadow mode, extended load tests, content hashing, share card |
 
 **Dependencies:**
@@ -128,6 +129,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
   - doc 15 is the design reference.
 
   Make `CLAUDE.md` and `.github/copilot-instructions.md` point to it, folding the existing Copilot instructions into `AGENTS.md`.
+- **`ARCHITECTURE.md` at the repo root (round 72):** a short (2-3 page) current-state summary, distilled from doc 15: what runs where today, how a stall gets from the form to the map, the hosts, and where the docs are. Every later PR updates it where behaviour changes (round 119), so it has to exist first. Also create `docs/runbooks/README.md`, an index for the phone-friendly runbooks later issues add (round 120).
 - **`linkage_diff_tests.yml`:** change the push trigger from `main` to `staging`.
 
 **Acceptance:**
@@ -135,6 +137,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 - CodeQL runs on a PR into `staging`.
 - The repository's security tab shows alerts for the live lockfiles.
 - `browserslist.yml` is gone.
+- `ARCHITECTURE.md` and `docs/runbooks/README.md` exist.
 
 **Ready when:** PR #4646 is merged and the maintainer has made `staging` the default branch.
 
@@ -613,10 +616,11 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - Remove the dry-run regeneration hacks (`loader.py:2098-2102`, `election_views.py:184-186`), which `on_commit` (A11) makes unnecessary.
 - Swap Redis to the official `redis:6.2` image, replacing the unpullable `bitnami/redis:6.2-debian-10`. Its password config (bitnami environment variables) and data path (`/bitnami/redis/data`) change with it. **This part ships in the week of 7 Dec with A1.**
 - `get_default_election()` now moves to A24, which needs it.
+- **Postgres TLS (round 84):** add a `DB_SSLMODE` setting, read from the environment into `DATABASES["default"]["OPTIONS"]["sslmode"]` (`settings.py:201`), defaulting to libpq's `prefer` so nothing changes until it's set. The maintainer checks production's and the Pi's Postgres have `ssl = on` (inputs §13), then sets `DB_SSLMODE=require` in each secrets env file. Document it in `ARCHITECTURE.md` and the runbook. It also makes a home-hosted database safer later (round 86).
 
-**Acceptance:** each fix has a test, or a note for the Redis swap, which is checked on staging.
+**Acceptance:** each fix has a test, or a note for the Redis swap, which is checked on staging. A settings test shows `DB_SSLMODE` reaches the connection options.
 
-**Ready when:** A1 merged (Redis swap); A11 merged (dry-run removal).
+**Ready when:** A1 merged (Redis swap); A11 merged (dry-run removal). Setting `require` waits for inputs §13.
 
 **Suggested agent:** Copilot.
 
