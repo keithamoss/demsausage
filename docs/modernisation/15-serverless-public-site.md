@@ -329,7 +329,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Email templates are refreshed** while porting (a Claude session drafts the wording, the maintainer edits it in the PR): rewritten wording, a plain-text version, clearer edit instructions, and every user field escaped.
 - **Email event logs** (delivered, bounced, opened): for NSW, only the maintainer looks them up, in the provider's own tools. Mailgun has a per-message log in its console. SES has no message log console, so with SES the "basic log pipeline" (event publishing to CloudWatch Logs, queried with Logs Insights) is what plays that role. Showing events per stall in the admin site is on the post-NSW list.
 - **Email provider: Mailgun for NSW**, for Django and the functions alike, so the existing `mailgun_webhook` and `MailgunEvents` log keep working. **The Mailgun webhook is kept as is** (round 63): all seven event types (clicked, complaints, delivered, opens, permanent and temporary failures, unsubscribes), stored in full, existing rows kept. Its URL is `https://democracysausage.org/api/0.1/mail/mailgun_webhook/` on the public hostname, so **it's repointed to the admin host before the switchover** (runbook step; Mailgun dashboard, Sending → Webhooks for `mail.democracysausage.org`). Part A fixes the view crashing with a 500 when a call has no signature (`mail_management_views.py:44-56`). **SES after NSW** (section 13). Declining a stall sends no email today (`stall_views.py:245-270`), and that stays.
-- **public-redesign keeps RTK Query:** the same hooks and caching, with endpoints pointed at the published files and a transform for the short-key points file.
+- **public-redesign keeps RTK Query:** the same hooks and caching, with endpoints pointed at the published files. For NSW the points file keeps today's property names plus `cf` (round 127); short keys are a post-NSW speed-work option.
 - **Shared Python package.** The functions are **Python**, sharing one pure-Python package with Django: the schema, signed links, the open rule, tip-off and noms rules, and email rendering from a plain dict (the "edit received" email is rendered by both the notifier and Django). It lives **inside `django/`** (for example `shared/demsausage_core/`), with no Django imports and a test that imports it with Django unconfigured; the Lambda build copies it in. **Django moves to Python 3.12 first** (part A; `django/Dockerfile:1` is 3.10, end of life October 2026), so Django and the functions run the same version. One test-vector file for the open rule, tip-off rules and HMAC is used by both test suites. The frontend gates submissions on the `elections.json` flag, not its own date helpers (`electionHelpers.ts:7-27`).
 
 ## 7. Platform
@@ -529,6 +529,8 @@ Good ideas parked until after NSW 2027, chosen by the maintainer on 2026-12-02. 
 - **Failure drill on staging** (round 103): deliberately block card files, stop the RQ worker and stop Django, and check the site and alerts behave.
 
 **Public site**
+- **Generated file-shape contract** (round 127): Python models (for example pydantic) for the published files, generating the site's TypeScript types.
+- **Short-key points file** (round 127), as part of the load-speed work.
 - **"Pause submissions" switch** (round 110): a pre-made, disabled Cloudflare rule that blocks the write routes with a friendly message, enabled from a phone during spam floods.
 - **OpenFreeMap as a fallback base map** alongside Mapbox, possibly built in with a toggle to flip it on the fly (round 100, [doc 17](17-openfreemap-fallback-basemap.md)).
 - **Electorate map images and electorate pages,** with their own share cards, for embeds and sharing.
@@ -802,6 +804,11 @@ Kept here with the reason, so they aren't re-proposed without new information.
   - **The browser-stats check is in the inputs checklist** (§8): Google Analytics 4 browser and OS versions for Federal 2025 and SA 2026.
   - **The `browserslist` leftover is fixed early** (new issue A20, week of 7 December). It has no effect today: Vite reads `build.target`, not `browserslist`. The only reader in the lockfile, Babel's compilation-targets helper, comes through an unused `@vitejs/plugin-react` (both apps import the SWC plugin). Builds with and without the field are byte-identical. A20 sets `build.target` explicitly to today's floor, deletes the field, and removes the unused plugin.
   - **Brotli conversion:** Cloudflare's docs explicitly cover brotli to uncompressed. Whether it re-encodes brotli as gzip for gzip-only clients isn't stated outright, so the part D staging check tests it. Either outcome is readable.
+- **Round 127:**
+  - **The points file keeps today's property names plus `cf`** for NSW, as measured. Short keys move to the post-NSW speed work.
+  - **The publisher and the site agree on file shapes through hand-written TypeScript types plus the golden files.** Part B's tests load the golden fixture files, so a shape change breaks both sides. After NSW: Python models (for example pydantic) generate the TypeScript types.
+  - **Local dev serves published files from an nginx container** in the dev compose stack, with production-like headers (including `Content-Encoding: br` for the brotli files).
+  - **`publish_election()` writes one structured JSON log line per run:** election, version, booth count, files written, bytes, and timings per stage (query, build, upload, flip, prune). It feeds the freshness chart and the dashboard.
 
 
 | Option | Per month | ~3 months |

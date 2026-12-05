@@ -448,6 +448,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - Output is deterministic: sorted keys, ordered by id.
 - Set `published_version` and `published_at`. Record failures in `last_publish_error`.
 - If `published_version >= data_version`, do nothing.
+- Write one structured JSON log line per run: election, version, booth count, files written, bytes, and timings per stage (query, build, upload, flip, prune) (round 127).
+- Add an nginx service to the dev compose stack that serves the local sink's folder at `/data/` with production-like headers, including `Content-Encoding: br` for brotli files (round 127).
 
 **Acceptance:**
 - Tests with the local sink: file contents, determinism, idempotence and error recording.
@@ -464,7 +466,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Goal:** publish the site's read-path files in the decided layout (round 83).
 
 **Do:**
-- **Points file:** today's properties (`id` at the feature level, `noms`, `name`, `premises`, `state`, `ec_id`) plus `cf`, the card file key. Coordinates are rounded to 6 decimal places.
+- **Points file:** today's properties (`id` at the feature level, `noms`, `name`, `premises`, `state`, `ec_id`) plus `cf`, the card file key. Keep today's property names; no short keys (round 127). Coordinates are rounded to 6 decimal places.
 - **Card files:** booths in Hilbert-curve order, about 100 per file. Each file maps booth id to card. A card has every field the UI reads:
   - `name`, `premises`, `state`, `geom`, `address`, `divisions`, `entrance_desc`, `booth_info`;
   - `wheelchair_access`, **`wheelchair_access_description`** (the card crashes without it);
@@ -479,6 +481,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Reference implementation:** `build_layouts.py` in git history at commit `0fd881b2` (`docs/modernisation/experiments/layout_measurement/`) shows the shapes, the Hilbert ordering and the card fields.
 
 **Acceptance:**
+- **Golden files:** publish a small fixture election to the local sink and compare every file byte for byte with checked-in expected output (round 124). Part B's tests load the same files (round 127).
 - Tests on a fixture election: every booth is in exactly one card file, file sizes are sensible, and output is deterministic.
 - An unchanged republish writes no new card files.
 - A federal-size publish takes about 6 s or less on staging hardware. Report the time.
