@@ -1,0 +1,1599 @@
+{
+	"features": [
+		{
+			"geometry": { "coordinates": [148.857027, -36.756403], "type": "Point" },
+			"id": 301,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10301,
+				"name": "Penville",
+				"noms": { "bbq": true },
+				"premises": "Penville Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [122.536798, -26.063225], "type": "Point" },
+			"id": 302,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10302,
+				"name": "Wilhurst",
+				"noms": null,
+				"premises": "Wilhurst Private School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [133.901171, -30.730651], "type": "Point" },
+			"id": 303,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10303,
+				"name": "Brookvale",
+				"noms": null,
+				"premises": "Brookvale Other",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.931625, -37.152048], "type": "Point" },
+			"id": 304,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10304,
+				"name": "Oakwood",
+				"noms": null,
+				"premises": "Oakwood Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [138.009149, -28.2302], "type": "Point" },
+			"id": 305,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10305,
+				"name": "Kurridge",
+				"noms": {
+					"bbq": true,
+					"cake": true,
+					"free_text": true,
+					"run_out": true
+				},
+				"premises": "Kurridge Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.758644, -32.774871], "type": "Point" },
+			"id": 306,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10306,
+				"name": "Redcombe",
+				"noms": { "nothing": true },
+				"premises": "Redcombe Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [143.411039, -34.08352], "type": "Point" },
+			"id": 307,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10307,
+				"name": "Oakcombe",
+				"noms": null,
+				"premises": "Oakcombe Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [136.858348, -28.374956], "type": "Point" },
+			"id": 308,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10308,
+				"name": "Kurleigh",
+				"noms": { "bbq": true, "cake": true, "coffee": true },
+				"premises": "Kurleigh Hall",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [116.847292, -17.802678], "type": "Point" },
+			"id": 309,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10309,
+				"name": "Redvale",
+				"noms": null,
+				"premises": "Redvale Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [148.085693, -34.173232], "type": "Point" },
+			"id": 310,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10310,
+				"name": "Taldale",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Taldale Community Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [150.788366, -28.978022], "type": "Point" },
+			"id": 311,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10311,
+				"name": "Belbah",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Belbah Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [152.085008, -34.279818], "type": "Point" },
+			"id": 312,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10312,
+				"name": "Ashbrook",
+				"noms": null,
+				"premises": "Ashbrook Community Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [153.434739, -14.871106], "type": "Point" },
+			"id": 313,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10313,
+				"name": "Kurcombe",
+				"noms": { "bbq": true },
+				"premises": "Kurcombe Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.479396, -34.00038], "type": "Point" },
+			"id": 314,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10314,
+				"name": "Glenvale",
+				"noms": { "bbq": true, "free_text": true },
+				"premises": "Glenvale Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [151.283308, -33.398512], "type": "Point" },
+			"id": 315,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10315,
+				"name": "Ashworth",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Ashworth Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [147.841433, -19.502377], "type": "Point" },
+			"id": 316,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10316,
+				"name": "Belbrook",
+				"noms": null,
+				"premises": "Belbrook Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [149.480244, -29.210137], "type": "Point" },
+			"id": 317,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10317,
+				"name": "Wilville",
+				"noms": null,
+				"premises": "Wilville Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [149.09858, -32.966814], "type": "Point" },
+			"id": 318,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10318,
+				"name": "Ashdale",
+				"noms": { "nothing": true },
+				"premises": "Ashdale Private School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [147.322798, -34.126485], "type": "Point" },
+			"id": 319,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10319,
+				"name": "Redmere",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Redmere Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [152.306053, -33.935881], "type": "Point" },
+			"id": 320,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10320,
+				"name": "Marleigh",
+				"noms": { "bbq": true, "free_text": true },
+				"premises": "Marleigh Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [115.712853, -19.76494], "type": "Point" },
+			"id": 321,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10321,
+				"name": "Millbah",
+				"noms": { "nothing": true },
+				"premises": "Millbah Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.228688, -28.479849], "type": "Point" },
+			"id": 322,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10322,
+				"name": "Redcombe 2",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Redcombe 2 Community Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [150.160118, -20.558111], "type": "Point" },
+			"id": 323,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10323,
+				"name": "Burvale",
+				"noms": { "bacon_and_eggs": true, "bbq": true },
+				"premises": "Burvale Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.384364, -35.156908], "type": "Point" },
+			"id": 324,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10324,
+				"name": "Oakgong",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Oakgong Hall",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [141.003406, -20.93694], "type": "Point" },
+			"id": 325,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10325,
+				"name": "Evergong",
+				"noms": { "bbq": true, "vego": true },
+				"premises": "Evergong Church",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.085715, -34.373468], "type": "Point" },
+			"id": 326,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10326,
+				"name": "Brookbrook",
+				"noms": { "bacon_and_eggs": true, "bbq": true, "free_text": true },
+				"premises": "Brookbrook Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [115.313088, -27.051017], "type": "Point" },
+			"id": 327,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10327,
+				"name": "Lingong",
+				"noms": { "bbq": true, "free_text": true },
+				"premises": "Lingong Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [141.33042, -36.806351], "type": "Point" },
+			"id": 328,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10328,
+				"name": "Talfield",
+				"noms": {
+					"bacon_and_eggs": true,
+					"bbq": true,
+					"cake": true,
+					"free_text": true,
+					"vego": true
+				},
+				"premises": "Talfield Community Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [150.652572, -31.294841], "type": "Point" },
+			"id": 329,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10329,
+				"name": "Brookford",
+				"noms": { "free_text": true },
+				"premises": "Brookford Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [117.544905, -31.772064], "type": "Point" },
+			"id": 330,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10330,
+				"name": "Yarrabrook",
+				"noms": null,
+				"premises": "Yarrabrook Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [147.821497, -39.812872], "type": "Point" },
+			"id": 331,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10331,
+				"name": "Hazelwood",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Hazelwood Other",
+				"state": "TAS"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.996498, -31.605677], "type": "Point" },
+			"id": 332,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10332,
+				"name": "Hazelbah",
+				"noms": null,
+				"premises": "Hazelbah Community Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [152.146085, -19.159508], "type": "Point" },
+			"id": 333,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10333,
+				"name": "Yarrahurst",
+				"noms": { "bacon_and_eggs": true, "bbq": true, "cake": true },
+				"premises": "Yarrahurst Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [141.047384, -35.000297], "type": "Point" },
+			"id": 334,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10334,
+				"name": "Coowood",
+				"noms": { "bbq": true, "halal": true },
+				"premises": "Coowood Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [149.340638, -35.390185], "type": "Point" },
+			"id": 335,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10335,
+				"name": "Burmere",
+				"noms": { "nothing": true },
+				"premises": "Burmere Private School",
+				"state": "ACT"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [143.128437, -35.1474], "type": "Point" },
+			"id": 336,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10336,
+				"name": "Brookville",
+				"noms": null,
+				"premises": "Brookville Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [140.523913, -35.892711], "type": "Point" },
+			"id": 337,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10337,
+				"name": "Glenford",
+				"noms": { "nothing": true },
+				"premises": "Glenford Public School",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.953333, -21.178119], "type": "Point" },
+			"id": 338,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10338,
+				"name": "Belridge",
+				"noms": { "bbq": true },
+				"premises": "Belridge Private School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [127.966096, -19.593029], "type": "Point" },
+			"id": 339,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10339,
+				"name": "Kurridge 2",
+				"noms": { "nothing": true },
+				"premises": "Kurridge 2 Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [148.704525, -17.039912], "type": "Point" },
+			"id": 340,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10340,
+				"name": "Penton",
+				"noms": { "nothing": true },
+				"premises": "Penton Private School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [143.20645, -35.124667], "type": "Point" },
+			"id": 341,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10341,
+				"name": "Burvale 2",
+				"noms": null,
+				"premises": "Burvale 2 Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [149.112991, -33.901018], "type": "Point" },
+			"id": 342,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10342,
+				"name": "Millbrook",
+				"noms": null,
+				"premises": "Millbrook Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.708783, -36.65749], "type": "Point" },
+			"id": 343,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10343,
+				"name": "Oakhurst",
+				"noms": null,
+				"premises": "Oakhurst Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.532853, -43.551327], "type": "Point" },
+			"id": 344,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10344,
+				"name": "Wattledale",
+				"noms": null,
+				"premises": "Wattledale Public School",
+				"state": "TAS"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.81683, -42.48771], "type": "Point" },
+			"id": 345,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10345,
+				"name": "Kurworth",
+				"noms": { "bbq": true, "coffee": true, "free_text": true },
+				"premises": "Kurworth Hall",
+				"state": "TAS"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.295204, -34.070816], "type": "Point" },
+			"id": 346,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10346,
+				"name": "Ashbrook 2",
+				"noms": null,
+				"premises": "Ashbrook 2 Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.933963, -19.215205], "type": "Point" },
+			"id": 347,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10347,
+				"name": "Mardale",
+				"noms": { "bbq": true },
+				"premises": "Mardale Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.464125, -36.970198], "type": "Point" },
+			"id": 348,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10348,
+				"name": "Lindale",
+				"noms": { "bbq": true },
+				"premises": "Lindale Hall",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.983099, -33.881471], "type": "Point" },
+			"id": 349,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10349,
+				"name": "Belworth",
+				"noms": null,
+				"premises": "Belworth Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [151.293175, -34.152084], "type": "Point" },
+			"id": 350,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10350,
+				"name": "Wattleton",
+				"noms": {
+					"bacon_and_eggs": true,
+					"bbq": true,
+					"cake": true,
+					"free_text": true,
+					"vego": true
+				},
+				"premises": "Wattleton Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [148.142616, -29.642956], "type": "Point" },
+			"id": 351,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10351,
+				"name": "Brookville 2",
+				"noms": { "bbq": true, "cake": true, "free_text": true, "vego": true },
+				"premises": "Brookville 2 Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [122.914848, -19.455787], "type": "Point" },
+			"id": 352,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10352,
+				"name": "Brookbrook 2",
+				"noms": { "bacon_and_eggs": true, "bbq": true },
+				"premises": "Brookbrook 2 Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.798164, -35.12841], "type": "Point" },
+			"id": 353,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10353,
+				"name": "Millfield",
+				"noms": { "bbq": true },
+				"premises": "Millfield Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [143.484291, -36.714417], "type": "Point" },
+			"id": 354,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10354,
+				"name": "Linbah",
+				"noms": { "bbq": true, "cake": true, "free_text": true },
+				"premises": "Linbah Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.641299, -35.149668], "type": "Point" },
+			"id": 355,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10355,
+				"name": "Ashvale",
+				"noms": { "bbq": true, "vego": true },
+				"premises": "Ashvale Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [151.101428, -32.500722], "type": "Point" },
+			"id": 356,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10356,
+				"name": "Oakvale",
+				"noms": null,
+				"premises": "Oakvale Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.408136, -29.391185], "type": "Point" },
+			"id": 357,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10357,
+				"name": "Burwood",
+				"noms": { "bbq": true, "free_text": true },
+				"premises": "Burwood Church",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.585671, -21.838879], "type": "Point" },
+			"id": 358,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10358,
+				"name": "Yarradale",
+				"noms": null,
+				"premises": "Yarradale Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [148.880104, -36.782511], "type": "Point" },
+			"id": 359,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10359,
+				"name": "Hazelcombe",
+				"noms": null,
+				"premises": "Hazelcombe Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [113.82615, -19.128168], "type": "Point" },
+			"id": 360,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10360,
+				"name": "Linmere",
+				"noms": null,
+				"premises": "Linmere Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [147.073462, -36.085872], "type": "Point" },
+			"id": 361,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10361,
+				"name": "Millvale",
+				"noms": null,
+				"premises": "Millvale Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [147.785126, -36.810242], "type": "Point" },
+			"id": 362,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10362,
+				"name": "Wilton",
+				"noms": null,
+				"premises": "Wilton Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.809028, -34.843258], "type": "Point" },
+			"id": 363,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10363,
+				"name": "Yarrabah",
+				"noms": { "bbq": true },
+				"premises": "Yarrabah Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [153.295938, -22.469434], "type": "Point" },
+			"id": 364,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10364,
+				"name": "Belbrook 2",
+				"noms": { "bacon_and_eggs": true, "bbq": true },
+				"premises": "Belbrook 2 Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [116.524099, -19.920319], "type": "Point" },
+			"id": 365,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10365,
+				"name": "Linville",
+				"noms": null,
+				"premises": "Linville Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.764734, -38.648225], "type": "Point" },
+			"id": 366,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10366,
+				"name": "Taldale 2",
+				"noms": { "nothing": true },
+				"premises": "Taldale 2 Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [116.262246, -25.182111], "type": "Point" },
+			"id": 367,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10367,
+				"name": "Kurhurst",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Kurhurst Church",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [151.208557, -31.988869], "type": "Point" },
+			"id": 368,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10368,
+				"name": "Hazelbrook",
+				"noms": null,
+				"premises": "Hazelbrook Community Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [149.698603, -24.335393], "type": "Point" },
+			"id": 369,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10369,
+				"name": "Wildale",
+				"noms": null,
+				"premises": "Wildale Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [151.439798, -34.564872], "type": "Point" },
+			"id": 370,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10370,
+				"name": "Belcombe",
+				"noms": { "bbq": true },
+				"premises": "Belcombe Church",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [128.301895, -21.635307], "type": "Point" },
+			"id": 371,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10371,
+				"name": "Oakton",
+				"noms": { "bbq": true, "cake": true },
+				"premises": "Oakton Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [151.760238, -31.609118], "type": "Point" },
+			"id": 372,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10372,
+				"name": "Belford",
+				"noms": {
+					"bacon_and_eggs": true,
+					"bbq": true,
+					"cake": true,
+					"halal": true
+				},
+				"premises": "Belford Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [143.619188, -32.778192], "type": "Point" },
+			"id": 373,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10373,
+				"name": "Coodale",
+				"noms": null,
+				"premises": "Coodale Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [152.415853, -30.916882], "type": "Point" },
+			"id": 374,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10374,
+				"name": "Penfield",
+				"noms": null,
+				"premises": "Penfield Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [119.07951, -15.343706], "type": "Point" },
+			"id": 375,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10375,
+				"name": "Cooford",
+				"noms": null,
+				"premises": "Cooford Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [150.024751, -35.132183], "type": "Point" },
+			"id": 376,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10376,
+				"name": "Glenfield",
+				"noms": null,
+				"premises": "Glenfield Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.523232, -35.62564], "type": "Point" },
+			"id": 377,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10377,
+				"name": "Linville 2",
+				"noms": null,
+				"premises": "Linville 2 Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [118.986604, -24.784544], "type": "Point" },
+			"id": 378,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10378,
+				"name": "Belcombe 2",
+				"noms": null,
+				"premises": "Belcombe 2 Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.148736, -17.316665], "type": "Point" },
+			"id": 379,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10379,
+				"name": "Coogong",
+				"noms": null,
+				"premises": "Coogong Community Hall",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [152.281222, -19.797537], "type": "Point" },
+			"id": 380,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10380,
+				"name": "Redbrook",
+				"noms": null,
+				"premises": "Redbrook Hall",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [140.613021, -28.773255], "type": "Point" },
+			"id": 381,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10381,
+				"name": "Margong",
+				"noms": {
+					"bacon_and_eggs": true,
+					"bbq": true,
+					"cake": true,
+					"coffee": true,
+					"free_text": true,
+					"vego": true
+				},
+				"premises": "Margong Public School",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [143.42062, -38.601567], "type": "Point" },
+			"id": 382,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10382,
+				"name": "Yarramere",
+				"noms": { "nothing": true },
+				"premises": "Yarramere Community Hall",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [114.98656, -23.126424], "type": "Point" },
+			"id": 383,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10383,
+				"name": "Kurwood",
+				"noms": null,
+				"premises": "Kurwood Community Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [141.399133, -38.006877], "type": "Point" },
+			"id": 384,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10384,
+				"name": "Penleigh",
+				"noms": null,
+				"premises": "Penleigh Hall",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [121.57242, -15.317955], "type": "Point" },
+			"id": 385,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10385,
+				"name": "Glenbah",
+				"noms": { "bbq": true, "coffee": true, "free_text": true },
+				"premises": "Glenbah Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [130.128331, -29.862598], "type": "Point" },
+			"id": 386,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10386,
+				"name": "Wattledale 2",
+				"noms": { "bbq": true, "cake": true, "coffee": true, "vego": true },
+				"premises": "Wattledale 2 Senior Citizens Centre",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.325599, -33.391493], "type": "Point" },
+			"id": 387,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10387,
+				"name": "Lingong 2",
+				"noms": null,
+				"premises": "Lingong 2 Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.921738, -42.839998], "type": "Point" },
+			"id": 388,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10388,
+				"name": "Evercombe",
+				"noms": { "bbq": true },
+				"premises": "Evercombe Public School",
+				"state": "TAS"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.644277, -38.09492], "type": "Point" },
+			"id": 389,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10389,
+				"name": "Penhurst",
+				"noms": { "bbq": true, "cake": true, "free_text": true },
+				"premises": "Penhurst Private School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [148.809702, -34.094498], "type": "Point" },
+			"id": 390,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10390,
+				"name": "Kurhurst 2",
+				"noms": null,
+				"premises": "Kurhurst 2 Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [113.938474, -15.714239], "type": "Point" },
+			"id": 391,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10391,
+				"name": "Brookridge",
+				"noms": { "bbq": true, "free_text": true, "run_out": true },
+				"premises": "Brookridge Public School",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [148.423099, -38.198423], "type": "Point" },
+			"id": 392,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10392,
+				"name": "Kurgong",
+				"noms": null,
+				"premises": "Kurgong Other",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [152.423945, -34.844632], "type": "Point" },
+			"id": 393,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10393,
+				"name": "Brookwood",
+				"noms": null,
+				"premises": "Brookwood Community Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [147.313207, -28.287713], "type": "Point" },
+			"id": 394,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10394,
+				"name": "Marford",
+				"noms": null,
+				"premises": "Marford Church",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [119.280424, -13.848229], "type": "Point" },
+			"id": 395,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10395,
+				"name": "Cooworth",
+				"noms": null,
+				"premises": "Cooworth Community Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [126.45726, -21.273311], "type": "Point" },
+			"id": 396,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10396,
+				"name": "Ashdale 2",
+				"noms": { "bbq": true },
+				"premises": "Ashdale 2 Community Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [149.060817, -36.699791], "type": "Point" },
+			"id": 397,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10397,
+				"name": "Talfield 2",
+				"noms": { "bbq": true, "free_text": true, "vego": true },
+				"premises": "Talfield 2 Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [135.626293, -27.08171], "type": "Point" },
+			"id": 398,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10398,
+				"name": "Talwood",
+				"noms": null,
+				"premises": "Talwood Public School",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [144.798705, -36.09772], "type": "Point" },
+			"id": 399,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10399,
+				"name": "Penleigh 2",
+				"noms": null,
+				"premises": "Penleigh 2 Church",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.88241, -32.019208], "type": "Point" },
+			"id": 400,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10400,
+				"name": "Brookleigh",
+				"noms": { "nothing": true },
+				"premises": "Brookleigh Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [132.333315, -27.619743], "type": "Point" },
+			"id": 401,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10401,
+				"name": "Millwood",
+				"noms": { "nothing": true },
+				"premises": "Millwood Other",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [125.388381, -26.216214], "type": "Point" },
+			"id": 402,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10402,
+				"name": "Wilbrook",
+				"noms": null,
+				"premises": "Wilbrook Hall",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [136.117904, -17.307703], "type": "Point" },
+			"id": 403,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10403,
+				"name": "Everfield",
+				"noms": null,
+				"premises": "Everfield Public School",
+				"state": "NT"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [148.230075, -37.366255], "type": "Point" },
+			"id": 404,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10404,
+				"name": "Linmere 2",
+				"noms": null,
+				"premises": "Linmere 2 Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [133.040367, -33.579862], "type": "Point" },
+			"id": 405,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10405,
+				"name": "Brookwood 2",
+				"noms": { "bbq": true },
+				"premises": "Brookwood 2 Other",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.67343, -36.128092], "type": "Point" },
+			"id": 406,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10406,
+				"name": "Penville 2",
+				"noms": {
+					"bacon_and_eggs": true,
+					"bbq": true,
+					"cake": true,
+					"free_text": true
+				},
+				"premises": "Penville 2 Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.645762, -34.779574], "type": "Point" },
+			"id": 407,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10407,
+				"name": "Wilmere",
+				"noms": null,
+				"premises": "Wilmere Hall",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [145.450706, -34.967231], "type": "Point" },
+			"id": 408,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10408,
+				"name": "Ashton",
+				"noms": { "bbq": true },
+				"premises": "Ashton Public School",
+				"state": "VIC"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [143.024952, -34.477222], "type": "Point" },
+			"id": 409,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10409,
+				"name": "Brookdale",
+				"noms": { "bbq": true },
+				"premises": "Brookdale Other",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [152.289725, -36.121589], "type": "Point" },
+			"id": 410,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10410,
+				"name": "Marleigh 2",
+				"noms": { "nothing": true },
+				"premises": "Marleigh 2 Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [144.996732, -32.769641], "type": "Point" },
+			"id": 411,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10411,
+				"name": "Banksvale",
+				"noms": null,
+				"premises": "Banksvale Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [128.929982, -16.869989], "type": "Point" },
+			"id": 412,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10412,
+				"name": "Hazelford",
+				"noms": null,
+				"premises": "Hazelford Church",
+				"state": "WA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [138.582829, -27.8386], "type": "Point" },
+			"id": 413,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10413,
+				"name": "Cooleigh",
+				"noms": { "cake": true },
+				"premises": "Cooleigh Hall",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [150.708176, -24.141123], "type": "Point" },
+			"id": 414,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10414,
+				"name": "Bankscombe",
+				"noms": null,
+				"premises": "Bankscombe Public School",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [146.74651, -41.304915], "type": "Point" },
+			"id": 415,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10415,
+				"name": "Coobah",
+				"noms": null,
+				"premises": "Coobah Public School",
+				"state": "TAS"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [139.16117, -25.881897], "type": "Point" },
+			"id": 416,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10416,
+				"name": "Ashmere",
+				"noms": { "nothing": true },
+				"premises": "Ashmere Church",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [132.207543, -37.000483], "type": "Point" },
+			"id": 417,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10417,
+				"name": "Brookfield",
+				"noms": null,
+				"premises": "Brookfield Other",
+				"state": "SA"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [150.149442, -35.05588], "type": "Point" },
+			"id": 418,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10418,
+				"name": "Redworth",
+				"noms": null,
+				"premises": "Redworth Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [144.49183, -33.032079], "type": "Point" },
+			"id": 419,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10419,
+				"name": "Talhurst",
+				"noms": null,
+				"premises": "Talhurst Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": { "coordinates": [142.670506, -13.014774], "type": "Point" },
+			"id": 420,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10420,
+				"name": "Redworth 2",
+				"noms": { "nothing": true },
+				"premises": "Redworth 2 Church",
+				"state": "QLD"
+			},
+			"type": "Feature"
+		}
+	],
+	"type": "FeatureCollection"
+}

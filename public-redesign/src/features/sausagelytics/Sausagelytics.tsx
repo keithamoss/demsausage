@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { useTheme } from '@mui/system';
+import { skipToken } from '@reduxjs/toolkit/query';
 import React, { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -111,11 +112,19 @@ function Sausagelytics(props: Props) {
 	};
 
 	const {
-		data: electionStats,
+		// `currentData`, not `data`: a skipped query (no stats file) would otherwise keep the last election's stats.
+		currentData: electionStats,
 		error: errorFetchingElectionStats,
 		isFetching: isFetchingElectionStats,
 		isSuccess: isSuccessFetchingElectionStats,
-	} = useGetElectionStatsQuery(election.id);
+	} = useGetElectionStatsQuery(election.files.stats ?? skipToken);
+
+	// An election without a stats file (A16) gets today's "no stats" message, without a request.
+	const hasNoStats =
+		election.files.stats === null ||
+		(errorFetchingElectionStats !== undefined &&
+			'status' in errorFetchingElectionStats &&
+			errorFetchingElectionStats.status === 404);
 
 	return (
 		<StyledInteractableBoxFullHeight>
@@ -171,20 +180,21 @@ function Sausagelytics(props: Props) {
 						</React.Fragment>
 					)}
 
-				{errorFetchingElectionStats !== undefined &&
-					('status' in errorFetchingElectionStats && errorFetchingElectionStats.status === 404 ? (
-						// Handles not found
-						<Alert severity="error" icon={'😢'}>
-							<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
-							No stats are available for this election
-						</Alert>
-					) : (
+				{hasNoStats === true ? (
+					// Handles not found
+					<Alert severity="error" icon={'😢'}>
+						<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
+						No stats are available for this election
+					</Alert>
+				) : (
+					errorFetchingElectionStats !== undefined && (
 						// Handles all other types of error
 						<Alert severity="error">
 							<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
 							Something went awry when we tried to search for that place.
 						</Alert>
-					))}
+					)
+				)}
 			</PageWrapper>
 		</StyledInteractableBoxFullHeight>
 	);
