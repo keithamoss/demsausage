@@ -151,8 +151,8 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
   - run A17's `backfill --force` on the Pi, timed, and A27's `--diff`; send both summaries (no data);
   - run the rehearsal (D12), including the Pi's server-block edit before A25's nginx image starts;
   - repoint the Mailgun webhook to the admin host (round 63);
-  - check the VM's TLS certificate covers `backend.democracysausage.org`;
-  - the real-device check through a device cloud; approve B13's wording;
+  - check the VM's TLS certificate covers `backend.democracysausage.org`, and if it doesn't, issue one that does (for example a Cloudflare origin certificate for `*.democracysausage.org`) and install it in nginx before the window (question 4: not sure);
+  - the real-device check through BrowserStack (question 5; apply for its free open-source plan in December); approve B13's wording;
   - draft the production env changes for the window (`PUBLISH_TO_SINK`, the S3 bucket, `PUBLIC_API_BASE_URL`, `ALLOWED_HOSTS`) on the laptop, never in the repo.
 - **The window:** §5.
 - **After:** merge D6 PR 5; configure D13 in Cronitor; push the ops dashboard branch when there's a weekend (inputs §14).
@@ -187,7 +187,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 | 10 | **VM clean-up:** remove the public server blocks (they include `django_memcached.conf`), then pull and start the new nginx image; stop memcached; pause the Cronitor `lookup/` check. | 15 min |
 | 11 | **Checks after:** the site, map, cards, permalinks, compat routes, map images, writes, admin, Logpush files arriving. | 30-45 min |
 
-**Total:** about 3.5-4.5 hours plus T_backfill. Start Saturday morning; Sunday is spare. No rollback to Django for reads after step 9 (doc 15 §9.4).
+**Total:** about 3.5-4.5 hours plus T_backfill. Start Saturday 16 January after lunch (question 3); Sunday is spare. No rollback to Django for reads after step 9 (doc 15 §9.4).
 
 ### 5.3 How long will the backfill take? (the window's main unknown)
 
@@ -366,7 +366,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 
 **Context:**
 - Staging and production share one zone; the zone's settings stay hand-managed until after NSW (doc 15 §7.4). Reference the zone by id.
-- **Free plan rate limiting** (Cloudflare docs, checked 2026-12-05): one rule; the expression can use only **Path** and **Verified Bot**, not the hostname; counting by IP; a 10-second period and a 10-second mitigation timeout. So the rule matches the write paths on **every** hostname, the admin host included.
+- **Free plan rate limiting** (Cloudflare docs, checked 2026-12-05): one rule; the expression can use only **Path** and **Verified Bot**, not the hostname; counting by IP; a 10-second period and a 10-second mitigation timeout. One rule can still list several paths, and admin triage uses different paths from the public writes, so the rule covers only the public write paths and never counts admins.
 
 **Do, in five PRs:**
 - **PR 1 (holiday block):**
@@ -374,7 +374,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
   - **`staging-backend.`**: if the Pi's tunnel is remotely managed (inputs §10), a proxied CNAME to the tunnel and the tunnel route in Terraform; **import the tunnel's existing configuration first,** so Terraform doesn't drop the Pi's other routes. If it's locally managed, only the CNAME, and the route is a runbook step on the Pi.
   - **The cache rule:** "use Cache-Control if present, bypass if not", scoped to `staging.` and `preview.`.
   - **The secret-header transform rule** (from `random_password`), scoped to `staging.` and `preview.` (round 157).
-  - **The rate-limit rule:** path starts with `/api/0.1/stalls` or equals `/api/0.1/mail/opt_out/`; count by IP; **30 requests per 10 seconds, then block for 10 seconds** (proposed, question 1); a JSON body naming help@democracysausage.org. It allows for admins triaging fast on the admin host. Changes to it apply to staging and production at once.
+  - **The rate-limit rule:** path equals `/api/0.1/stalls/`, or contains `update_and_resubmit`, or equals `/api/0.1/mail/opt_out/` (the public submit, edit and opt-out paths; admin triage paths don't match); count by IP; **5 requests per 10 seconds, then block for 10 seconds; on all year** (questions 1 and 7, decided); a JSON body naming help@democracysausage.org. Changes to it apply to staging and production at once.
   - **Cloudflare Access** on `staging.`, `staging-admin.` and `preview.`: an email allowlist (variable), plus a Service Auth policy for the hand-made service token (by id, doc 19 §9) on `staging.`. Leave strict service-token authentication off.
   - **Selenium through Access** (round 158): check on staging that a request with the service token's headers returns a `CF_Authorization` cookie, and that a browser session carrying that cookie loads the site and its `/data/` files (A24 uses this). If it doesn't, add an Access bypass for the Pi's egress address (only if it's stable) and say so in the PR.
   - **Logpush:** the HTTP requests dataset, **every field**, gzipped, to D2's log bucket. The ownership challenge is two applies: the first creates the challenge, the maintainer reads the file in the S3 console and sets a repository variable, the second creates the job. No plan reads the log bucket (D1's deny).
@@ -907,7 +907,7 @@ Details are in doc 15 §8a and §9.2, and in doc 18. In short:
 | **Something fails in the window before the DNS flip** | A step in §5.2 fails | Restart the containers on the recorded digests; the old site carries on; retry the next day or on 30-31 Jan. A12's migration only adds columns |
 | **The production apply fails in the window** | Step 1's Terraform job fails | Fix on `staging`, release again; the old site is untouched until step 6 |
 | Security fixes wait on staging until the switchover | Any sign of exploitation of a known hole | Hotfix by cherry-pick (§7; question 2) |
-| The rate-limit rule blocks admins | Admin errors during triage on staging | Raise the threshold (it's one rule, path-only, every hostname) |
+| The rate-limit rule blocks real submitters behind a shared IP (mobile carrier, school wifi) | 429s in the Cloudflare dashboard or submitter complaints on polling day | Raise the threshold with a one-line PR (it's one rule, applied to both environments) |
 | Selenium can't get through Access on staging | D6's cookie check fails | An Access bypass for the Pi's egress, if stable; else screenshots are checked on production only |
 | A25's nginx image won't start | `nginx -t` fails on the VM | The runbook removes the public server blocks first; if missed, edit them and restart |
 | Federal-size publish too slow | A15's timing well over about 6 s | The maintainer is consulted before choosing a fallback (doc 15 §9.3) |
@@ -928,12 +928,12 @@ See doc 15 §10. The ones that gate dates here:
 
 ## 10. Questions for the maintainer
 
-1. **Rate-limit threshold.** On Free the one rule matches by path only, so it covers the write paths on every hostname, including admin's `/api/0.1/stalls/...` calls; it counts by IP over 10 seconds and blocks for 10 seconds. **Proposed: 30 requests per 10 seconds per IP.** OK, or do admins triage faster than that from one address?
-2. **Security fixes before the switchover.** With no release until 16 January, A4+A5 (stall create and resubmit holes), A6 (email HTML injection) and A19 (possible Azure AD admin takeover) stay open on production for about five more weeks. Hotfix any of them by cherry-pick (§7) as they merge? **Suggestion:** A19 and A4+A5 at least; A19 is a one-line removal if nobody uses Microsoft login.
-3. **The window's shape.** About 3.5-4.5 hours plus the backfill, starting Saturday 16 January in the morning, with Sunday spare (§5.2). Does that suit you?
-4. **The VM's TLS certificate.** Does the certificate nginx uses on the VM cover `backend.democracysausage.org` (for example a wildcard Cloudflare origin certificate)? If not, one needs issuing before the window.
-5. **Device cloud.** Which service (or your own devices) for the real-device check on the go/no-go list?
-6. **Production deploys.** Is production updated only by pulling images on the VM by hand (`prod_cicd.yml` builds and pushes, with no deploy step)? The window's order (§5.2) depends on the old containers running until you restart them.
-7. **The rate-limit rule out of season.** Round 4 had the firewall on "in election months"; later rounds just say "the one rate-limit rule". Keep it on all year, or switch it on only around elections? **Suggestion:** on all year. A threshold that suits admins doesn't bother anyone off-season, and there's nothing to remember to switch on.
+1. **Rate-limit threshold.** On Free the one rule matches by path only, so it covers the write paths on every hostname, including admin's `/api/0.1/stalls/...` calls; it counts by IP over 10 seconds and blocks for 10 seconds. **Proposed: 30 requests per 10 seconds per IP.** OK, or do admins triage faster than that from one address? **Decided (2026-12-05): the rule matches only the public submit, edit and opt-out paths (admin triage paths differ, so admins aren't counted), at 5 requests per 10 seconds per IP.**
+2. **Security fixes before the switchover.** With no release until 16 January, A4+A5 (stall create and resubmit holes), A6 (email HTML injection) and A19 (possible Azure AD admin takeover) stay open on production for about five more weeks. Hotfix any of them by cherry-pick (§7) as they merge? **Suggestion:** A19 and A4+A5 at least; A19 is a one-line removal if nobody uses Microsoft login. **Decided (2026-12-05): none; all wait for the switchover release.** The details are in private draft security advisories.
+3. **The window's shape.** About 3.5-4.5 hours plus the backfill, starting Saturday 16 January in the morning, with Sunday spare (§5.2). Does that suit you? **Decided: yes, but starting Saturday afternoon.**
+4. **The VM's TLS certificate.** Does the certificate nginx uses on the VM cover `backend.democracysausage.org` (for example a wildcard Cloudflare origin certificate)? If not, one needs issuing before the window. **Answer: not sure,** so checking it (and issuing one if needed) is on the week-of-4-January list in §4.1.
+5. **Device cloud.** Which service (or your own devices) for the real-device check on the go/no-go list? **Decided: BrowserStack.**
+6. **Production deploys.** Is production updated only by pulling images on the VM by hand (`prod_cicd.yml` builds and pushes, with no deploy step)? The window's order (§5.2) depends on the old containers running until you restart them. **Confirmed: yes, images are pulled by hand on the VM;** the window order stands.
+7. **The rate-limit rule out of season.** Round 4 had the firewall on "in election months"; later rounds just say "the one rate-limit rule". Keep it on all year, or switch it on only around elections? **Suggestion:** on all year. A threshold that suits admins doesn't bother anyone off-season, and there's nothing to remember to switch on. **Decided: on all year.**
 8. **A status endpoint for the ops dashboard.** Round 89 said the dashboard needs only an authenticated status endpoint for NSW (per-election publish version, lag, last error); round 96 then said it can't rely on admin alone, and round 123 made a hosted collector optional. Build the endpoint for NSW? **Suggestion:** no. The laptop script already reads Postgres directly, so it can read A12's publish columns itself; decide the endpoint with the dashboard design after the branch is pushed.
 9. **Nothing alerts on a VM outage during NSW** (found drawing doc 21 §6.3). After the switchover both Cronitor checks (`elections.json` and `current_map_image/`) are served from S3, so they keep passing when the VM or Postgres is down. The map image three-failures alarm runs on the VM, so it goes quiet too, and Sentry alert rules are deferred until after NSW. The only signal would be Sentry reports of failed submissions, which nobody is paged for. **Suggestion:** add a third Cronitor check on a cheap Django route through `backend.` (for example a `HEAD` on a health route that touches the database), alerting the same Discord channel. That is one D13 checkbox plus a tiny health view in A23. Add it, or accept the gap for NSW?
