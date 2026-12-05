@@ -18,11 +18,6 @@ output "data_bucket" {
   value       = module.site.data_bucket
 }
 
-output "log_bucket" {
-  description = "Staging CloudFront standard log bucket (30 days)."
-  value       = module.site.log_bucket
-}
-
 output "publisher_user_name" {
   description = "IAM user whose access key the maintainer creates by hand for the Pi."
   value       = module.publisher.user_name

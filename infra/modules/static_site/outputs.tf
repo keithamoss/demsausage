@@ -13,19 +13,9 @@ output "data_bucket_arn" {
   value       = aws_s3_bucket.data.arn
 }
 
-output "log_bucket" {
-  description = "CloudFront standard log bucket (30 days)."
-  value       = aws_s3_bucket.logs.bucket
-}
-
 output "distribution_id" {
   description = "CloudFront distribution id."
   value       = aws_cloudfront_distribution.this.id
-}
-
-output "distribution_arn" {
-  description = "CloudFront distribution ARN."
-  value       = aws_cloudfront_distribution.this.arn
 }
 
 output "domain_name" {
