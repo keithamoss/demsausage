@@ -9,3 +9,10 @@ Cases that Django (pytest) and the public site (Vitest) both run, so they agree.
 - `state`: the booth's or unofficial stall's state, or `null`. Only federal elections use it; an unknown or missing state means Perth;
 - `now`: the time to check, in UTC;
 - `open`: whether submissions and edits are accepted at `now`.
+
+`nearby.json` pins nearby search (doc 20 B6): Django's `polling_places/nearby/` results for a few points, computed over election 1 of the A21 synthetic fixture (`synthetic_small`). The public site's `findNearbyFeatures()` must return the same booths in the same order. It has:
+
+- `points`: the election's active booths, as `[id, lon, lat]`;
+- `cases`: each with a `name`, the search point's `lon` and `lat`, and Django's `results`, nearest first, each an `id` and its `distance_km` (rounded to 2 places, as Django returns it).
+
+Only Vitest reads this file: it's Django's output from a one-off run, since the fixture isn't on this branch yet. To regenerate, load the fixture's elections, booths and noms into a test database and call the endpoint for each case with `election_id=1`.

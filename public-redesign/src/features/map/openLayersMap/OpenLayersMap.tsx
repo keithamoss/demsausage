@@ -378,8 +378,8 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 		const vectorSource = new VectorSource({
 			format,
 			// Reads the election's published points file. Version folders are immutable, so there's no
-			// cache-buster (doc 20 B3). The parsed file goes to the store as well, and the booth lookups
-			// share the same request (B5), so neither fetches it again.
+			// cache-buster (doc 20 B3). `loadPointsFile()` shares the request with the booth lookups (B5, B6), and
+			// the parsed file goes to the store as well.
 			// https://openlayers.org/en/latest/apidoc/module-ol_source_Vector-VectorSource.html (loader)
 			loader: async (extent, resolution, projection, success, failure) => {
 				onMapBeginLoading();

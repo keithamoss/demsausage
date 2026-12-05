@@ -60,19 +60,20 @@ export async function fetchPublishedJSON<T>(
 	}
 }
 
-// Each points file's request, in flight or done, so the map and the booth lookups share one fetch (B5).
-// A failed one is dropped so the next attempt fetches it afresh.
+// Each points file's request, in flight or done, so the map and nearby search share one fetch. A failed one
+// is dropped so the next caller fetches it afresh.
 const pointsFiles = new Map<string, Promise<{ data: PublishedPointsFile } | { error: FetchBaseQueryError }>>();
 
 /**
- * Load an election's points file: the cached file, the request already in flight, or a new fetch.
+ * Load an election's points file: the one already loaded, the request in flight, or a new fetch.
  *
- * Version folders are immutable, so a file never needs fetching twice in a page's life.
+ * The map draws from it, and nearby search (B6) reads it, including on the add-stall page, which has no map.
+ * Version folders are immutable, so a loaded file never goes stale.
  *
- * @param url - The points file's same-origin path, `election.files.points`.
- * @returns `{ data }` on success, otherwise `{ error }`, as `fetchPublishedJSON()`.
+ * @param url - The election's `files.points` path.
+ * @returns `{ data }` with the file, otherwise `{ error }`, as `fetchPublishedJSON()`.
  */
-export function loadPointsFile(url: string) {
+export function loadPointsFile(url: string): Promise<{ data: PublishedPointsFile } | { error: FetchBaseQueryError }> {
 	let request = pointsFiles.get(url);
 	if (request === undefined) {
 		const newRequest = fetchPublishedJSON<PublishedPointsFile>(url);
