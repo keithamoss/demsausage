@@ -748,7 +748,7 @@ def build_compat_copies(
     return copies
 
 
-def publish_election(
+def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip, prune)
     election_id: int,
     force: bool = False,
     sink: Sink | None = None,
