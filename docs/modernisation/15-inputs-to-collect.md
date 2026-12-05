@@ -130,6 +130,16 @@ If GA's version detail is thin, Cloudflare's dashboard has a rougher breakdown: 
 
 ---
 
+## 9. Can the Free plan push full request logs? (round 145)
+
+This decides how we keep the equivalent of today's nginx access logs (doc 15 round 145). Two minutes in the dashboard, read only:
+- [ ] Cloudflare dashboard → the `democracysausage.org` zone → **Analytics & Logs → Logpush** (it may be under **Observability → Logs**). Click **Create a Logpush job** (or **Add Logpush job**). You can back out before saving.
+- [ ] Is **HTTP requests** offered as a dataset, or greyed out or missing with an upgrade prompt?
+- [ ] Is **Amazon S3** offered as a destination?
+- [ ] Send back: "HTTP requests: yes/no; S3: yes/no". **Don't create the job** yet.
+
+---
+
 ## After these come in
 
 1. **Platform decision** (§7.1), with the traffic figures as the budget check.

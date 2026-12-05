@@ -869,7 +869,7 @@ Kept here with the reason, so they aren't re-proposed without new information.
     - **Cloudflare straight to a public S3 bucket:** needs the website endpoint (HTTP only, so the Cloudflare-to-origin leg is unencrypted), a bucket named after the hostname, and a public bucket that anyone can hit directly, paying S3 egress.
     - **A Worker that signs requests to S3:** Workers run before the cache on every request, and the free plan allows 100k requests a day, which polling day exceeds. That means new spend and code.
     - **R2 instead of S3:** free egress and no second cache layer, but the data moves outside the AWS account. It also needs the write routes on a separate hostname (with CORS), and SPA fallback and the 410s done as rules. It undoes decided work for little gain.
-    CloudFront with OAC gives a private bucket, HTTPS to the origin, path routing, and a CloudFront Function for the 410s and rewrites, inside the free tier. **No Origin Shield:** Cloudflare is the real cache.
+    CloudFront with OAC gives a private bucket, HTTPS to the origin, path routing, and a CloudFront Function for the 410s and rewrites (round 145), inside the free tier. **No Origin Shield:** Cloudflare is the real cache.
   - **Cloudflare cache rules respect origin headers** with "use Cache-Control if present, bypass if not". The publisher sets one header per file class, and CloudFront and Cloudflare both follow it. A file with a missing header goes uncached to CloudFront, which is safe. The alternative, fixed edge TTLs in the rule, keeps TTLs visible in Terraform and immune to header bugs, but they live in two places and can serve stale unversioned files (`index.html`, the upcoming file) for the TTL. Respect origin headers is **agreed by the maintainer**.
 - **Round 144: the `stale-if-error` gap, checked on Cloudflare's cache docs (2026-12-05):**
   - **Cloudflare does honour it, on every plan.** It applies when the origin returns 500, 502, 503 or 504. A 404 isn't an error: it replaces the stale copy. `stale-while-revalidate` is honoured too, and it revalidates in the background.
@@ -889,6 +889,22 @@ Kept here with the reason, so they aren't re-proposed without new information.
     3. Check Cloudflare serves the stale copy, for both `index.html` and a short-cache file.
     4. Repeat with the origin unreachable (a test hostname pointed at a dead origin) to see what 52x does.
     5. Check `max-age=0` gives a cached-and-revalidated response, not a bypass.
+- **Round 145:**
+  - **One CloudFront Function** handles the query-string rewrites for the `/api/0.1` compat copies (S3 ignores query strings, so `?election_id=58` must become a path), the deep-link fallback (known app routes get `index.html`; round 51), and the 410s for retired routes (kept, about 5 lines). It's unit-tested in CI and attached only to the behaviours that need it.
+  - **Missing files are real 404s:** CloudFront's OAC role gets `s3:ListBucket` on the site and data buckets, so S3 answers 404 rather than 403. CloudFront caches error responses for about 10 seconds. Bucket listing is a side effect, but everything in the buckets is public.
+  - **The site deploys with its own GitHub Actions workflow, one per branch,** separate from Terraform:
+    1. On push to `staging` or `production`, build and upload the hashed assets (immutable for a year).
+    2. Then upload `index.html` (round 144's header).
+    3. Then delete assets older than 30 days.
+    It uses an OIDC role per environment that can write only that environment's site bucket. No cache purge. Terraform's workflow runs only on `infra/` changes.
+  - **Access logs equivalent to today's nginx logs, kept forever** (maintainer requirement):
+    - **CloudFront's logs can't do it alone.** Behind Cloudflare they see only cache misses, and their client IP is Cloudflare's edge, not the visitor (standard logs don't record `CF-Connecting-IP`). They stay as an origin-debugging aid, kept 30 days.
+    - **Turning off Cloudflare's cache** so everything reaches CloudFront has the same IP problem, and gives up the cache.
+    - **Option 1 (preferred): Cloudflare Logpush of the HTTP requests dataset to an S3 log bucket.** It's every request at the edge, with the real client IP, user agent, referrer, cache status and timing. Logpush is listed on every plan, but the docs don't say whether Free gets the HTTP requests dataset. The maintainer checks in the dashboard (inputs file §9).
+    - **Option 2, if Free doesn't have it: a small pass-through logging Worker** on Workers Paid (US$5 a month, 10M requests included, then US$0.30 a million). It writes a log line per request, sent with Workers Trace Events Logpush (Paid only, US$0.05 a million) to the same S3 bucket. Workers run before the cache on every request, so they see everything. A federal month (about 17M requests) costs about US$8-9, a quiet month US$5. It's new spend and adds a component on the request path, so it fails open (on error, it just passes the request through).
+    - **Instant Logs** (Business and Enterprise only) and **Log Explorer** (paid add-on, 30-day retention) don't meet "forever".
+    - **Storage either way:** a dedicated log bucket, gzipped, moved to Glacier Instant Retrieval after 90 days, never expired. Victoria 2026 was 2.19M requests, so a few GB a year even with a federal election: cents a month.
+    - **Privacy:** keeping IPs forever goes against round 36's "IP retention as a post-NSW privacy item". The privacy policy should say access logs, including IP addresses, are kept indefinitely.
 
 
 | Option | Per month | ~3 months |
