@@ -26,8 +26,9 @@ locals {
     }
 
     # Round 158: the infra/cloudflare job names the cloudflare-apply environment,
-    # so its subject is the environment one. That environment only allows the
-    # staging branch.
+    # so its subject is the environment one. That environment's "staging only"
+    # branch rule is what keeps other branches out, so it must exist before
+    # this is applied (README).
     apply-staging = {
       test = "StringEquals"
       subjects = [
@@ -106,6 +107,14 @@ data "aws_iam_policy_document" "plan" {
     effect    = "Deny"
     actions   = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = ["arn:aws:s3:::${local.log_bucket_prefix}*/*"]
+  }
+
+  # CloudTrail's event history returns the same source IPs through the API.
+  statement {
+    sid       = "DenyCloudTrailEventHistory"
+    effect    = "Deny"
+    actions   = ["cloudtrail:LookupEvents"]
+    resources = ["*"]
   }
 }
 

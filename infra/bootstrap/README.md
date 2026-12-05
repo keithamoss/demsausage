@@ -4,7 +4,7 @@ The GitHub OIDC provider and the roles CI uses to run Terraform (doc 20 D1, doc 
 
 | Role | Who can assume it (`sub` claim) | Permissions |
 |---|---|---|
-| `plan` | `repo:keithamoss/demsausage:*` (any PR, branch or environment job; fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets |
+| `plan` | `repo:keithamoss/demsausage:*` (any PR, branch or environment job; fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets, and `cloudtrail:LookupEvents` |
 | `apply-staging` | `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:environment:cloudflare-apply` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
 | `apply-production` | `repo:keithamoss/demsausage:ref:refs/heads/production` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
 
@@ -15,6 +15,8 @@ Every role also requires the audience `sts.amazonaws.com`.
 - **Log buckets:** every bucket holding logs with visitor IPs (CloudTrail, Logpush, CloudFront standard logs) is named `demsausage-logs-...`, so the `plan` role can't read it.
 
 ## Apply (once)
+**First, create the `cloudflare-apply` environment** (GitHub → Settings → Environments → New environment), with deployment branches set to **selected branches: `staging` only**. The secret can wait for doc 19 §9. `apply-staging` trusts any job that names this environment, and GitHub creates a missing environment with no branch rule the first time a workflow names it, so without this step a job on any branch could get `apply-staging`.
+
 Needs Terraform 1.10 or later and the AWS CLI. Replace `<bucket>` with the state bucket from doc 19 step 5, and `<profile>` with your Identity Center profile.
 
 ```sh
