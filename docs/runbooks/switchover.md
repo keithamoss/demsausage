@@ -348,7 +348,7 @@ D6 PR 4 is #4754; details in the [`infra/cloudflare` README](../../infra/cloudfl
    ```
 6. If a record was replaced, clear its record-id variable afterwards.
 
-**No rollback to Django for reads after this.** Fix forward (doc 15 §9.4). In an emergency before step 10, reverting #4754's merge on `staging` puts the apex back on an `A` record to the VM (another seconds-long gap), but that only reaches the degraded old site: Django's public reads have been gone since step 6.
+**No rollback to Django for reads after this.** Fix forward (doc 15 §9.4). **Don't revert #4754:** the apex and `www` records are in Terraform's state, so removing them from the config destroys them and takes the site down. Emergency only, seconds after the apply and before step 10: in the Cloudflare dashboard, edit the apex record back to a proxied `A` record pointing at the VM, then fix the config forward. That only reaches the degraded old site: Django's public reads have been gone since step 6.
 
 ### 10. VM clean-up
 
