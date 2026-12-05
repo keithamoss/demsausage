@@ -8,7 +8,7 @@ In the dev compose stack:
 
 1. Django's publisher writes to the **local sink** folder, and the dev nginx container `data_nginx` serves that folder at `/data/` with production-like headers, including `Content-Encoding: br` (A14).
 2. Load the committed small synthetic fixture (A21) into a fresh database, then publish it into the sink with `republish_all --force` (A14).
-3. Start the site (`pnpm start`, or the `frontend_public_redesign` container). Vite proxies `/data` to `http://data_nginx` (`vite.config.ts`); deep links are served by Vite.
+3. Start the `frontend_public_redesign` container. Vite proxies `/data` to `http://data_nginx` (`vite.config.ts`), a name that only resolves inside the compose network; running `pnpm start` on the host, point that proxy at wherever you serve the files. Deep links are served by Vite.
 
 Before A14 and A21 land, there's no sink to publish into. The hand-written fixtures in `src/test-fixtures/data/` have the published layout, so any static server pointed at `src/test-fixtures/` at `data_nginx`'s address works in its place.
 

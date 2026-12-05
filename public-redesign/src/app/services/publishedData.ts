@@ -41,7 +41,12 @@ export async function fetchPublishedJSON<T>(
 		return { error: { status: 'FETCH_ERROR', error: String(err) } };
 	}
 
-	const text = await response.text();
+	let text: string;
+	try {
+		text = await response.text();
+	} catch (err) {
+		return { error: { status: 'FETCH_ERROR', error: String(err) } };
+	}
 
 	if (!response.ok) {
 		return { error: { status: response.status, data: text } };
