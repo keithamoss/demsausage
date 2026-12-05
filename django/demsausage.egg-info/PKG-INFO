@@ -31,5 +31,7 @@ Requires-Dist: selenium<5.0.0,>=4.24.0
 Requires-Dist: pytz<2025.0,>=2024.2
 Requires-Dist: rq<2.0.0,>=1.16.2
 Requires-Dist: django-rq<3.0.0,>=2.10.2
+Requires-Dist: boto3<2.0,>=1.35
+Requires-Dist: brotli<2.0,>=1.1
 Dynamic: author
 Dynamic: home-page
