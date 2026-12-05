@@ -1,0 +1,74 @@
+{
+	"5006": {
+		"address": "1 Beach Parade, Seaside NSW 2500",
+		"booth_info": "",
+		"chance_of_sausage": 4,
+		"divisions": ["Wollongong"],
+		"entrance_desc": "",
+		"geom": {
+			"coordinates": [150.89311, -34.42493],
+			"type": "Point"
+		},
+		"has_approved_subs": true,
+		"name": "Seaside Surf Club",
+		"premises": "Clubhouse",
+		"stall": {
+			"description": "",
+			"name": "Surf Club Breakfast",
+			"noms": {
+				"bacon_and_eggs": true,
+				"bbq": true,
+				"coffee": true
+			},
+			"opening_hours": "",
+			"website": ""
+		},
+		"state": "NSW",
+		"wheelchair_access": "Assisted",
+		"wheelchair_access_description": ""
+	},
+	"5007": {
+		"address": "3 Hill Street, Border Hill NSW 2620",
+		"booth_info": "",
+		"chance_of_sausage": 1,
+		"divisions": ["Monaro"],
+		"entrance_desc": "Enter from the front gate.",
+		"geom": {
+			"coordinates": [149.13121, -35.28061],
+			"type": "Point"
+		},
+		"has_approved_subs": true,
+		"name": "Border Hill Hall",
+		"premises": "Border Hill Hall",
+		"stall": {
+			"description": "",
+			"name": "",
+			"noms": {
+				"halal": true
+			},
+			"opening_hours": "",
+			"website": ""
+		},
+		"state": "NSW",
+		"wheelchair_access": "None",
+		"wheelchair_access_description": ""
+	},
+	"5008": {
+		"address": "1 Outback Road, Saltbush Plains NSW 2880",
+		"booth_info": "",
+		"chance_of_sausage": null,
+		"divisions": ["Barwon"],
+		"entrance_desc": "",
+		"geom": {
+			"coordinates": [141.4678, -31.9535],
+			"type": "Point"
+		},
+		"has_approved_subs": false,
+		"name": "Saltbush Plains Hall",
+		"premises": "Saltbush Plains Hall",
+		"stall": null,
+		"state": "NSW",
+		"wheelchair_access": "Unknown",
+		"wheelchair_access_description": ""
+	}
+}

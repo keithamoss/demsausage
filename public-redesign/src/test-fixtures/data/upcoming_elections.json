@@ -1,0 +1,14 @@
+[
+	{
+		"id": 902,
+		"jurisdiction": "nsw",
+		"name": "Example Shire By-election 2027",
+		"polling_day": "2027-05-08"
+	},
+	{
+		"id": 903,
+		"jurisdiction": "aus",
+		"name": "Federal Election 2028",
+		"polling_day": "2028-05-20"
+	}
+]
