@@ -18,13 +18,19 @@ services:
 
       - ./db-pg/scripts:/var/lib/postgresql/scripts
   redis:
-    image: bitnami/redis:6.2-debian-10
+    # A18: the official image, replacing the unpullable bitnami/redis:6.2-debian-10.
+    # It reads no REDIS_PASSWORD variable, so pass it on the command line (empty means
+    # no password), and keep bitnami's default of append-only persistence. The command
+    # goes back through docker-entrypoint.sh, which owns /data and drops root only when
+    # its first argument is redis-server.
+    image: redis:6.2
+    command: ['sh', '-c', 'exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     ports:
       - '6379:6379'
     env_file:
       - secrets/dev/redis.env
     volumes:
-      - ./redis:/bitnami/redis/data
+      - ./redis:/data
     # https://github.com/docker-library/redis/issues/35#issuecomment-360810072
     sysctls:
       net.core.somaxconn: '511'
@@ -63,6 +69,9 @@ services:
       - ./scrapers/:/scrapers:delegated
       - ./data/:/data:delegated
       - ./electoral_boundaries/:/electoral_boundaries:delegated
+      # The test vectors shared with the public site's tests, at the path the tests expect (/app/../shared).
+      # Writable, for UPDATE_PUBLISHED_GOLDEN_FILES.
+      - ./shared/:/shared:delegated
     ports:
       - '8000:8000'
     env_file:
@@ -99,6 +108,8 @@ services:
     entrypoint: /app/docker-entrypoint.sh
     volumes:
       - ./public-redesign:/app:delegated
+      # The test vectors shared with Django's tests, at the path Vitest expects (/app/../shared).
+      - ./shared/:/shared:ro
     env_file:
       - secrets/dev/sausage-public-redesign-frontend.dev.env
   frontend_admin_redesign:

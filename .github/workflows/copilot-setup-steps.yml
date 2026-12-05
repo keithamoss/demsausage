@@ -1,0 +1,59 @@
+# A1 (round 119): set up GitHub Copilot's coding agent so it can run the Django
+# tests and the public site's checks. The services match checks.yml.
+name: Copilot Setup Steps
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+  pull_request:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  # Copilot looks for a job with exactly this name.
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgis/postgis:15-3.3-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: demsausage
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:6.2
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+      memcached:
+        image: memcached:1.6-alpine
+        ports: ['11211:11211']
+    steps:
+      - uses: actions/checkout@v4
+      # GeoDjango needs the GDAL library, as in django/Dockerfile.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q gdal-bin
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.10'
+          enable-cache: true
+          cache-dependency-glob: django/uv.lock
+      # Put the venv on PATH so `python -m pytest` works, as in testing.instructions.md.
+      - run: uv sync --frozen && echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+        working-directory: django
+      - run: cat .github/ci-test.env >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: public-redesign/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: public-redesign/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: public-redesign
