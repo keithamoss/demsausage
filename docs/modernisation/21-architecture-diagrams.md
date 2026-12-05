@@ -20,6 +20,9 @@ The level 3 (component) and level 4 (code) diagrams are left out on purpose. The
 The colours and styling mirror the example diagrams on [c4model.com](https://c4model.com/diagrams/container): white boxes with a coloured outline, and text in the same colour as the outline.
 
 ```mermaid
+---
+title: "Key for every diagram in this document"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart LR
   P(["<b>Person</b><br/>[Person]<br/><br/>A human user"]):::person
@@ -72,6 +75,8 @@ flowchart LR
   - cylinders for data stores;
   - rounded rectangles for everything else.
 - Box sizes carry no meaning; they follow the text.
+- On the container diagrams, Sentry, Cronitor and Discord are grouped into one **Monitoring** box to keep the lines readable. The system context diagram (§1) shows them separately.
+- Cloudflare sits in front of every request. On the container diagrams it appears on the lines as "via Cloudflare", not as a box, because C4 treats proxies and CDNs as deployment detail. The deployment diagrams (§3, §5) show it in full.
 - In the sequence diagrams (§6): solid arrows are requests, dashed arrows are responses, open arrowheads are asynchronous messages, and numbers give the order.
 
 ### Acronyms and terms
@@ -110,6 +115,9 @@ flowchart LR
 Scope: the whole Democracy Sausage system. At this level, today and NSW look the same: the people and the outside systems don't change. Only the inside changes, which is what the container diagrams show.
 
 ```mermaid
+---
+title: "System context diagram for Democracy Sausage (today and NSW 2027)"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]<br/><br/>Finds sausage sizzles and cake stalls<br/>near a polling place; reports stalls"]):::person
@@ -147,16 +155,17 @@ flowchart TB
 
 ## 2. Container diagram for Democracy Sausage, today (December 2026)
 
-Scope: inside Democracy Sausage as it runs now. Everything public goes through Django on one DigitalOcean VM. Cloudflare is in front but caches almost nothing (it doesn't cache JSON or HTML by default), so nginx and memcached absorb the load.
+Scope: inside Democracy Sausage as it runs now. Everything public goes through Django on one DigitalOcean VM. Cloudflare is in front of every request (shown as "via Cloudflare" on the lines; it's drawn as infrastructure in the deployment diagrams) but caches almost nothing, because it doesn't cache JSON or HTML by default. So nginx and memcached absorb the load.
 
 ```mermaid
+---
+title: "Container diagram for Democracy Sausage, today (December 2026)"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
   TP(["<b>Third parties</b><br/>[Person]"]):::person
-
-  CF("<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>DNS, proxy, one rate-limit rule;<br/>caches almost nothing"):::external
 
   subgraph DS[Democracy Sausage]
     WEB("<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Map, search, stall forms"):::container
@@ -171,13 +180,13 @@ flowchart TB
 
   MB("<b>Mapbox</b><br/>[Software System]"):::external
   MG("<b>Mailgun</b><br/>[Software System]"):::external
+  MON("<b>Monitoring</b><br/>[Software Systems: Sentry, Cronitor, Discord]<br/><br/>Errors, uptime checks, alerts<br/>to the phone"):::external
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
-  WEB -->|"Reads and writes<br/>[HTTPS, JSON]"| CF
-  ADMUI -->|"Calls the admin API<br/>[HTTPS, JSON]"| CF
-  TP -->|"Reads /api/0.1<br/>[HTTPS, JSON]"| CF
-  CF -->|"Forwards every request<br/>[HTTPS]"| NG
+  WEB -->|"Reads and writes<br/>[HTTPS via Cloudflare, JSON]"| NG
+  ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare, JSON]"| NG
+  TP -->|"Reads /api/0.1<br/>[HTTPS via Cloudflare, JSON]"| NG
   NG -->|"Reads cached responses<br/>[memcached protocol]"| MC
   NG -->|"Proxies misses, writes, admin<br/>[HTTP]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
@@ -187,6 +196,10 @@ flowchart TB
   W -->|"Reads and writes<br/>[SQL]"| DB
   WEB -->|"Loads tiles, searches addresses<br/>[HTTPS]"| MB
   API -.->|"Sends emails<br/>[HTTPS API]"| MG
+  MG -.->|"Posts delivery webhooks<br/>[HTTPS via Cloudflare]"| NG
+  WEB -.->|"Reports errors<br/>[HTTPS]"| MON
+  API -.->|"Reports errors<br/>[HTTPS]"| MON
+  MON -.->|"Cronitor checks lookup and a map image<br/>[HTTPS via Cloudflare]"| NG
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
   classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
@@ -204,6 +217,9 @@ Staging today is the same stack on a Raspberry Pi, reached through Cloudflare Tu
 Scope: the staging environment. Production stays exactly as in §2 until the switchover: nothing is promoted to `production` until then, apart from cherry-picked hotfixes (round 157). The new stack is built and tested here first, in a new AWS account in Sydney, behind Cloudflare Access.
 
 ```mermaid
+---
+title: "Deployment diagram for Democracy Sausage, staging while building"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   MNT(["<b>Maintainer</b><br/>[Person]"]):::person
@@ -266,9 +282,12 @@ What exists by the end of this stage (doc 20 §2): the AWS account baseline, Ter
 
 ## 4. Container diagram for Democracy Sausage, NSW 2027 (from the switchover, 16-17 January 2027)
 
-Scope: inside Democracy Sausage during NSW. Reads come from published static files and never touch Django. Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
+Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. Reads come from published static files and never touch Django. Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
 
 ```mermaid
+---
+title: "Container diagram for Democracy Sausage, NSW 2027"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
@@ -288,19 +307,18 @@ flowchart TB
     LOGS[("<b>Access logs</b><br/>[Container: S3]<br/><br/>Every Cloudflare request field, forever<br/><i>★ changed in this stage</i>")]:::changed
   end
 
-  CF("<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>Caches by origin headers; adds the<br/>secret header; rate limits backend."):::external
+  CF("<b>Cloudflare</b><br/>[Software System: Free plan]<br/><br/>In front of every request; shown<br/>here only for its logs"):::external
   MB("<b>Mapbox</b><br/>[Software System]"):::external
   MG("<b>Mailgun</b><br/>[Software System]"):::external
+  MON("<b>Monitoring</b><br/>[Software Systems: Sentry, Cronitor, Discord]<br/><br/>Errors, uptime checks, alerts<br/>to the phone"):::external
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
-  WEB -->|"Reads files<br/>[HTTPS, democracysausage.org]"| CF
-  TP -->|"Reads /api/0.1<br/>[HTTPS]"| CF
-  CF -->|"Forwards cache misses<br/>with the secret header<br/>[HTTPS]"| EDGE
+  WEB -->|"Reads files<br/>[HTTPS via Cloudflare cache]"| EDGE
+  TP -->|"Reads /api/0.1<br/>[HTTPS via Cloudflare cache]"| EDGE
   EDGE -->|"Reads objects<br/>[S3 API, OAC]"| FILES
-  WEB -->|"Submits and edits stalls<br/>[HTTPS, backend.democracysausage.org]"| CF
-  ADMUI -->|"Calls the admin API<br/>[HTTPS, admin.democracysausage.org]"| CF
-  CF -->|"Forwards backend. and admin. requests<br/>[HTTPS]"| NG
+  WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare, backend.]"| NG
+  ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| NG
   NG -->|"Proxies allowed routes<br/>[HTTP]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
   API -.->|"Enqueues publish after commit<br/>[Redis protocol]"| Q
@@ -310,7 +328,10 @@ flowchart TB
   CF -.->|"Pushes request logs<br/>[Logpush]"| LOGS
   WEB -->|"Loads tiles, searches addresses<br/>[HTTPS]"| MB
   API -.->|"Sends emails<br/>[HTTPS API]"| MG
-  MG -.->|"Posts delivery webhooks to the admin host<br/>[HTTPS]"| CF
+  MG -.->|"Posts delivery webhooks to the admin host<br/>[HTTPS via Cloudflare]"| NG
+  WEB -.->|"Reports errors<br/>[HTTPS]"| MON
+  API -.->|"Reports errors<br/>[HTTPS]"| MON
+  MON -.->|"Cronitor checks elections.json and a map image<br/>[HTTPS via Cloudflare]"| EDGE
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
   classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
@@ -329,6 +350,9 @@ If Django or Postgres is down in this stage, the map and every read keep working
 Scope: the production environment from the switchover. This maps the containers in §4 onto the infrastructure they run on, across three providers. Staging (§3) has the same shape, with the Pi in place of the DigitalOcean VM and EC2.
 
 ```mermaid
+---
+title: "Deployment diagram for Democracy Sausage, production, NSW 2027"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   subgraph CFN[Cloudflare: democracysausage.org zone, Free plan]
@@ -397,11 +421,14 @@ Grey boxes are infrastructure nodes (hostnames, jobs, workflows); blue boxes are
 
 ## 6. Dynamic diagrams for Democracy Sausage, NSW 2027
 
-C4 allows dynamic diagrams as sequence diagrams. These show the two flows the NSW design depends on most.
+C4 allows dynamic diagrams as sequence diagrams. These show the three flows the NSW design depends on most.
 
 ### 6.1 Publishing an election after an admin edit
 
 ```mermaid
+---
+title: "Dynamic diagram for Democracy Sausage: publishing an election (NSW 2027)"
+---
 %%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
 sequenceDiagram
   autonumber
@@ -430,6 +457,9 @@ sequenceDiagram
 ### 6.2 A member of the public submits a stall
 
 ```mermaid
+---
+title: "Dynamic diagram for Democracy Sausage: submitting a stall (NSW 2027)"
+---
 %%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
 sequenceDiagram
   autonumber
@@ -452,6 +482,43 @@ sequenceDiagram
   Note over P,DB: The stall appears on the map only after an admin approves it, which triggers 6.1.
 ```
 
+### 6.3 The VM is down during NSW
+
+This is the reason for the NSW design: if the DigitalOcean VM (or Postgres) fails, reads carry on from S3 and only writes and admin stop.
+
+```mermaid
+---
+title: "Dynamic diagram for Democracy Sausage: the VM is down (NSW 2027)"
+---
+%%{init: {'theme':'base','themeVariables':{'actorBkg':'#ffffff','actorBorder':'#1168bd','actorTextColor':'#1168bd','actorLineColor':'#444444','signalColor':'#444444','signalTextColor':'#444444','labelBoxBkgColor':'#ffffff','labelBoxBorderColor':'#444444','noteBkgColor':'#fff4cc','noteBorderColor':'#444444','noteTextColor':'#444444','sequenceNumberColor':'#ffffff','fontFamily':'Arial'}}}%%
+sequenceDiagram
+  autonumber
+  actor P as Public site
+  actor T as Third party
+  participant CF as Cloudflare
+  participant E as Edge + published files<br/>[CloudFront, S3]
+  participant VM as Web server and API<br/>[nginx, Django on the VM]
+  participant CR as Cronitor
+  participant SE as Sentry
+
+  Note over VM: The VM or Postgres is down
+  P->>CF: Requests elections.json and version files
+  CF->>E: Forwards cache misses
+  E-->>P: The last published version, so the map works
+  T->>CF: GET /api/0.1/... (old API)
+  CF->>E: Forwards
+  E-->>T: Compat copies, at the last published version
+  P->>CF: POST /api/0.1/stalls/ (backend.)
+  CF-xVM: Can't connect
+  CF-->>P: Cloudflare error page (5xx)
+  P-)SE: Reports the failed submission
+  CR->>CF: Checks elections.json and a map image
+  CF-->>CR: Both still served from S3, so no alert
+  Note over P,SE: Admin and submissions stay down until the VM is back. Nothing new is published, so the map stays at the last version.
+```
+
+Nothing alerts on a VM outage during NSW: both Cronitor checks are served from S3, and the map image alarm runs on the VM itself. The only signal is the Sentry reports of failed submissions. This is an open question for the plan.
+
 ---
 
 ## 7. Container diagram for Democracy Sausage, before the federal election (by about August 2027)
@@ -459,12 +526,13 @@ sequenceDiagram
 Scope: inside Democracy Sausage once part C, the serverless write path, lands (if it didn't for NSW). Decided in outline only (doc 15 §13). Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. The election-period database moves to a managed service; between elections it lives on the maintainer's Raspberry Pi. The provider (RDS or DigitalOcean) is still open (doc 15 §10).
 
 ```mermaid
+---
+title: "Container diagram for Democracy Sausage, before the federal election"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
-
-  CF("<b>Cloudflare</b><br/>[Software System]<br/><br/>Reads as in NSW; write hostname<br/>with Turnstile and a rate limit"):::external
 
   subgraph DS[Democracy Sausage]
     WEB("<b>Public site</b><br/>[Container: React SPA]"):::container
@@ -481,21 +549,24 @@ flowchart TB
   end
 
   MG("<b>Mailgun, then SES</b><br/>[Software System]"):::external
+  MON("<b>Monitoring</b><br/>[Software Systems: Sentry, Cronitor, Discord]<br/><br/>Errors, uptime checks, alerts<br/>to the phone"):::external
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
-  WEB -->|"Reads files [HTTPS]"| CF
-  CF -->|"Forwards cache misses<br/>[HTTPS]"| EDGE -->|"Reads objects<br/>[S3 API]"| FILES
-  WEB -->|"Submits and edits stalls [HTTPS]"| CF
-  CF -->|"Forwards writes<br/>[HTTPS]"| GW -->|"Invokes<br/>[AWS integration]"| FN
+  WEB -->|"Reads files<br/>[HTTPS via Cloudflare cache]"| EDGE
+  EDGE -->|"Reads objects<br/>[S3 API]"| FILES
+  WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare, Turnstile]"| GW
+  GW -->|"Invokes<br/>[AWS integration]"| FN
   FN -->|"Reads and writes stalls<br/>[DynamoDB API]"| DDB
   FN -.->|"Queues new and edited stalls<br/>[SQS API]"| SQS
   FN -.->|"Sends confirmation emails<br/>[HTTPS API]"| MG
   API -->|"Pulls stalls to ingest<br/>[SQS API]"| SQS
-  ADMUI -->|"Admin API [HTTPS]"| CF
-  CF -->|"Forwards admin. requests<br/>[HTTPS]"| API
+  ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
   W -.->|"Publishes election files<br/>[S3 API]"| FILES
+  WEB -.->|"Reports errors<br/>[HTTPS]"| MON
+  FN -.->|"Reports errors<br/>[HTTPS]"| MON
+  MON -.->|"Cronitor checks elections.json and a map image<br/>[HTTPS via Cloudflare]"| EDGE
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
   classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
@@ -514,6 +585,9 @@ Django's public stall endpoints and the `backend.` hostname are removed when the
 Scope: doc 16's sketch, following Mapa's pattern. Every piece that needs a server today moves to managed services, then the VM is switched off. The phase order is in doc 16 §6.
 
 ```mermaid
+---
+title: "Container diagram for Democracy Sausage, target with the VM retired (sketch)"
+---
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial'}}}%%
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
