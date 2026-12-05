@@ -25,7 +25,7 @@ def quiet_side_effects():
     """Stop saves from posting to Discord, queueing cache rebuilds or sending email."""
     with (
         patch("demsausage.app.signals.send_discord_webhook_message"),
-        patch("demsausage.app.signals.task_regenerate_cached_election_data"),
+        patch("demsausage.rq.jobs.task_regenerate_cached_election_data.delay"),
         patch("demsausage.app.views.stall_views.send_stall_approved_email"),
     ):
         yield
