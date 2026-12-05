@@ -848,6 +848,10 @@ Kept here with the reason, so they aren't re-proposed without new information.
     - the staging email allowlist (A10);
     - no staging credentials for agents (round 119);
     - the load-test clone using a synthetic or scrubbed dump (round 104).
+- **Round 139:**
+  - **Staging goes behind Cloudflare Access,** since it holds real personal data. It's free for a few users: a Terraform resource in part D, or set up by hand sooner.
+  - **Part C stays a stretch goal for NSW.**
+  - **Cloud agent sessions never see production data, even scrubbed:** synthetic data only. Real data stays on the maintainer's laptop, staging and production.
 
 
 | Option | Per month | ~3 months |
