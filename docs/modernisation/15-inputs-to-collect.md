@@ -1,16 +1,25 @@
 # Inputs to collect for doc 15
 
-The serverless public site design ([doc 15](15-serverless-public-site.md)) is waiting on five things from the maintainer. This file is the checklist: what each one is, how to get it, and what to send back. Paste the results into the Claude Code session (or commit them where noted) and they'll be folded into doc 15.
+Everything the plan is waiting on from the maintainer, each listed once. [Doc 20 §4.1](20-nsw-implementation-plan.md) says which week each is needed; doc 15 §10 lists the open items they unblock. Paste results (counts and yes/no answers only, never personal data) into the coordinating Claude session.
 
-**For Claude Code on the desktop picking this up:** check out branch `claude/magical-johnson-9w2hp8`. Doc 15 is the source of truth; its decision log is in `15-decision-log.md`, and doc 15's section 10 lists the open items these inputs unblock. Don't paste the output of item 2 anywhere except the maintainer's own screen.
+**For Claude Code on the desktop picking this up:** check out branch `claude/magical-johnson-9w2hp8`. Doc 15 is the source of truth. Don't paste the output of item 2 or item 11 anywhere except the maintainer's own screen.
 
-| # | Input | Unblocks | Effort |
+| # | Input | Unblocks | Status |
 |---|---|---|---|
-| 1 | ✅ Booth and stall distribution stats (received 2026-12-03) | The file-layout measurement (doc 15 §4.4), the first build piece | One query in Postico |
-| 2 | ✅ Whether `stall.source` is safe to publish (not safe: dropped, round 54) | Whether the published files keep the `source` field (section 10) | One query in Postico, read it yourself |
-| 3 | ✅ Cloudflare traffic figures (received 2026-12-03; doc 15 §7.1) | The platform decision (§7.1) and the budget check | Dashboard |
-| 4 | ✅ nginx log analysis report, and log retention (done; round 58) | Which external `/api/0.1` routes need keeping (§4.3, section 10) and who to notify | One script on the VM |
-| 5 | ✅ Privacy Act small-business exemption (most likely exempt: volunteer-run, no entity; round 57) | Privacy wording and log/IP retention (§8, section 13) | A short self-check |
+| 1 | Booth and stall distribution stats | The layout measurement (doc 15 §4.4) | ✅ received 2026-12-03 |
+| 2 | Is `stall.source` safe to publish? | The published fields | ✅ not safe: dropped (round 54) |
+| 3 | Cloudflare traffic figures | The platform decision (doc 15 §7.1) | ✅ received 2026-12-03 |
+| 4 | nginx log analysis and log retention | Which `/api/0.1` routes stay (doc 15 §4.3) | ✅ done (round 58) |
+| 5 | Privacy Act small-business exemption | Privacy wording, log retention | ✅ exempt (round 156) |
+| 6 | Mapbox token URL restriction | Token safety for NSW | Week of 14 Dec |
+| 7 | Database load in Federal 2025 (CloudWatch) | Election database sizing (post-NSW) | Week of 14 Dec |
+| 8 | Visitor browser and OS versions (GA4) | The browser floor (A20) | Week of 14 Dec |
+| 9 | Can the Free plan push full request logs? | Logpush (D6) | Week of 14 Dec |
+| 10 | How is the Pi's Cloudflare Tunnel managed? | The `staging-backend.` route (D6) | Week of 14 Dec |
+| 11 | Microsoft (Azure AD) login counts | A19: fix or remove | Week of 7 Dec |
+| 12 | Federal loader run time | Lambda vs Fargate for the loader (post-NSW) | Week of 14 Dec |
+| 13 | Postgres TLS on production and the Pi | `DB_SSLMODE=require` (A18) | Before 18 Jan |
+| 14 | Push the ops dashboard branch | The dashboard design (doc 15 §10) | When there's a weekend |
 
 ---
 
@@ -150,9 +159,31 @@ Staging Django runs on the Pi behind Cloudflare Tunnel. `staging-backend.` needs
 
 ---
 
-## After these come in
+## 11. Who uses Microsoft login? (round 108)
 
-1. **Platform decision** (§7.1), with the traffic figures as the budget check.
-2. **Architect review of the measurement piece**, then build and run it in `docs/modernisation/experiments/`.
-3. **Record the results** in doc 15: the external routes kept, the `source` decision, privacy notes.
-4. **Draft the first GitHub issues** (measurement and part A) when the maintainer is ready.
+Run `docs/modernisation/experiments/azure_login_usage.sql` (read-only) against production. Its output lists admin emails: keep it on your screen.
+
+**Send back:** per provider, the number of accounts and the latest sign-in date. No emails. If nobody uses Microsoft, A19 removes it; otherwise A19 fixes it with `oid`/`tid` and a pinned tenant.
+
+---
+
+## 12. How long do big loads take? (round 84)
+
+Run `docs/modernisation/experiments/loader_duration.sql` (read-only) against production. It returns timings and counts only.
+
+**Send back:** the rows for the largest loads (federal especially): polling places, total seconds and the stage timings. It decides later whether the loader fits Lambda's 15-minute cap or needs Fargate.
+
+---
+
+## 13. Is Postgres serving TLS? (round 84)
+
+A18 adds a `DB_SSLMODE` setting; it's set to `require` only once both databases support TLS. On production's database EC2 and on the Pi, in `psql` as an admin:
+- [ ] `SHOW ssl;` — is it `on`?
+- [ ] Optionally, from the VM: `psql "sslmode=require host=... dbname=demsausage" -c 'select 1'` connects.
+- [ ] Send back: "production ssl: on/off; Pi ssl: on/off". If off, turning it on (a certificate and `ssl = on` in `postgresql.conf`) is a small runbook step before setting `require`.
+
+---
+
+## 14. Push the ops dashboard branch (rounds 96-97)
+
+The election-day dashboard script lives on a branch on your laptop. Push it when you have a weekend; Claude then reviews it against doc 15 and recommends the hosting and the NSW feed (doc 20 question 8).

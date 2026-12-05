@@ -691,3 +691,50 @@ Kept here with the reason, so they aren't re-proposed without new information.
 ## 15. Decision log
 
 The rounds of questions and answers behind this plan, with every reversal, are in [`15-decision-log.md`](15-decision-log.md). "Round N" references in this file point there. This file is the current plan; where the two differ, this file wins.
+
+## 16. Decision coverage
+
+A last pass (2026-12-05) read every round of [`15-decision-log.md`](15-decision-log.md) and checked each live decision is in the plan: this doc, [doc 18](18-part-a-issues-draft.md) (part A issues), [doc 19](19-aws-account-setup.md) (AWS and Cloudflare setup), [doc 20](20-nsw-implementation-plan.md) (plan, part B and D issues) or [the inputs file](15-inputs-to-collect.md). Superseded decisions are covered by the round that replaced them. The map below lists every round under at least one topic, so the log is history only.
+
+| Topic | Rounds | Where it's covered |
+|---|---|---|
+| Scope, goals, budget and deadlines | 1-5, 38, 42, 44, 68, 94-95 | §1, §2, §9.3, §13 (federal deadline) |
+| Platform choice | 2, 4, 32, 46, 56, 143 | §7.1; [experiments/platform-review.md](experiments/platform-review.md) |
+| AWS account, Terraform layout, OIDC and tokens | 47, 53, 59, 76-77, 84, 125, 146, 150-152, 158 | §7.4; doc 19; doc 20 D1-D4, D6 |
+| Published layout, file shapes and pruning | 9-10, 17, 23-24, 52, 54-55, 60, 83, 124, 127-131, 134, 158 | §4.1; A14, A15, A9 |
+| Layout measurement | 26-28, 47, 49, 60, 62, 68-70, 83, 98 | §4.4, §4.4.1 |
+| Card loading and client behaviour | 52, 62, 69-70, 131-133, 137 | §4.2; B3, B4 |
+| Compression and the browser floor | 11, 125-126 | §4.1; A20; inputs §8 |
+| Cache headers and stale serving | 9, 24, 137, 143-144 | §4.1, §7.1, §10; D9 |
+| `/api/0.1` compatibility, log analysis and 410s | 3, 13, 25, 51, 58-59, 134, 149, 153, 157 | §4.3; A16, A27; D5 |
+| Map images, share cards and base maps | 1, 5-6, 65, 67, 73-75, 90, 100, 157 | §4.5, §4.6; A24, B10; doc 17 |
+| Publishing: RQ, after-commit, data version, queues, republish | 5-6, 9-10, 17, 31, 48, 50, 83, 128, 134-136 | §5.1, §5.2; A11-A17 |
+| Election lifecycle and the one "open" rule | 12, 18, 26, 35, 129-130 | §5.3; A26, B2 |
+| Loading NSW and unofficial stalls | 14, 120-121 | §5.2; A11 |
+| NSW writes through `backend.` | 43, 147-148, 154, 157 | §6.0; A22, A23, B8 |
+| Part C design (stretch) | 7-9, 17-23, 26, 32, 35-36, 39-40, 78-81, 139, 155 | §6.0a-§6.6 |
+| Ids, ULIDs and permalinks | 8, 16, 19-20, 65-66, 116, 154 | §4.2, §6.4; A8 (deferred), A22, B5, B7 |
+| Django security fixes and known advisories | 26, 32-33, 54-55, 63, 83, 106-109 | §9.1, §11; A3-A7, A9, A19; doc 20 question 2 |
+| Email, Mailgun and the staging allowlist | 2, 20, 29-30, 32, 41, 63-65 | §6.0, §6.5; A6, A7, A10 |
+| Hostnames and DNS | 13-14, 53, 64, 67, 148, 157-158 | §7.3; A23; D6 |
+| Access logs and privacy | 10, 25, 36, 57, 61, 82, 145-146, 156 | §7.5, §8; B13; D6; inputs §5, §9 |
+| Rate limiting and spam | 4, 59, 81, 158 | §6.0, §7.4; D6; doc 20 questions 1, 7 |
+| Operations, alerts and polling day | 5, 11, 21-22, 30, 35, 37-39, 48, 65, 71, 73, 80, 102, 109-110, 112, 117, 122-123, 155 | §8; D13, D14 |
+| Ops dashboard | 87-89, 92, 96-97, 101, 123 | §8, §10, §13; inputs §14; doc 20 question 8 |
+| Analytics and Sentry | 30, 73-75, 109-110, 122, 137 | §4.2, §8; B4, B11 |
+| Runbooks, management commands and `ARCHITECTURE.md` | 35, 72, 85, 87, 119-120 | §8; A0, A14, D12, D14 |
+| Testing, load tests and synthetic data | 17, 21, 27, 29, 40, 74-75, 81, 104, 111-112, 117, 124, 138-143 | §8a; A1, A21; D9-D11 |
+| Staging | 29, 45, 53, 61, 111, 138-139, 141, 151, 158 | §7.3, §8; D4, D6; doc 19 §9 |
+| Repository automation, Dependabot and CI | 34, 78-79, 106-108, 113-114, 119, 152 | §7.4; A0, A1 |
+| Django and Python versions | 33-34, 80, 105, 107, 116, 155 | §6.0a, §9.1, §11; A2 (deferred) |
+| Postgres hosting, sizing and TLS | 1-2, 32-33, 84-86, 91-95, 102-104 | §7.1, §8, §10, §13; A18; D11; inputs §7, §13 |
+| Delivery: parts, triage, schedule and ways of working | 15-16, 26, 34, 41, 68, 102, 104-105, 112-113, 115-119, 142, 157 | §9; doc 18 triage; doc 20 §2-§4, §7 |
+| Switchover and releases | 7, 22, 31, 37, 62, 71, 75, 113, 150, 153, 157-158 | §7.4, §9.4; doc 20 §5; D8, D12 |
+| Post-NSW list | 15, 46, 50, 72, 86, 94-95, 99-100, 110, 122, 133 | §13 |
+| Considered and dropped | 5, 9, 13, 16, 25, 40, 59, 73-75, 102, 113, 122, 131-134, 136, 143, 147, 149, 151, 155, 158 | §14 |
+
+**Fixed in this pass:**
+- **Contradiction:** §9.1 still said part A ships to production as each piece is ready (round 48); round 157 holds every release until the switchover. Corrected.
+- **Missing, now added:** Postgres TLS and `sslmode=require` (round 84: A18, inputs §13); `ARCHITECTURE.md`'s creation (round 72: A0); the election and polling-day runbooks (rounds 71, 109, 120: new issue D14); the polling-day change freeze, 20-29 March (round 37: §8, §9.2, doc 20 M12a); no extra RQ worker monitoring and trusting the database's existing backups (round 80: §8); management-command conventions (round 85: §8, doc 18 rules); no NSW-specific loader features (round 121: §5.2); no weekly progress note (round 113: doc 20 §7); post-NSW items from rounds 85-87 (§13); dropped ideas from rounds 25, 40, 102, 113 and 155 (§14).
+- **Inputs:** every maintainer input is now listed once in the inputs file (§1-§14) and pointed to from doc 20 §4.1.
+- **New questions:** the rate-limit rule out of season, and a status endpoint for the ops dashboard (doc 20 §10, questions 7-8).

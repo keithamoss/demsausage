@@ -1,6 +1,6 @@
 # 15a. Decision log for doc 15
 
-This is the history of how [doc 15](15-serverless-public-site.md)'s decisions were made: the rounds of questions and answers with the maintainer, from 2026-11-30 onwards. **Doc 15 is the current plan.** Where this log and doc 15 differ, doc 15 wins. Within this log, later rounds override earlier ones.
+This is the history of how [doc 15](15-serverless-public-site.md)'s decisions were made: the rounds of questions and answers with the maintainer, from 2026-11-30 onwards. **It's history only: you don't need it to build anything.** Every round has been checked into the plan (2026-12-05): doc 15 (the design), [doc 18](18-part-a-issues-draft.md) and [doc 20](20-nsw-implementation-plan.md) (the plan and every issue), [doc 19](19-aws-account-setup.md) (account setup) and [the inputs file](15-inputs-to-collect.md). Doc 15 §16 maps each topic to its rounds and where it's covered. Where this log and those docs differ, the docs win. Within this log, later rounds override earlier ones.
 
 The log was moved out of doc 15 (where it was §15) on 2026-12-05, verbatim. The only change: two blocks that had become detached at the end of the old file were put back under the rounds they belong to (the managed-database price table under round 95, the next-election dates under round 94).
 
