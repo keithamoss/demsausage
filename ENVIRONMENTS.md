@@ -40,6 +40,8 @@ redis.env
 cloudflare.env
 ```
 
+**The `backend.` host (A23):** staging's `sausage-web.env` sets `PUBLIC_API_BASE_URL=https://staging-backend.democracysausage.org/api`, its `ALLOWED_HOSTS_AND_WHITELIST` lists `https://staging-backend.democracysausage.org`, and its `PUBLIC_SITE_ORIGINS` lists the site's origin `https://staging.democracysausage.org` and the local dev origin `https://public.test.democracysausage.org` (so a local build can post to `staging-backend.`, B8). Production's, from the switchover window: `PUBLIC_API_BASE_URL=https://backend.democracysausage.org/api`, `https://backend.democracysausage.org` in `ALLOWED_HOSTS_AND_WHITELIST`, and `PUBLIC_SITE_ORIGINS=https://democracysausage.org,https://preview.democracysausage.org` (until `preview.` goes). `ALLOWED_HOSTS_AND_WHITELIST` feeds `ALLOWED_HOSTS`, the CORS origins and the CSRF origins; `PUBLIC_SITE_ORIGINS` get CORS only on the public write paths, without credentials, and are never CSRF-trusted. Installing the server block: [`docs/runbooks/backend-host.md`](docs/runbooks/backend-host.md).
+
 ## Redis
 
 Or it'll complain about some permissions errors.
