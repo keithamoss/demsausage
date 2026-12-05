@@ -32,7 +32,14 @@
   "polling_places_loaded": true,
   "election_day": "2027-03-27T00:00:00Z",
   "jurisdiction": "nsw",
-  "analytics_stats_saved": false
+  "analytics_stats_saved": false,
+  "data_version": 0,
+  "data_changed_at": null,
+  "published_version": 0,
+  "published_at": null,
+  "last_publish_error": "",
+  "map_image_key": "",
+  "map_image_failures": 0
  }
 },
 {
@@ -51,7 +58,14 @@
   "polling_places_loaded": true,
   "election_day": "2025-05-03T00:00:00Z",
   "jurisdiction": "aus",
-  "analytics_stats_saved": false
+  "analytics_stats_saved": false,
+  "data_version": 0,
+  "data_changed_at": null,
+  "published_version": 0,
+  "published_at": null,
+  "last_publish_error": "",
+  "map_image_key": "",
+  "map_image_failures": 0
  }
 },
 {
@@ -70,7 +84,14 @@
   "polling_places_loaded": true,
   "election_day": "2027-11-27T00:00:00Z",
   "jurisdiction": "vic",
-  "analytics_stats_saved": false
+  "analytics_stats_saved": false,
+  "data_version": 0,
+  "data_changed_at": null,
+  "published_version": 0,
+  "published_at": null,
+  "last_publish_error": "",
+  "map_image_key": "",
+  "map_image_failures": 0
  }
 },
 {
