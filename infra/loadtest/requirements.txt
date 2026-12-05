@@ -1,0 +1,2 @@
+# Locust for the load tests (D10) only. Not a Django or site dependency.
+locust==2.47.0
