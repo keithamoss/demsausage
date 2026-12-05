@@ -15,12 +15,12 @@ from demsausage.app.sausage.polling_places import get_active_polling_place_query
 from demsausage.app.sausage.publishing import (
     Sink,
     _api_json_bytes,
+    _build_stats,
     elections_in_publish_order,
     ensure_map_images,
     get_sink,
     publish_election,
 )
-from demsausage.app.sausage.sausagelytics import get_sausagelytics
 from demsausage.app.serializers import (
     ElectionsSerializer,
     PollingPlacesFlatJSONSerializer,
@@ -246,17 +246,10 @@ def diff_compat_copies(sink: Sink) -> dict:
             row.pop("stall_source", None)
         compare(export_key, _api_json_bytes(rows), sink.get(export_key))
 
-        # The stats view's response is copied as it is (the view now needs a
-        # login, so it's built as the view builds it). No stats means no
-        # copy, and so does a stats error (the view's 500): the publish then
-        # writes none either (_build_stats()).
-        try:
-            sausagelytics = get_sausagelytics(election)
-            stats = (
-                _api_json_bytes(sausagelytics.get_stats()) if sausagelytics else None
-            )
-        except Exception:
-            stats = None
+        # The stats view's response is copied as it is; the view now needs a
+        # login, so it's built as the publish builds it. No stats means no
+        # copy, and so does a stats error (the view's 500).
+        stats = _build_stats(election)
         compare(stats_key, stats, sink.get(stats_key))
 
     # A deleted election's copies: nothing removes them, so they'd still be
