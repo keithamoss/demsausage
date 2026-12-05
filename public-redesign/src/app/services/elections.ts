@@ -1,4 +1,5 @@
 import { type EntityState, createEntityAdapter } from '@reduxjs/toolkit';
+import { orderBy } from 'lodash-es';
 import { getUpcomingElectionsToShow } from '../../features/elections/electionHelpers';
 import type { jurisdictionCrests } from '../../features/icons/jurisdictionHelpers';
 import { api } from './api';
@@ -60,11 +61,16 @@ export const electionsApi = api.injectEndpoints({
 	endpoints: (builder) => ({
 		getElections: builder.query<EntityState<Election, number>, void>({
 			// A failed load comes back as an RTK Query error, so the pages handle it as before (doc 15 §4.2).
+			// The file is ordered by id; sort newest first, as `elections/public/` did, because
+			// `getDefaultElection()` falls back to the first election.
 			queryFn: async (_arg, { signal }) => {
 				const result = await fetchPublishedJSON<PublishedElectionsFile>(ELECTIONS_FILE_URL, signal);
-				return 'error' in result
-					? result
-					: { data: electionsAdapter.setAll(initialState, result.data.map(toElection)) };
+				if ('error' in result) {
+					return result;
+				}
+
+				const elections = orderBy(result.data.map(toElection), (e) => e.election_day, ['desc']);
+				return { data: electionsAdapter.setAll(initialState, elections) };
 			},
 			// Provides a list of `Elections` by `id`.
 			// If any mutation is executed that `invalidate`s any of these tags, this query will re-run to be always up-to-date.
