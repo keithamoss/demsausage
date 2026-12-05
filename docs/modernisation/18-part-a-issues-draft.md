@@ -48,7 +48,7 @@ A recommendation for the maintainer to confirm. It covers parts A, B and the rea
 | A9 hide `stall.source` | 1 (early) | Today's API publishes it now; the base serializer change shapes A16's compat copies, so it goes before them |
 | A10 staging allowlist and timeouts | 1 (early, with A6) | Same send path as A6 |
 | A16 compat copies and stats | 2 | **Cut list:** until it lands, the CDN forwards `/api/0.1/*` and stats to Django, so external users are unaffected. Stats must be live for NSW |
-| A13 second queue and screenshot split | 2, cuttable | Keeps publishing fast while screenshots run. If cut, throttle the screenshot inside the publish job and accept slower freshness |
+| A13 screenshot split and second queue | 2 | Keeps publishing fast while screenshots run; relies on the existing RQ deduplication, so there's no throttling code (round 135) |
 | A8 stall ULIDs | **3** | Only part C's edit links need them, and part C is a stretch. Today's permalinks and links keep working |
 | A2 Python 3.12 | **3** | Not needed for reads or the NSW baseline. Python 3.10 has been end-of-life since October 2026, accepted like Django 4.2 (round 107) |
 | B: map, cards, lookup, by-ids, nearby, `elections.json`, permalinks | 1 | The read path |
@@ -409,24 +409,26 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 ---
 
-## A13. Second RQ queue; screenshots in their own throttled job
+## A13. Screenshots out of the publish job, on their own queue (round 135)
 
-**Goal:** a publish never waits behind Selenium or a 15-minute loader run.
+**Goal:** a publish never waits for a Selenium screenshot or a long loader run.
 
 **Where:**
-- `django/demsausage/rq/jobs.py`: `task_regenerate_cached_election_data` (line 21) and `task_generate_election_map_screenshot` (line 71).
+- `django/demsausage/rq/jobs.py`: `task_regenerate_cached_election_data` (line 21) takes a screenshot inside every publish today. `task_generate_election_map_screenshot` (line 71) already exists.
+- `rq/custom_classes.py` (`CustomQueue.enqueue_call`): the existing deduplication.
 - `supervisord.conf` and the compose files for the workers.
 
 **Do:**
-- Add a second queue, for example `slow`, with its own worker. Move the screenshot and loader jobs to it.
-- Remove the duplicated screenshot code from the regeneration job.
-- After a publish, enqueue the screenshot job at most once a minute per election, with a trailing run. RQ dedup only checks queued jobs, not scheduled ones (`rq_utils.py:139`), so use a Redis key with an expiry, or a scheduled job id.
+- Remove the screenshot code from the regeneration job. At the end of a successful publish, enqueue `task_generate_election_map_screenshot` instead.
+- **Rely on the existing deduplication; add no throttling code.** Both jobs carry `_ensure_task_is_unique_in_scheduled_jobs`, so a request is dropped when a job with the same name is already waiting. That gives at most one running and one waiting per election, and the waiting one captures the latest changes.
+- Move the screenshot job, and the loader job (`jobs_loader.py`), to a second queue, for example `slow`, via the `@job(...)` queue name. Add a worker for it in `supervisord.conf` and the compose files.
 
 **Acceptance:**
-- Tests: rapid publishes give at most one screenshot a minute plus a trailing run.
-- A publish isn't blocked while a screenshot runs; check on staging.
+- Tests: a burst of publishes for one election results in at most one running and one queued screenshot job.
+- A publish runs while a screenshot is running; check on staging.
+- Note in the PR how long screenshots take back to back on staging. The sizing load test (round 104) decides whether that load is acceptable.
 
-**Refs:** doc 15 §5.2.
+**Refs:** doc 15 §5.2, round 135.
 
 ---
 
