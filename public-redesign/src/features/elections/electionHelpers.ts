@@ -1,17 +1,89 @@
+import { orderBy } from 'lodash-es';
 import { DateTime } from 'luxon';
 import { View } from 'ol';
 import { Polygon } from 'ol/geom';
 import type { Election } from '../../app/services/elections';
+import type { PublishedUpcomingElection } from '../../app/services/publishedDataTypes';
 import { getStandardViewPadding } from '../map/mapHelpers';
 
-export const isElectionLive = (election: Election) => {
-	// return true;
+// Round 129: one "open" rule, the same as Django's `is_election_open()` (doc 15 §5.3, A26).
+// Perth is the latest time zone, used for a federal booth whose state we don't know, so nothing closes early.
+const PERTH = 'Australia/Perth';
 
+const STATE_TIME_ZONES: Record<string, string> = {
+	NSW: 'Australia/Sydney',
+	VIC: 'Australia/Melbourne',
+	QLD: 'Australia/Brisbane',
+	WA: PERTH,
+	SA: 'Australia/Adelaide',
+	TAS: 'Australia/Hobart',
+	ACT: 'Australia/Sydney',
+	NT: 'Australia/Darwin',
+};
+
+/**
+ * Whether an election still accepts submissions and edits: it's open until the end of polling day in its
+ * state's time zone. Federal elections use the booth's state; with no recognised state they use Perth.
+ * `shared/test-vectors/election_open.json` pins this rule for Django and the site.
+ *
+ * @param pollingDay - The polling date, `YYYY-MM-DD`.
+ * @param jurisdiction - The election's jurisdiction, such as `nsw`, or `aus` for federal.
+ * @param state - The booth's state, such as `NSW`; only used for federal elections.
+ * @param now - The time to check at; defaults to now.
+ * @returns True while the election is open.
+ *
+ * @example
+ * isElectionOpen('2027-03-27', 'nsw', null, DateTime.fromISO('2027-03-27T12:59:00Z')); // true: 23:59 in Sydney
+ * isElectionOpen('2027-03-27', 'nsw', null, DateTime.fromISO('2027-03-27T13:01:00Z')); // false: 00:01 the next day
+ */
+export const isElectionOpen = (
+	pollingDay: string,
+	jurisdiction: string,
+	state: string | null = null,
+	now: DateTime = DateTime.utc(),
+) => {
+	const zoneKey = jurisdiction === 'aus' ? (state ?? '') : jurisdiction.toUpperCase();
+	const timeZone = STATE_TIME_ZONES[zoneKey] ?? PERTH;
+
+	return now.setZone(timeZone).toFormat('yyyy-MM-dd') <= pollingDay;
+};
+
+/**
+ * Whether the site should accept submissions and edits for an election, by the "open" rule.
+ *
+ * @param election - The election.
+ * @param state - The booth's state, if known; federal elections use it to pick the time zone.
+ * @returns True while the election is open (or on `/debug/?live=true`, for testing the UI).
+ */
+export const isElectionLive = (election: Election, state: string | null = null) => {
 	if (window.location.pathname === '/debug/' && window.location.search === '?live=true') {
 		return true;
 	}
 
-	return DateTime.local().endOf('day') <= DateTime.fromISO(election.election_day).endOf('day');
+	return isElectionOpen(election.election_day, election.jurisdiction, state);
+};
+
+/**
+ * Pick the upcoming elections to show: those still open with polling day within the next 12 weeks,
+ * latest first, as `elections/upcoming/` did (rounds 129-130). The file lists every future hidden election.
+ *
+ * @param elections - The entries in the upcoming file.
+ * @param now - The time to check at; defaults to now.
+ * @returns The elections to show.
+ */
+export const getUpcomingElectionsToShow = (elections: PublishedUpcomingElection[], now: DateTime = DateTime.utc()) => {
+	// Today's endpoint compared election_day, saved as midnight Perth on polling day, with now plus 12 weeks.
+	const latest = now.plus({ weeks: 12 });
+
+	return orderBy(
+		elections.filter(
+			(e) =>
+				isElectionOpen(e.polling_day, e.jurisdiction, null, now) &&
+				DateTime.fromISO(e.polling_day, { zone: PERTH }) <= latest,
+		),
+		(e) => e.polling_day,
+		['desc'],
+	);
 };
 
 export const isItElectionDay = (election: Election) =>
