@@ -88,8 +88,9 @@ Before the window:
 
 In the window, after step 8's go:
 1. Re-run the PR's Terraform plan. It should show: the apex and `www` records imported and updated (or **replaced**, if the type changes from A to CNAME: a gap of seconds, as in the rehearsal), the redirect ruleset created, and the cache and transform rulesets updated in place with the apex added to their expression. Nothing else.
-2. Merge into `staging`; `apply-cloudflare` applies it. The import blocks do nothing once the records are in state, so the variables can stay set.
-3. Check: `https://democracysausage.org` serves the new site without Access, and `curl -sI https://democracysausage.org/` shows CloudFront headers (`x-amz-cf-id`) and `cf-cache-status`; `curl -sI 'https://www.democracysausage.org/some/path?x=1'` gets a 301 to `https://democracysausage.org/some/path?x=1`; the apex's CloudFront name without Cloudflare still gets 403.
+2. Merge into `staging`; `apply-cloudflare` applies it. The import blocks do nothing once the records are in state, so the variables can stay set; if a record was replaced, clear its variable, since it now names a deleted record.
+3. **Purge Everything** (Caching → Configuration): Cloudflare's cache is keyed by host and path, so static files it cached from the VM under the apex (favicon, `robots.txt`, images) would otherwise outlive the flip.
+4. Check: `https://democracysausage.org` serves the new site without Access, and `curl -sI https://democracysausage.org/` shows CloudFront headers (`x-amz-cf-id`) and `cf-cache-status`; `curl -sI 'https://www.democracysausage.org/some/path?x=1'` gets a 301 to `https://democracysausage.org/some/path?x=1`; the apex's CloudFront name without Cloudflare still gets 403.
 
 ## Runbook: the Pi's tunnel route for `staging-backend.`
 Inputs §10 (remote or local tunnel) is unanswered, so Terraform adds only the CNAME.
