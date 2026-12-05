@@ -178,26 +178,69 @@ def test_deleted_stall_is_not_published(sink):
     assert card["stall"] is None
 
 
+def make_version(sink: LocalFolderSink, name: str) -> None:
+    """Put a stand-in version folder in the sink."""
+    sink.put(f"data/1/{name}/points.json", b"{}", "", CACHE_IMMUTABLE)
+    sink.put(f"data/1/{name}/cards/0.json", b"{}", "", CACHE_IMMUTABLE)
+
+
+def hours_ago(hours: int) -> datetime:
+    return NOW - timedelta(hours=hours)
+
+
+def stamp(hours: int) -> str:
+    """Return the folder timestamp of `hours` before NOW."""
+    return hours_ago(hours).strftime("%Y%m%d%H%M%S")
+
+
+def publish_after(sink: LocalFolderSink, previous_hours: int) -> None:
+    """Publish version 3, the previously listed version being `previous_hours` old."""
+    call_command("loaddata", "synthetic_small", verbosity=0)
+    Elections.objects.filter(id=NSW).update(
+        data_version=3, published_version=2, published_at=hours_ago(previous_hours)
+    )
+    publish_election(NSW, sink=sink, now=NOW)
+
+
 def test_versions_superseded_over_24_hours_ago_are_pruned(sink):
-    def make_version(name: str) -> None:
-        sink.put(f"data/1/{name}/points.json", b"{}", "", CACHE_IMMUTABLE)
-        sink.put(f"data/1/{name}/cards/0.json", b"{}", "", CACHE_IMMUTABLE)
-
-    def stamp(hours_ago: int) -> str:
-        return (NOW - timedelta(hours=hours_ago)).strftime("%Y%m%d%H%M%S")
-
     # v0 was replaced 30 hours ago: it goes.
-    make_version(f"v0-{stamp(72)}")
+    make_version(sink, f"v0-{stamp(72)}")
     # v1 is 30 hours old but was current until 2 hours ago: it stays a day
     # longer for the tabs still on it.
-    make_version(f"v1-{stamp(30)}")
+    make_version(sink, f"v1-{stamp(30)}")
     # v2 was current until this publish.
-    make_version(f"v2-{stamp(2)}")
+    make_version(sink, f"v2-{stamp(2)}")
 
-    publish("synthetic_small", sink)
+    publish_after(sink, previous_hours=2)
 
     assert sink.list_folders("data/1/") == [
         f"v1-{stamp(30)}",
         f"v2-{stamp(2)}",
         "v3-20270116093012",
     ]
+
+
+def test_folder_from_a_failed_publish_is_not_taken_for_a_successor(sink):
+    # v1 was listed for 3 days; a publish 30 hours ago failed before the
+    # flip, leaving a folder that was never listed.
+    make_version(sink, f"v1-{stamp(72)}")
+    make_version(sink, f"v2-{stamp(30)}")
+
+    publish_after(sink, previous_hours=72)
+
+    # v1 was replaced only now, so it stays a day; the unlisted folder goes.
+    assert sink.list_folders("data/1/") == [f"v1-{stamp(72)}", "v3-20270116093012"]
+
+
+def test_pruning_failure_keeps_the_publish_recorded(tmp_path):
+    class FailingListSink(LocalFolderSink):
+        def list_folders(self, prefix):
+            raise OSError("list failed")
+
+    with pytest.raises(OSError):
+        publish("synthetic_small", FailingListSink(str(tmp_path)))
+
+    # elections.json already lists v3, so the columns that the next
+    # elections.json is built from must say so too.
+    election = Elections.objects.get(id=NSW)
+    assert (election.published_version, election.published_at) == (3, NOW)

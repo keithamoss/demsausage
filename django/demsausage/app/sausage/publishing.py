@@ -460,21 +460,32 @@ def build_points_and_cards(booths: list[PollingPlaces]) -> tuple[dict, dict]:
 
 
 def _prune_superseded_versions(
-    sink: Sink, election_id: int, current: str, now: datetime
+    sink: Sink,
+    election_id: int,
+    current: str,
+    previous_published_at: datetime | None,
+    now: datetime,
 ) -> None:
     """
     Delete an election's version folders superseded more than 24 hours ago
-    (round 134).
+    (round 134), and folders that were never listed in `elections.json`.
 
-    A folder is superseded when the next folder (by publish time) appeared.
-    It's measured from that successor's timestamp, not the folder's own: a
-    version that was current for days must survive another day after it's
-    replaced, for the tabs still reading it. The current folder never goes.
+    A folder is superseded when the next listed folder (by publish time)
+    appeared. It's measured from that successor's timestamp, not the
+    folder's own: a version that was current for days must survive another
+    day after it's replaced, for the tabs still reading it. The current
+    folder never goes.
+
+    A folder newer than the previously listed version, other than the current
+    one, was left by a failed publish and was never listed. It goes now, so it
+    isn't taken for a successor and doesn't cut the previous version's day.
 
     Args:
         sink: where the files are.
         election_id: the election whose folders to prune.
         current: the folder just published, for example "v143-20270116093012".
+        previous_published_at: when the previously listed version was
+            published (`Elections.published_at` before this publish), or None.
         now: the publish time.
     """
     election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
@@ -489,10 +500,23 @@ def _prune_superseded_versions(
             folders.append((published, name))
     folders.sort()
 
-    for (_, name), (successor_published, _) in zip(folders, folders[1:]):
+    def delete_folder(name: str) -> None:
+        for key in sink.list(f"{election_folder}{name}/"):
+            sink.delete(key)
+
+    listed = []
+    for published, name in folders:
+        never_listed = (
+            previous_published_at is None or published > previous_published_at
+        )
+        if name != current and never_listed:
+            delete_folder(name)
+        else:
+            listed.append((published, name))
+
+    for (_, name), (successor_published, _) in zip(listed, listed[1:]):
         if name != current and now - successor_published > PRUNE_AFTER:
-            for key in sink.list(f"{election_folder}{name}/"):
-                sink.delete(key)
+            delete_folder(name)
 
 
 def _elections_json_entry(
@@ -673,6 +697,20 @@ def publish_election(
         put(publish_keys.ELECTIONS, _to_json_bytes(entries), CACHE_SHORT)
         end_stage("flip")
 
+        # Record a public publish as soon as it's listed: the next
+        # elections.json is built from these columns, so a pruning failure
+        # mustn't leave them behind the file (that would roll it back). A
+        # hidden election is recorded after its files go, so a failed delete
+        # is retried rather than skipped as up to date.
+        # .update(), not .save(): a save would fire the Elections post_save
+        # signal and queue another publish.
+        if is_public:
+            Elections.objects.filter(id=election_id).update(
+                published_version=version,
+                published_at=published_at,
+                last_publish_error="",
+            )
+
         # Prune: superseded versions of a public election (round 134); all of a
         # hidden or test election's files (round 161).
         if is_public:
@@ -680,6 +718,7 @@ def publish_election(
                 sink,
                 election_id,
                 "v{version}-{timestamp}".format(**parts),
+                election.published_at,
                 published_at,
             )
         else:
@@ -693,13 +732,10 @@ def publish_election(
                 sink.delete(publish_keys.CURRENT_MAP_IMAGE)
         end_stage("prune")
 
-        # .update(), not .save(): a save would fire the Elections post_save
-        # signal and queue another publish.
-        Elections.objects.filter(id=election_id).update(
-            published_version=version,
-            published_at=published_at if is_public else None,
-            last_publish_error="",
-        )
+        if not is_public:
+            Elections.objects.filter(id=election_id).update(
+                published_version=version, published_at=None, last_publish_error=""
+            )
     except Exception as err:
         error = f"{type(err).__name__}: {err}"
         Elections.objects.filter(id=election_id).update(last_publish_error=error)
