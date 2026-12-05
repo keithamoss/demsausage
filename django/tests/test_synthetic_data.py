@@ -1,0 +1,155 @@
+"""
+A21: an empty database migrates, the committed synthetic fixtures load into
+it, and they hold no real-looking personal data.
+
+These run `manage.py` against a throwaway database, as CI and a new developer
+would, because the test database is built without migrations.
+"""
+
+import gzip
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+import psycopg2
+import pytest
+from django.conf import settings
+from django.core.management import CommandError, call_command
+
+DJANGO_DIR = Path(__file__).resolve().parents[1]
+FIXTURES_DIR = DJANGO_DIR / "demsausage" / "app" / "fixtures"
+RESERVED_NETWORKS = [
+    ipaddress.ip_network("192.0.2.0/24"),
+    ipaddress.ip_network("2001:db8::/32"),
+]
+
+
+def _admin_connection():
+    """An autocommit connection to the server's `postgres` database."""
+    db = settings.DATABASES["default"]
+    connection = psycopg2.connect(
+        dbname="postgres",
+        user=db["USER"],
+        password=db["PASSWORD"],
+        host=db["HOST"],
+        port=db["PORT"],
+    )
+    connection.autocommit = True
+    return connection
+
+
+@pytest.fixture
+def fresh_database():
+    """Create an empty PostGIS database, yield its name, then drop it."""
+    name = f"test_fresh_{uuid.uuid4().hex[:12]}"
+    admin = _admin_connection()
+    with admin.cursor() as cursor:
+        cursor.execute(f'CREATE DATABASE "{name}"')
+
+    db = settings.DATABASES["default"]
+    with psycopg2.connect(
+        dbname=name,
+        user=db["USER"],
+        password=db["PASSWORD"],
+        host=db["HOST"],
+        port=db["PORT"],
+    ) as connection:
+        connection.autocommit = True
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE EXTENSION postgis")
+    connection.close()
+
+    yield name
+
+    with admin.cursor() as cursor:
+        cursor.execute(f'DROP DATABASE "{name}"')
+    admin.close()
+
+
+def manage(database: str, *args: str) -> str:
+    """Run `manage.py <args>` against `database`; return stdout, failing on error."""
+    result = subprocess.run(
+        [sys.executable, "manage.py", *args],
+        cwd=DJANGO_DIR,
+        env={**os.environ, "DB_NAME": database},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr[-3000:]
+    return result.stdout
+
+
+def load_fixture(name: str) -> list[dict]:
+    """Read a committed fixture file as a list of serialised rows."""
+    path = FIXTURES_DIR / name
+    opener = gzip.open if name.endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def test_empty_database_migrates_and_loads_small_fixture(fresh_database):
+    manage(fresh_database, "migrate", "--noinput")
+    manage(fresh_database, "loaddata", "synthetic_small")
+
+
+def test_small_fixture_matches_the_generator(fresh_database):
+    """The committed small fixture is exactly what `--small --seed 1` makes."""
+    manage(fresh_database, "migrate", "--noinput")
+    manage(fresh_database, "generate_synthetic_data", "--small", "--seed", "1")
+    dumped = manage(fresh_database, "dumpdata", "app", "auth.user")
+
+    assert json.loads(dumped) == load_fixture("synthetic_small.json")
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    ["synthetic_small", pytest.param("synthetic_federal", marks=pytest.mark.slow)],
+)
+def test_publish_state_migration_marks_existing_elections_once(fresh_database, fixture):
+    """A12, round 158: rows that exist when 0062 runs get data_version 1."""
+    manage(fresh_database, "migrate", "--noinput")
+    manage(fresh_database, "loaddata", fixture)
+    manage(fresh_database, "migrate", "app", "0061", "--noinput")
+    manage(fresh_database, "migrate", "--noinput")
+
+    versions = manage(
+        fresh_database,
+        "shell",
+        "-c",
+        "from demsausage.app.models import Elections; "
+        "print(set(Elections.objects.values_list('data_version', flat=True)))",
+    )
+
+    assert versions.strip() == "{1}"
+
+
+@pytest.mark.slow
+def test_federal_fixture_loads(fresh_database):
+    manage(fresh_database, "migrate", "--noinput")
+    manage(fresh_database, "loaddata", "synthetic_federal")
+
+
+@pytest.mark.parametrize(
+    "fixture", ["synthetic_small.json", "synthetic_federal.json.gz"]
+)
+def test_fixtures_use_only_reserved_emails_and_ips(fixture):
+    """Round 139: synthetic data only, so no address could be a real person's."""
+    for row in load_fixture(fixture):
+        fields = row["fields"]
+        for key in ("email", "contact_email"):
+            if fields.get(key):
+                assert fields[key].endswith("@example.com"), fields[key]
+        if fields.get("ip_address"):
+            ip = ipaddress.ip_address(fields["ip_address"])
+            assert any(ip in network for network in RESERVED_NETWORKS), ip
+
+
+def test_generator_refuses_to_run_in_production(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "PRODUCTION")
+
+    with pytest.raises(CommandError, match="production"):
+        call_command("generate_synthetic_data", "--small")

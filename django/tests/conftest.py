@@ -17,9 +17,9 @@ from demsausage.app.sausage.loader import LoadPollingPlaces
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "elections")
 
 # NOTE: --no-migrations is set in pyproject.toml (addopts).
-# This bypasses all Django migration scripts (many of which use live models
-# and hardcoded schema names that break in a fresh test database) and instead
-# creates tables directly from current model definitions via Django's syncdb.
+# This skips the migration scripts, for speed, and creates tables directly
+# from current model definitions via Django's syncdb. test_synthetic_data.py
+# checks that the migrations themselves run on an empty database.
 # The PostGIS extension is enabled automatically by PostGISCreation.
 
 
@@ -45,7 +45,9 @@ def patch_rq(mock_job):
 
 @pytest.fixture(autouse=True)
 def patch_task_regenerate():
-    with patch("demsausage.app.sausage.loader.task_regenerate_cached_election_data"):
+    with patch(
+        "demsausage.app.sausage.publishing.task_regenerate_cached_election_data"
+    ):
         yield
 
 
