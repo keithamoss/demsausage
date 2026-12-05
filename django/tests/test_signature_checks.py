@@ -79,12 +79,29 @@ def test_webhook_with_valid_signature_is_recorded(mailgun_key):
             _webhook_body(str(int(time.time())), token="\u2603", signature="0" * 64),
             id="non-latin-1-token",
         ),
+        # Raw JSON: the test client can't encode a lone surrogate or 1e999 itself.
+        pytest.param(
+            f'{{"signature": {{"timestamp": "{int(time.time())}", "token": "t",'
+            ' "signature": "\\ud800"}, "event-data": {"event": "delivered"}}',
+            id="lone-surrogate-signature",
+        ),
+        pytest.param(
+            '{"signature": {"timestamp": 1e999, "token": "t", "signature": "s"},'
+            ' "event-data": {"event": "delivered"}}',
+            id="infinite-timestamp",
+        ),
+        pytest.param(_webhook_body(10**400), id="huge-timestamp"),
         pytest.param({}, id="empty"),
         pytest.param([], id="list-body"),
     ],
 )
 def test_malformed_or_unsigned_webhook_gets_406(mailgun_key, body):
-    response = APIClient().post(WEBHOOK_URL, body, format="json", secure=True)
+    if isinstance(body, str):
+        response = APIClient().post(
+            WEBHOOK_URL, body, content_type="application/json", secure=True
+        )
+    else:
+        response = APIClient().post(WEBHOOK_URL, body, format="json", secure=True)
 
     assert response.status_code == 406
     assert MailgunEvents.objects.count() == 0

@@ -448,16 +448,18 @@ def signatures_match(expected: str, given: object) -> bool:
     Example:
         signatures_match(make_confirmation_hash(stall.id, token), signature)
     """
-    if not isinstance(given, str):
+    # Our signatures are ASCII hex; anything else can't match, and compare_digest
+    # only accepts ASCII strings.
+    if not isinstance(given, str) or not given.isascii():
         return False
 
-    return hmac.compare_digest(expected.encode(), given.encode())
+    return hmac.compare_digest(expected, given)
 
 
 # https://documentation.mailgun.com/en/latest/user_manual.html#webhooks
 def verify_webhook(token, timestamp, signature):
-    # Check if the timestamp is fresh
-    if abs(time.time() - timestamp) > 30:  # seconds
+    # Check if the timestamp is fresh. Integer maths, so a huge timestamp can't overflow.
+    if abs(int(time.time()) - timestamp) > 30:  # seconds
         return False
 
     try:

@@ -62,7 +62,7 @@ class MailManagementViewSet(viewsets.ViewSet):
         if isinstance(signature_data, dict):
             try:
                 timestamp = int(signature_data.get("timestamp"))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 timestamp = None
             token = signature_data.get("token")
             signature = signature_data.get("signature")
