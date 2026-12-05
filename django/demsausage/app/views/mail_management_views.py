@@ -55,6 +55,9 @@ class MailManagementViewSet(viewsets.ViewSet):
         event_type = None
 
         # A7: read every field defensively so a malformed body gets a 406, not a 500.
+        if not isinstance(request.data, dict):
+            return Response({"status": 1}, status=status.HTTP_406_NOT_ACCEPTABLE)
+
         signature_data = request.data.get("signature", None)
         if isinstance(signature_data, dict):
             try:
