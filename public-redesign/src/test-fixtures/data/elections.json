@@ -1,8 +1,42 @@
 [
 	{
 		"files": {
+			"cards": "/data/2/v3-20270116093012/cards/",
+			"points": "/data/2/v3-20270116093012/points.json",
+			"stats": "/data/2/v3-20270116093012/stats.json"
+		},
+		"geom": {
+			"coordinates": [
+				[
+					[112.0, -44.0],
+					[112.0, -9.0],
+					[154.0, -9.0],
+					[154.0, -44.0],
+					[112.0, -44.0]
+				]
+			],
+			"type": "Polygon"
+		},
+		"id": 2,
+		"is_federal": true,
+		"is_primary": false,
+		"is_state": false,
+		"jurisdiction": "aus",
+		"map_image_url": "/api/0.1/map_image/2/",
+		"name": "Synthetic Federal Election 2025",
+		"name_url_safe": "synthetic_federal_election_2025",
+		"polling_day": "2025-05-03",
+		"polling_places_loaded": true,
+		"published_at": "2027-01-16T09:30:12Z",
+		"published_version": 3,
+		"short_name": "synthetic_federal_2025",
+		"version_folder": "v3-20270116093012"
+	},
+	{
+		"files": {
 			"cards": "/data/901/v3-20270320093000/cards/",
-			"points": "/data/901/v3-20270320093000/points.json"
+			"points": "/data/901/v3-20270320093000/points.json",
+			"stats": "/data/901/v3-20270320093000/stats.json"
 		},
 		"geom": {
 			"coordinates": [
