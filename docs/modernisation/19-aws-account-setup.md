@@ -66,7 +66,7 @@ The agent's first Terraform PR covers:
 - S3 Block Public Access at account level;
 - default EBS encryption (no EC2 planned, but cheap insurance);
 - IAM Access Analyzer;
-- tags `project=demsausage` and `env=staging|production` on everything; account-wide resources use `env=production`.
+- tags `project=demsausage` and `env=staging|production|shared` on everything; account-wide resources (the OIDC provider, CloudTrail, the state bucket and the CI roles) use `env=shared`.
 
 ## 8. Send back
 - The account id. It isn't secret, but keep it out of public issues if you prefer.
