@@ -4,7 +4,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 
 **Scope.** Part C replaces Django's public stall endpoints with Python functions on AWS behind Cloudflare: submit, token read, edit, opt-out and a notifier, writing to a DynamoDB stall store and an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). It's a **stretch for NSW** (built for NSW only if parts A and B finish early, rounds 45, 139) and **must land before the next federal election** (round 95). **There's no date:** NSW is expected to be the only election in 2027 (maintainer, 2026-12-06), which replaces doc 15 §13's "possibly from August 2027". The managed election-period database, which must also land before the federal election, is not part C and isn't covered here.
 
-**Priority and definition of done (maintainer, 2026-12-06):** part C is the **first post-NSW priority**. It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. In practice that's C25 (the site writes to the functions in production) followed by C26 (`backend.` and Django's public stall endpoints removed). The order below is the shortest path to that. [Doc 24](24-post-nsw-hosting-plan.md)'s plan, written alongside this one, uses the same milestone; keep the two consistent.
+**Priority and definition of done (maintainer, 2026-12-06):** after NSW, the small block comes first ([doc 24](24-post-nsw-hosting-plan.md) step 1), then part C as the **first major item** (doc 24 step 2). It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. In practice that's C25 (the site writes to the functions in production) followed by C26 (`backend.` and Django's public stall endpoints removed). The order below is the shortest path to that. [Doc 24](24-post-nsw-hosting-plan.md)'s plan, written alongside this one, uses the same milestone; keep the two consistent.
 
 **What still reaches the VM on `claude/nsw-trial`** (audited 2026-12-06):
 - **Through `backend.`:** stall submit, the token-checked stall read for the edit page, edit (`update_and_resubmit`), all via `VITE_API_BASE_URL` in `public-redesign/src/app/services/api.ts` and `stalls.ts`; and the opt-out link in Django's emails (`/api/0.1/mail/opt_out/` on `backend.`, A23). Part C replaces all four (C10-C13, C18, C19), then C26 removes `backend.`.
@@ -47,13 +47,12 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 6. **How is the notifier triggered?** Django is the queue's only consumer, so the notifier can't read the same SQS message. Doc 15 doesn't say (doc 09 had it on the queue). Options include the submit and edit functions invoking it asynchronously, or a second queue fed alongside the ingest queue.
 7. **Confirmation emails for unofficial stalls:** the notifier takes booth details from the published data by booth id, never from the request (§6.1). An unofficial stall has no booth. What should its confirmation email show?
 8. **Client IP and direct access:** the functions sit behind Cloudflare, so the visitor's IP comes from `CF-Connecting-IP` rather than the request context. Should the write API also refuse requests without a secret header from Cloudflare (the round 150 pattern used for CloudFront), so the rate-limit rule can't be bypassed by calling the API directly?
-9. **The `backend.` health check** (round 160) runs through `backend.`, which part C removes. Where should it move (for example the admin host)?
-10. **Opt-out links already emailed:** NSW-era opt-out links point at `backend.`'s `/api/0.1/mail/opt_out/`. Is it fine that they stop working when that route is removed (as round 157 accepted at the switchover)?
-11. **Email provider at launch:** Mailgun (as for NSW), or SES if the post-NSW move has happened? The functions and Django must use the same one (§6.5). If SES, an extra issue is needed for its event logging (the "basic log pipeline") and the Mailgun webhook's replacement (§6.5, §13).
-12. **Shadow mode and the extended load test:** both are "if useful then" (§13). Keep them (C21, C23), or drop either?
-13. **Alarm scope:** round 81 left the alarm list provisional pending the maintainer's view of the complexity, and round 21 added the Turnstile alarm "if cheap". Confirm the four part C alarms in C20.
-14. **ULID stall permalinks:** §6.4 says the ULID is also used in "new permalinks", but NSW emails link to the booth instead and no stall lookup is published (round 154). Does part C add ULID stall permalinks, or do they stay out of scope? No issue covers them yet.
-15. **Privacy wording:** should the site's privacy page mention Turnstile (Cloudflare checks the browser on submit and edit) when part C lands?
+9. **Opt-out links already emailed:** NSW-era opt-out links point at `backend.`'s `/api/0.1/mail/opt_out/`. Is it fine that they stop working when that route is removed (as round 157 accepted at the switchover)?
+10. **Email provider at launch:** Mailgun (as for NSW), or SES if the post-NSW move has happened? The functions and Django must use the same one (§6.5). If SES, an extra issue is needed for its event logging (the "basic log pipeline") and the Mailgun webhook's replacement (§6.5, §13).
+11. **Shadow mode and the extended load test:** both are "if useful then" (§13). Keep them (C21, C23), or drop either?
+12. **Alarm scope:** round 81 left the alarm list provisional pending the maintainer's view of the complexity, and round 21 added the Turnstile alarm "if cheap". Confirm the four part C alarms in C20.
+13. **ULID stall permalinks:** §6.4 says the ULID is also used in "new permalinks", but NSW emails link to the booth instead and no stall lookup is published (round 154). Does part C add ULID stall permalinks, or do they stay out of scope? No issue covers them yet.
+14. **Privacy wording:** should the site's privacy page mention Turnstile (Cloudflare checks the browser on submit and edit) when part C lands?
 
 ---
 
@@ -136,7 +135,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 | 8 | C25 production go-live (M) | Yes |
 | 9 | C26 remove `backend.` and Django's public endpoints (M) | Yes: **done** |
 | Alongside | C5 email wording (S): best before C25, but doesn't block it | No |
-| Alongside, if kept (question 12) | C21 shadow mode (M) before C22; C23 load test (M) before the next federal election | No |
+| Alongside, if kept (question 11) | C21 shadow mode (M) before C22; C23 load test (M) before the next federal election | No |
 
 **Total:** 26 issues: 5 S, 19 M, 2 L. Taking C5, C21 and C23 off the path leaves 23 issues on it.
 
@@ -504,7 +503,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Do:**
 - Triggered per question 6.
 - Booth name, address and state from the **published data by booth id** (points file, then the card), never from the request body. Unofficial stalls per question 7.
-- Render with C4 (C5's wording once merged), make the edit link with C3, send with the provider per question 11, with an HTTP timeout. On staging, send only to A10's allowlist.
+- Render with C4 (C5's wording once merged), make the edit link with C3, send with the provider per question 10, with an HTTP timeout. On staging, send only to A10's allowlist.
 - The "edit received" email for a stall not yet ingested (§6.3; question 5).
 - **Email-only pause switch** (§6.6): a flag in a small config file in storage, read with about 30 s caching; a Django management command (`--json`) flips it. Submissions keep being accepted.
 - Failures go to Sentry, without the address.
@@ -513,7 +512,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** golden-file tests of the sent body for an owner and a tip-off; a test that request-body booth fields are ignored; pause switch tests.
 
-**Ready when:** C4 and C10 merged; questions 6, 7 and 11 answered.
+**Ready when:** C4 and C10 merged; questions 6, 7 and 10 answered.
 
 **Suggested agent:** Claude.
 
@@ -654,14 +653,14 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - CloudWatch alarms: any message in the dead-letter queue; a queue backlog (oldest message age) that means ingest has stopped; any function error; Turnstile failing open (a metric the functions emit when they accept unverified).
-- Route them CloudWatch → SNS → a small non-VPC function → Discord (round 87), with the webhook URL in SSM. If doc 24's EA5 alarm path has landed, reuse it instead of building another.
-- Scope per question 13.
+- Route them CloudWatch → SNS → a small non-VPC function → Discord (round 87), with the webhook URL in SSM. Doc 24's SM5 builds this path in its small block; reuse it rather than building another.
+- Scope per question 12.
 
 **Don't:** add the other post-NSW alarms (publish lag, the Sentry 5xx rule, the budget forwarder, bounce and complaint); they're separate post-NSW items.
 
 **Acceptance:** plan clean; after apply, a test message in the staging dead-letter queue posts to Discord.
 
-**Ready when:** C8 merged; question 13 answered.
+**Ready when:** C8 merged; question 12 answered.
 
 **Suggested agent:** Claude.
 
@@ -683,7 +682,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** the run's report in the PR, every difference explained.
 
-**Ready when:** C14, C16, C17, C18 and C19 merged and applied on staging; question 12 answered.
+**Ready when:** C14, C16, C17, C18 and C19 merged and applied on staging; question 11 answered.
 
 **Suggested agent:** Claude (the maintainer runs it against staging).
 
@@ -727,7 +726,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** results in the PR: error rate, latency, drain time, every stall ingested exactly once.
 
-**Ready when:** C22 merged; question 12 answered. Not on the shortest path: before the next federal election.
+**Ready when:** C22 merged; question 11 answered. Not on the shortest path: before the next federal election.
 
 **Suggested agent:** Claude (the maintainer runs it).
 
@@ -794,7 +793,7 @@ Update `ARCHITECTURE.md`'s write path.
 - Remove anonymous `create`, the token-checked `retrieve` and `update_and_resubmit` from `StallsViewSet`, `StallEditingPermissions`' public branches, the public submission and user-edit serializers, and the public `mail/opt_out/` view. Keep the admin actions.
 - Remove `make_confirmation_hash()`'s `SECRET_KEY` signing, `create_stall_edit_url()`'s old format, and the ULID-or-numeric lookup A8 added for old links.
 - Remove `nginx-prod/nginx/backend_server.conf`, the `backend.` and `staging-backend.` records (in `infra/cloudflare`), the old paths in the rate-limit rule, `/edit-stall` in the CloudFront Function and the site's old route.
-- Move the health check per question 9.
+- The health check moves off `backend.` first (doc 24 Z2, its question 11).
 - Rename `filter_class` to `filterset_class` in the views touched (§6.3a).
 - Delete the tests for what's removed; keep the lasting security tests that still apply to ingest.
 
@@ -802,7 +801,7 @@ Update `ARCHITECTURE.md`'s write path.
 
 **Acceptance:** CI green; on staging the old routes 404; admin triage still works.
 
-**Ready when:** C25 has run in production for at least a week without a write-path problem (suggested); question 9 answered.
+**Ready when:** C25 has run in production for at least a week without a write-path problem (suggested); doc 24's Z2 merged.
 
 **Suggested agent:** Claude.
 
