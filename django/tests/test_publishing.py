@@ -110,9 +110,10 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
     assert election.published_at == NOW.replace(microsecond=0)
     assert election.last_publish_error == ""
     assert record["version"] == 3
-    # The points file, 3 card files for 300 booths, and the two lists.
+    # The points file, 3 card files for 300 booths, the map image's fallback
+    # card and current copy (NSW is primary), and the two lists.
     assert record["booths"] == 300
-    assert record["files_written"] == 6
+    assert record["files_written"] == 8
     assert set(record["timings"]) == {"query", "build", "upload", "flip", "prune"}
 
 
@@ -222,13 +223,15 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
     publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
 
     # The version folder first, as brotli with the immutable class (round
-    # 125), then the lists last (round 128).
+    # 125), then the map images (A24), then the lists last (round 128).
     folder = "data/1/v3-20270116093012/"
     assert puts == [
         (folder + "points.json", "application/json", CACHE_IMMUTABLE, "br"),
         (folder + "cards/0.json", "application/json", CACHE_IMMUTABLE, "br"),
         (folder + "cards/1.json", "application/json", CACHE_IMMUTABLE, "br"),
         (folder + "cards/2.json", "application/json", CACHE_IMMUTABLE, "br"),
+        ("api/0.1/map_image/1.png", "image/png", CACHE_SHORT, None),
+        ("api/0.1/current_map_image.png", "image/png", CACHE_SHORT, None),
         ("data/upcoming_elections.json", "application/json", CACHE_SHORT, None),
         ("data/elections.json", "application/json", CACHE_SHORT, None),
     ]
