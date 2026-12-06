@@ -25,6 +25,7 @@ env:
   TF_VAR_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
   TF_VAR_pi_tunnel_id: ${{ vars.PI_TUNNEL_ID }}
   TF_VAR_access_service_token_id: ${{ vars.ACCESS_SERVICE_TOKEN_ID }}
+  TF_VAR_access_allowed_group_id: ${{ vars.ACCESS_ALLOWED_GROUP_ID }}
   TF_VAR_logpush_ownership_challenge: ${{ vars.LOGPUSH_OWNERSHIP_CHALLENGE }}
   TF_VAR_existing_ratelimit_ruleset_id: ${{ vars.CLOUDFLARE_RATELIMIT_RULESET_ID }}
 
@@ -115,8 +116,6 @@ jobs:
       ROOT: ${{ matrix.root }}
       # Only infra/cloudflare gets the read-only Cloudflare token (doc 19 §9).
       CLOUDFLARE_API_TOKEN: ${{ matrix.root == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN_PLAN || '' }}
-      # Personal data, so a secret; the variable is sensitive, so plans redact it.
-      TF_VAR_access_allowed_emails: ${{ matrix.root == 'cloudflare' && secrets.ACCESS_ALLOWED_EMAILS || '[]' }}
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -124,12 +123,6 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
-
-      # GitHub masks only the whole secret, so mask each address too, in case
-      # one is printed on its own (in a provider error, say).
-      - name: Mask the Access emails
-        if: matrix.root == 'cloudflare'
-        run: jq -r '.[]' <<<"${TF_VAR_access_allowed_emails:-[]}" | while read -r email; do echo "::add-mask::$email"; done
 
       - name: terraform validate
         run: |
@@ -242,7 +235,6 @@ jobs:
         working-directory: infra/cloudflare
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
     steps:
       - name: Is the Cloudflare token set?
         id: check
@@ -258,12 +250,6 @@ jobs:
             echo "apply=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # GitHub masks only the whole secret, so mask each address too, in case
-      # one is printed on its own (in a provider error, say).
-      - name: Mask the Access emails
-        if: steps.check.outputs.apply == 'true'
-        working-directory: .
-        run: jq -r '.[]' <<<"${TF_VAR_access_allowed_emails:-[]}" | while read -r email; do echo "::add-mask::$email"; done
 
       # The branch's current head, as in apply-account.
       - uses: actions/checkout@v7.0.1

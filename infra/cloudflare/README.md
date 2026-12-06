@@ -12,7 +12,7 @@ The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush
 | Secret origin header `X-Origin-Verify` (`random_password`) | `cloudflare_ruleset.transform` | `staging.`, `preview.` |
 | Rate limit: 5 requests per 10 s per IP, then a 10 s block, JSON 429, all year | `cloudflare_ruleset.rate_limit` | Every hostname (Free can't filter by host): path equals `/api/0.1/stalls/`, contains `update_and_resubmit`, or equals `/api/0.1/mail/opt_out/` |
 | Always Online off | `cloudflare_zone_setting.always_online` | The zone |
-| Access: email allowlist; the service token on `staging.` only | `cloudflare_zero_trust_access_application.this`, two account-level policies | `staging.`, `staging-admin.`, `preview.` |
+| Access: the allowed-emails group (made by hand); the service token on `staging.` only | `cloudflare_zero_trust_access_application.this`, two account-level policies | `staging.`, `staging-admin.`, `preview.` |
 | Logpush: HTTP requests, every field, gzipped NDJSON | `cloudflare_logpush_ownership_challenge`, `cloudflare_logpush_job` | To `infra/account`'s Logpush bucket, under `http_requests/` |
 
 **Outputs:** `staging_certificate_arn`, `production_certificate_arn` (D4 PR 2, D8), and `origin_header_name` and `origin_header_value` (sensitive; D5), read by the env roots with `terraform_remote_state`.
@@ -28,7 +28,7 @@ CI sets them from GitHub (infra/README.md). None is committed.
 | `account_id` | `CLOUDFLARE_ACCOUNT_ID` | repository variable |
 | `pi_tunnel_id` | `PI_TUNNEL_ID` | repository variable: the tunnel's id (Zero Trust → Networks → Tunnels) |
 | `access_service_token_id` | `ACCESS_SERVICE_TOKEN_ID` | repository variable: the hand-made service token's id, not its secret (doc 19 §9) |
-| `access_allowed_emails` | `ACCESS_ALLOWED_EMAILS` | **repository secret**, a JSON list such as `["someone@example.org"]` |
+| `access_allowed_group_id` | `ACCESS_ALLOWED_GROUP_ID` | repository variable: the id of the hand-made Access group of allowed emails (below), not the emails |
 | `logpush_ownership_challenge` | `LOGPUSH_OWNERSHIP_CHALLENGE` | repository variable, set after the first apply (below) |
 | `existing_ratelimit_ruleset_id` | `CLOUDFLARE_RATELIMIT_RULESET_ID` | repository variable, only if the zone already has a rate-limiting rule (below) |
 
@@ -66,3 +66,9 @@ Inputs §10 (remote or local tunnel) is unanswered, so Terraform adds only the C
 
 ## Runbook: rotating the secret origin header
 It guards against cache bypass and cost, not data, so it isn't rotated on a schedule (round 150). If it leaks: `terraform apply -replace=random_password.origin_header` here, then apply each env root (`infra/envs/staging`, and `infra/envs/production` once it exists) by hand so the CloudFront Function picks up the new value. CI applies only the roots a push changes, so it won't re-apply them: until they are applied, CloudFront returns 403 for every request.
+
+## The Access email allowlist (by hand)
+The allowed emails are personal data, so they're kept out of Terraform and its state:
+1. Zero Trust → Access → Access groups → **Add a group**, named `demsausage allowed emails`, with an **Emails** include rule listing each address.
+2. Copy the group's id (on its page, or in the URL) into the repository variable `ACCESS_ALLOWED_GROUP_ID`.
+3. Add or remove people in that group from then on; no apply is needed. The policy here only references the group.

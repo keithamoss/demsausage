@@ -227,11 +227,13 @@ resource "cloudflare_zone_setting" "always_online" {
 # staging-backend. stays public (above). Strict service-token authentication
 # stays off, or Access won't return the CF_Authorization cookie A24 uses.
 
+# The allowed emails live in a hand-made Access group (README), so they
+# never enter Terraform state; the policy references the group by id.
 resource "cloudflare_zero_trust_access_policy" "allowlist" {
   account_id = var.account_id
   name       = "demsausage: allowed emails"
   decision   = "allow"
-  include    = [for email in var.access_allowed_emails : { email = { email = email } }]
+  include    = [{ group = { id = var.access_allowed_group_id } }]
 }
 
 resource "cloudflare_zero_trust_access_policy" "service_token" {
