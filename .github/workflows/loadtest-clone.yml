@@ -81,8 +81,8 @@ jobs:
             exit 1
           fi
           # Locust's step times out at 90 minutes, after the boot wait.
-          if ! [[ "$USERS" =~ ^[0-9]+$ && "$MINUTES" =~ ^[0-9]+$ ]] || [ "$MINUTES" -lt 1 ] || [ "$MINUTES" -gt 60 ]; then
-            echo "::error::Users must be a whole number, and minutes a whole number from 1 to 60."
+          if ! [[ "$USERS" =~ ^[0-9]+$ && "$MINUTES" =~ ^[0-9]+$ ]] || [ "$USERS" -lt 1 ] || [ "$MINUTES" -lt 1 ] || [ "$MINUTES" -gt 60 ]; then
+            echo "::error::Users must be a whole number of at least 1, and minutes a whole number from 1 to 60."
             exit 1
           fi
 
