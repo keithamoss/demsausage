@@ -76,7 +76,32 @@ def test_booth_text_change_queues_a_publish(synthetic_small, delay):
 
 def test_unpublished_booth_field_change_queues_nothing(synthetic_small, delay):
     booth = PollingPlaces.objects.filter(status="Active").first()
-    booth.facility_type = None
+    booth.internal_notes = "Synthetic note for admins only."
     booth.save()
 
     delay.assert_not_called()
+
+
+def test_moving_or_deleting_a_stall_queues_a_publish(synthetic_small, delay):
+    stall = Stalls.objects.filter(polling_place__isnull=False).first()
+    other = (
+        PollingPlaces.objects.filter(election_id=stall.election_id, status="Active")
+        .exclude(id=stall.polling_place_id)
+        .first()
+    )
+
+    stall.polling_place = other
+    stall.save()
+    delay.assert_called_with(election_id=stall.election_id)
+
+    delay.reset_mock()
+    stall.delete()
+    delay.assert_called_once_with(election_id=stall.election_id)
+
+
+def test_export_field_change_queues_a_publish(synthetic_small, delay):
+    booth = PollingPlaces.objects.filter(status="Active").first()
+    booth.opening_hours = "8am to 6pm"
+    booth.save()
+
+    delay.assert_called_once_with(election_id=booth.election_id)
