@@ -39,7 +39,7 @@ def task_regenerate_cached_election_data(election_id, force=False):
         "_custom_job_name": "task_force_publish_election_{election_id}",
         "_ensure_task_is_unique_in_scheduled_jobs": True,
     },
-    retry=Retry(max=3, interval=[10, 30, 60]) if settings.PUBLISH_TO_SINK else None,
+    retry=Retry(max=3, interval=[10, 30, 60]),
 )
 def task_force_publish_election(election_id):
     """
