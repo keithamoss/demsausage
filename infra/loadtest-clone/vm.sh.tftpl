@@ -108,11 +108,63 @@ docker run -d --name nginx --restart unless-stopped --network host \
 # election (id 1) every 10 seconds, so publishes run back to back on the
 # cache_hydration queue, and each one queues a map screenshot on A13's slow
 # queue (A24), so screenshots run back to back too. The queue's deduplication
-# keeps at most one of each waiting (round 135). Prints the peak memory used,
-# publish_status and the last screenshot times.
+# keeps at most one of each waiting (round 135).
+#
+# It prints how many publishes and screenshots finished and how long they took,
+# the peak memory used and publish_status, and fails if either kind never
+# finished or any failed: the figures would then be without their load.
+cat > /srv/clone/pressure.py <<'PY'
+import os
+import time
+
+from django_rq import get_queue
+from rq.job import Job
+from rq.registry import FailedJobRegistry, FinishedJobRegistry
+
+from demsausage.rq.jobs import task_regenerate_cached_election_data as publish
+
+queues = {"publish": get_queue("cache_hydration"), "screenshot": get_queue("slow")}
+
+
+def finished_ids(queue):
+    return set(FinishedJobRegistry(queue=queue).get_job_ids())
+
+
+def failed_ids(queue):
+    return set(FailedJobRegistry(queue=queue).get_job_ids())
+
+
+# Finished jobs stay in the registry for only 500 seconds, so collect them as
+# the test goes, leaving out anything from before it.
+before = {k: finished_ids(q) | failed_ids(q) for k, q in queues.items()}
+durations = {k: {} for k in queues}
+failed = {k: set() for k in queues}
+
+end = time.time() + int(os.environ["PRESSURE_SECONDS"])
+while time.time() < end:
+    publish.delay(election_id=1, force=True)
+    time.sleep(10)
+    for kind, queue in queues.items():
+        new = finished_ids(queue) - before[kind]
+        for job in Job.fetch_many(list(new), connection=queue.connection):
+            if job is not None and job.started_at and job.ended_at:
+                durations[kind][job.id] = (job.ended_at - job.started_at).total_seconds()
+        failed[kind] |= failed_ids(queue) - before[kind]
+
+for kind in queues:
+    times = sorted(durations[kind].values())
+    line = f"{kind}: {len(times)} finished, {len(failed[kind])} failed"
+    if times:
+        line += f", median {times[len(times) // 2]:.1f} s, longest {times[-1]:.1f} s"
+    print(line)
+
+if not durations["publish"] or not durations["screenshot"] or any(failed.values()):
+    raise SystemExit(1)
+PY
+
 cat > /srv/clone/pressure.sh <<'SH'
 #!/bin/bash
-set -euo pipefail
+set -uo pipefail
 seconds="$1"
 
 ( end=$((SECONDS + seconds))
@@ -121,22 +173,13 @@ seconds="$1"
     sleep 15
   done ) > /tmp/memory.log &
 
-docker exec django python manage.py shell -c "
-import time
-from demsausage.rq.jobs import task_regenerate_cached_election_data as publish
-end = time.time() + $seconds
-while time.time() < end:
-    publish.delay(election_id=1, force=True)
-    time.sleep(10)
-"
+docker exec -i -e PRESSURE_SECONDS="$seconds" django python manage.py shell < /srv/clone/pressure.py
+status=$?
 wait
 
 peak=$(sort -n /tmp/memory.log | tail -1)
 echo "Peak memory used: $${peak} MB of $(free -m | awk '/^Mem:/ {print $2}') MB"
 docker exec django python manage.py publish_status
-
-# How long the screenshots took (RQ logs each finished job with its time).
-echo "Last screenshots on the slow queue:"
-grep -h "Successfully completed" /srv/logs/rq_workers/rq_workers_slow.log | tail -5 || true
+exit "$status"
 SH
 chmod +x /srv/clone/pressure.sh

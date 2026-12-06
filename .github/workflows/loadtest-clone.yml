@@ -144,6 +144,13 @@ jobs:
           echo "::error::The clone wasn't ready after 30 minutes. Its boot log is /var/log/cloud-init-output.log (Session Manager)."
           exit 1
 
+      # Before the pressure starts, so the install doesn't eat into the test.
+      - name: Install Locust
+        working-directory: infra/loadtest
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -r requirements.txt
+
       # Back-to-back publishes and screenshots on the VM for the length of the
       # test (pressure.sh, in the VM's boot script).
       - name: Start the publish and screenshot pressure
@@ -166,8 +173,6 @@ jobs:
           USERS: ${{ inputs.users }}
           MINUTES: ${{ inputs.minutes }}
         run: |
-          python3 -m venv /tmp/venv
-          /tmp/venv/bin/pip install -r requirements.txt
           mkdir -p report
           echo "start=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           /tmp/venv/bin/locust -f sizing.py --headless --host "$HOST" \
@@ -218,7 +223,7 @@ jobs:
             echo "| VM | $(metric "$VM" CPUUtilization Maximum '$p') | $(metric "$VM" CPUCreditBalance Minimum '1p') |"
             echo "| Database | $(metric "$DB" CPUUtilization Maximum '$p') | $(metric "$DB" CPUCreditBalance Minimum '1p') |"
             echo
-            echo "On the VM at the end (peak memory, publish status, screenshot times):"
+            echo "On the VM at the end (publishes and screenshots finished and their times, peak memory, publish status):"
             echo
             echo '```'
             cat report/vm.txt

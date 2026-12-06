@@ -26,7 +26,7 @@ Only `.github/workflows/loadtest-clone.yml` applies this root, and it destroys i
 
 ## Reading the result
 
-The job summary has the peak CPU on both hosts, the lowest CPU credit balance (t types), the VM's peak memory, `publish_status` and the last screenshot times, and Locust's totals; the HTML report is in the run's artifacts. Write the short report D11 asks for: the recommended VM and database sizes and the headroom measured (peak CPU and memory against the hardware, errors and the 95th percentile latency at the peak). D14's election runbook resizes from it.
+The job summary has the peak CPU on both hosts, the lowest CPU credit balance (t types), how many publishes and screenshots finished and how long they took (the run fails if either never finished or any failed), the VM's peak memory, `publish_status`, and Locust's totals; the HTML report is in the run's artifacts. Write the short report D11 asks for: the recommended VM and database sizes and the headroom measured (peak CPU and memory against the hardware, errors and the 95th percentile latency at the peak). D14's election runbook resizes from it.
 
 ## If the destroy failed
 
