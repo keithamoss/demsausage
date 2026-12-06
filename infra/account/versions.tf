@@ -21,11 +21,12 @@ terraform {
 provider "aws" {
   region = "ap-southeast-2"
 
-  # Account-wide, so neither staging nor production (as in infra/bootstrap).
+  # Doc 19 §7: env is staging or production on everything. These
+  # account-wide guard rails protect production (as in infra/bootstrap).
   default_tags {
     tags = {
       project = "demsausage"
-      env     = "shared"
+      env     = "production"
     }
   }
 }

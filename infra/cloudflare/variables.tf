@@ -21,10 +21,9 @@ variable "pi_tunnel_id" {
   type        = string
 }
 
-variable "access_allowed_emails" {
-  description = "Email addresses let through Access on the staging hostnames."
-  type        = list(string)
-  sensitive   = true
+variable "access_allowed_group_id" {
+  description = "Id of the hand-made Access group whose members are let through Access on the staging hostnames (README)."
+  type        = string
 }
 
 variable "access_service_token_id" {
