@@ -240,6 +240,33 @@ def test_screenshot_does_not_restore_an_election_hidden_during_render(
     assert sink.get(CURRENT) is None
 
 
+def test_failed_write_still_removes_an_election_hidden_during_render(
+    synthetic_small, sink, screenshot
+):
+    """A13: the election image is written, then the current copy's write fails."""
+
+    def hidden_during_render(election):
+        Elections.objects.filter(id=NSW).update(is_hidden=True)
+        sink.delete(image_key(NSW))
+        return b"png"
+
+    screenshot.side_effect = hidden_during_render
+    put = sink.put
+
+    def fail_current(key, *args):
+        if key == CURRENT:
+            raise OSError("synthetic upload failure")
+        put(key, *args)
+
+    with (
+        patch.object(sink, "put", side_effect=fail_current),
+        pytest.raises(OSError),
+    ):
+        publish_map_screenshot(NSW, sink=sink)
+
+    assert sink.get(image_key(NSW)) is None
+
+
 def test_hidden_screenshot_leaves_a_new_primarys_current_copy(
     synthetic_small, sink, screenshot
 ):
