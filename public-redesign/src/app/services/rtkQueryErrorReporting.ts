@@ -3,10 +3,10 @@ import * as Sentry from '@sentry/browser';
 type UnknownRecord = Record<string, unknown>;
 
 // These lookups use 404 to indicate that no matching polling place was found.
-export const EXPECTED_404_ENDPOINTS = new Set([
-	'getPollingPlaceByUniqueDetailsLookup',
-	'getPollingPlaceByStallIdLookup',
-]);
+export const EXPECTED_404_ENDPOINTS = new Set(['getPollingPlaceByUniqueDetailsLookup']);
+
+// Queries whose arguments carry a secret: getStall's are the owner's edit token and signature.
+export const SECRET_ARGS_ENDPOINTS = new Set(['getStall']);
 
 /**
  * Check whether a value is a non-null object whose fields can be inspected.
@@ -37,7 +37,8 @@ function getStatus(payload: unknown): string {
  * Report an actionable rejected request to Sentry with details for grouping and diagnosis.
  *
  * Network failures, cancelled requests, and expected lookup 404s are skipped. Mutation
- * arguments and response payloads are omitted because they may contain personal information.
+ * arguments and response payloads are omitted because they may contain personal information,
+ * and so are the arguments of queries that carry a secret (SECRET_ARGS_ENDPOINTS).
  *
  * @param action - The rejected Redux action to inspect.
  * @returns Nothing; sends an exception to Sentry when the failure should be reported.
@@ -87,7 +88,7 @@ export function reportRtkQueryRejectedAction(action: unknown): void {
 		errorMessage,
 	};
 
-	if (requestType !== 'mutation') {
+	if (requestType !== 'mutation' && !SECRET_ARGS_ENDPOINTS.has(endpointName)) {
 		extra.originalArgs = arg?.originalArgs;
 	}
 
