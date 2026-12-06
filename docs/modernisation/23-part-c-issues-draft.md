@@ -85,6 +85,7 @@ Two options were compared: doc 15's DynamoDB store, and stateless links pre-fill
   - IAM limited to `PutObject` for submit, `GetObject` and `PutObject` for edit, and `GetObject` for read.
 - **Signed into the link:** the ULID, election id, state and `submitter_type`, so the edit function refuses finished elections and run-out or red-cross tip-offs up front. On `claude/nsw-trial`, the edit serializer makes `polling_place`, `election`, `location_info` and `submitter_type` read-only, and `update_and_resubmit` refuses only those two cases. So ingest has no edit-rejection path.
 - **Email:** the notifier gets the address in its async-invoke payload from submit. Edits carry no address (it isn't editable or in the file), so Django sends the "edit received" email when it ingests the edit.
+- **Booth snapshot** (maintainer, 6 Dec 2026): the file keeps a display snapshot of the booth's name and address, taken from the published data at submit time, next to the `polling_place` id. Postgres can later change a stall's booth without touching the file, in three paths on `claude/nsw-trial`: an admin matching an unofficial stall (`MatchUnofficialStallView`), the loader's `migrate_unofficial_pending_stalls`, and a polling-place reload remapping stalls (`loader.py`). So the edit page shows the snapshot as "where you submitted it". **Accepted staleness:** the snapshot is display only, with no sync, and Django never writes the file.
 - **Accepted gap:** changes an admin makes to stall details aren't reflected in the file. admin-redesign has no stall-detail edit today. A "resync edit files for active elections" admin button is a possible later item, not an issue here.
 
 **Rounds and earlier decisions this changes:**
@@ -449,7 +450,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Verify the Turnstile token with `siteverify`: reject a missing or invalid token; if Cloudflare is unreachable or times out (about 2 s), accept with a `captcha_unverified` flag and report to Sentry (doc 09 §10.3). Put this in a helper the edit function reuses.
 - Validate against C2's schema.
 - Reject a hidden or finished election (the open rule from C1, on the published election data), and run-out or red-cross tip-offs outside polling day in the state's time zone (§6.2). `TIPOFF_RUN_OUT` forces `noms.run_out`.
-- Assign a ULID (C1). Write `{ulid}.json` to the edit bucket (the stall's details, no email or IP), then send the full message to the queue (§6.3), with the visitor's IP from `CF-Connecting-IP` for history (maintainer, 6 Dec 2026). If the queue write fails, the request fails; the orphan file is harmless (maintainer, 6 Dec 2026).
+- Assign a ULID (C1). Write `{ulid}.json` to the edit bucket: the stall's details, no email or IP, plus a display snapshot of the booth's name and address from the published data next to the `polling_place` id (stalls without a booth already carry their own `location_info`) (maintainer, 6 Dec 2026). Then send the full message to the queue (§6.3), with the visitor's IP from `CF-Connecting-IP` for history (maintainer, 6 Dec 2026). If the queue write fails, the request fails; the orphan file is harmless (maintainer, 6 Dec 2026).
 - Invoke the notifier asynchronously with what the email needs, address included (maintainer, 6 Dec 2026). A failed invoke call fails the request; a failed email doesn't.
 - Return the same success and error shapes the site handles today (201 with an empty body; 400 with the error).
 
@@ -498,7 +499,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Reject edits to run-out and red-cross tip-offs and to finished elections, from the signed `submitter_type`, election and state.
 - Validate the edit against C2's edit schema: text fields only, never email, location or booth. **Behaviour change:** the email can no longer be edited (today `StallsOwnerUserEditSerializer` includes it; maintainer, 6 Dec 2026).
 - Overwrite `{ulid}.json` with the edited details, then send the edit message (with its timestamp, which becomes `owner_edit_timestamp`) to the queue. Last write wins (maintainer, 6 Dec 2026). Read the file first and merge in only the editable fields, so the read-only fields (election, polling place, `location_info`, `submitter_type`) never change (maintainer, 6 Dec 2026). The request carries only the editable fields.
-- Put the visitor's IP from `CF-Connecting-IP` in the edit message for history (maintainer, 6 Dec 2026); never in the file.
+- **The edit message is exactly** the envelope (type and schema version), the ULID, the editable fields, the edit timestamp and the visitor's IP from `CF-Connecting-IP`. It never carries the booth, location, election or email (maintainer, 6 Dec 2026). The IP never goes in the file.
 - No email here: edits carry no address, so Django sends the "edit received" email at ingest (C16).
 
 **Don't:** check versions or handle conflicts (§14).
@@ -602,7 +603,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Write only the text fields: never status, triage fields, `polling_place` or `location_info`. Reset an Approved or Declined stall to Pending (today's rule), so an admin's match is never undone (§6.2).
 - Send the "edit received" email for every ingested edit, through C4: Django has the address and the functions don't (maintainer, 6 Dec 2026).
 - History records the edit, with `ip_address` set from the message (maintainer, 6 Dec 2026).
-- Never change the stall's email: edits carry none, and Django keeps the address it has (a behaviour change; maintainer, 6 Dec 2026).
+- The edit message never carries the booth, location, election or email (C12), and ingest ignores them anyway. Never change the stall's email: edits carry none, and Django keeps the address it has (a behaviour change; maintainer, 6 Dec 2026).
 
 **Acceptance:** tests for out-of-order edits, a missing stall, a forbidden field, reset to Pending from each status, the edit's history row getting the message's IP, and the email unchanged.
 
@@ -672,7 +673,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Where:** `public-redesign/src/app/routing/routes.tsx` (`/edit-stall/...` today) and the edit page under `src/features/`.
 
 **Do:**
-- `/edit/{ulid}`: read `t` and `s` from the fragment, pre-fill the form from the read function (the current edit file), take the election from the signed fields (not the path), and submit edits through C18. The form no longer shows or edits the email address: a behaviour change, since today's edit form lets owners change it (maintainer, 6 Dec 2026).
+- `/edit/{ulid}`: read `t` and `s` from the fragment, pre-fill the form from the read function (the current edit file); show the booth snapshot as "where you submitted it", and never fail if that booth id has gone from the published data (maintainer, 6 Dec 2026); take the election from the signed fields (not the path), and submit edits through C18. The form no longer shows or edits the email address: a behaviour change, since today's edit form lets owners change it (maintainer, 6 Dec 2026).
 - `/opt-out/{ulid}`: read the fragment and POST to the opt-out function; show the result.
 - Clear the fragment from the address bar after reading it, and check the site's Sentry events and analytics page views don't carry `t` or `s`.
 - `/opt-out/expired`, or a path of the PR's choosing: a page saying the opt-out link has expired, and how to opt out instead. C26's redirect sends old links here (maintainer, 6 Dec 2026).
