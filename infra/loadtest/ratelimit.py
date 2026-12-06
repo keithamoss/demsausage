@@ -22,10 +22,17 @@ POLLING_PLACES = polling_place_ids()
 outcomes: Counter = Counter()
 
 
+# The rule's response body, as set in infra/cloudflare/main.tf.
+RULE_BODY = {
+    "error": "Too many requests. Please wait a few seconds and try again, "
+    "or email help@democracysausage.org."
+}
+
+
 def is_rule_block(response) -> bool:
-    """Whether a 429 is the rule's block: its JSON body with an `error` message."""
+    """Whether a 429 is the rule's block: exactly the rule's JSON body."""
     try:
-        return "error" in response.json()
+        return response.json() == RULE_BODY
     except ValueError:
         return False
 
