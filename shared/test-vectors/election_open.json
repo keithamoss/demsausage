@@ -1,0 +1,639 @@
+[
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-03-27T13:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-03-27T13:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-03-27T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-03-27T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-03-27T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-03-27T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-03-27T15:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-03-27T16:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-06-19T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-06-19T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-06-19T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-06-19T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-06-19T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-06-19T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-06-19T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-06-19T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-06-19T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-06-19T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-06-19T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-06-19T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-06-19T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-06-19T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-06-19T15:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-06-19T16:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-04-03T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-04-03T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-04-03T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-04-03T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-04-03T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-04-03T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-04-03T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-04-03T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-04-03T13:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-04-03T13:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-04-03T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-04-03T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-04-03T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-04-03T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-04-03T15:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-04-03",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-04-03T16:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-10-02T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-10-02T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-10-02T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "vic",
+    "state": null,
+    "now": "2027-10-02T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-10-02T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "tas",
+    "state": null,
+    "now": "2027-10-02T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-10-02T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "act",
+    "state": null,
+    "now": "2027-10-02T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-10-02T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "sa",
+    "state": null,
+    "now": "2027-10-02T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-10-02T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "qld",
+    "state": null,
+    "now": "2027-10-02T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-10-02T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "nt",
+    "state": null,
+    "now": "2027-10-02T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-10-02T15:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-10-02",
+    "jurisdiction": "wa",
+    "state": null,
+    "now": "2027-10-02T16:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "NSW",
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "NSW",
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "VIC",
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "VIC",
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "TAS",
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "TAS",
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "ACT",
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "ACT",
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "SA",
+    "now": "2027-03-27T13:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "SA",
+    "now": "2027-03-27T13:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "QLD",
+    "now": "2027-03-27T13:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "QLD",
+    "now": "2027-03-27T14:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "NT",
+    "now": "2027-03-27T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "NT",
+    "now": "2027-03-27T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "WA",
+    "now": "2027-03-27T15:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "WA",
+    "now": "2027-03-27T16:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": null,
+    "now": "2027-03-27T15:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": null,
+    "now": "2027-03-27T16:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "Overseas",
+    "now": "2027-03-27T15:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": "Overseas",
+    "now": "2027-03-27T16:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "aus",
+    "state": "SA",
+    "now": "2027-06-19T14:29:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-06-19",
+    "jurisdiction": "aus",
+    "state": "SA",
+    "now": "2027-06-19T14:31:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nsw",
+    "state": "WA",
+    "now": "2027-03-27T12:59:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nsw",
+    "state": "WA",
+    "now": "2027-03-27T13:01:00Z",
+    "open": false
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-03-27T00:00:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "nsw",
+    "state": null,
+    "now": "2027-02-06T00:00:00Z",
+    "open": true
+  },
+  {
+    "polling_day": "2027-03-27",
+    "jurisdiction": "aus",
+    "state": null,
+    "now": "2027-03-28T12:00:00Z",
+    "open": false
+  }
+]
