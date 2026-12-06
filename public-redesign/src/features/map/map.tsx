@@ -215,6 +215,10 @@ function DemSausageMap(props: Props) {
 		[lastMatchedRoutePath, location.pathname, navigate, params],
 	);
 
+	// A move still waiting when the route changes (say, the drawer closed) would navigate with the old route and
+	// reopen it, so drop it.
+	useEffect(() => () => onMoveEnd.cancel(), [onMoveEnd]);
+
 	const onPointerDown = useCallback(() => {
 		isDraggingOrMouseWheelScrollingRef.current = true;
 	}, []);
