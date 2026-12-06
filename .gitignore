@@ -22,3 +22,7 @@ db-a-logs-federal-election-2022/
 frontend/
 # Snyk Security Extension - AI Rules (auto-generated)
 .github/instructions/snyk_rules.instructions.md
+/publish/
+
+# Created by uv sync (the editable install of django/)
+*.egg-info/
