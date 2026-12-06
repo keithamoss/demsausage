@@ -30,31 +30,29 @@ locals {
       ]
     }
 
-    # Round 158: the infra/cloudflare job names the cloudflare-apply environment,
-    # so its subject is the environment one. That environment's "staging only"
-    # branch rule is what keeps other branches out, so it must exist before
-    # this is applied (README).
+    # The apply and deploy jobs run under GitHub environments (D3, D7), so their
+    # OIDC subject is the environment, not the branch. Each environment allows
+    # only its branch, and the production ones need the maintainer's approval,
+    # so they must exist before this is applied (README). No branch subjects:
+    # they would let a job skip the production reviewer.
     apply-staging = {
-      test = "StringEquals"
-      subjects = [
-        "repo:${local.repo}:ref:refs/heads/staging",
-        "repo:${local.repo}:environment:cloudflare-apply",
-      ]
+      test     = "StringEquals"
+      subjects = ["repo:${local.repo}:environment:terraform-staging"]
     }
 
     apply-production = {
       test     = "StringEquals"
-      subjects = ["repo:${local.repo}:ref:refs/heads/production"]
+      subjects = ["repo:${local.repo}:environment:terraform-production"]
     }
 
     site-deploy-staging = {
       test     = "StringEquals"
-      subjects = ["repo:${local.repo}:ref:refs/heads/staging"]
+      subjects = ["repo:${local.repo}:environment:site-staging"]
     }
 
     site-deploy-production = {
       test     = "StringEquals"
-      subjects = ["repo:${local.repo}:ref:refs/heads/production"]
+      subjects = ["repo:${local.repo}:environment:site-production"]
     }
   }
 }
