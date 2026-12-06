@@ -33,6 +33,9 @@ Trial branch: `claude/nsw-trial` (scratch, no PR): every open `claude/nsw-*` PR 
   - A16 #4739 looks up an unlisted folder's stats file in the sink (64aeab83).
   - A13 #4741 removes a hidden election's image even when a write fails (03ff324a).
   - #4741's dev-sink race declined.
+  - D1 #4727: `apply-staging` can't change the state bucket's settings (5ab63086), or the `plan` and `site-deploy-staging` roles (52811046). #4727 reached the 4-round cap with every thread resolved; the PR has a comment saying 52811046 is unreviewed.
+  - D6 #4732: maintainer check in the README on whether the Cloudflare plan token needs Logs Edit to refresh the Logpush job (c81277ab).
+  - A16 #4739 and D2 #4729: the last round had no comments.
 - **Merged up:** the A chain (A15 → A24 → A16, A17, A13 → A27 → A25), and the D stack (D1 → D3 → D2, D4 → D5 → D8; D6 → D4 PR 2 → D6 PR 2; D6 → PR 3 → PR 4 → PR 5).
 
 **Not done:**
