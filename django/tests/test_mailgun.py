@@ -22,6 +22,7 @@ def make_stall(**overrides):
     """A synthetic unofficial stall, as send_stall_*_email() reads it."""
     stall = {
         "id": 42,
+        "ulid": "01JAAAAAAAAAAAAAAAAAAAAAAA",
         "election": SimpleNamespace(polling_places_loaded=False, name="NSW 2027"),
         "polling_place": None,
         "location_info": {"name": "Example Public School", "address": "1 Test St"},
