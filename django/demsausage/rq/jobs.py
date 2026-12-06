@@ -99,8 +99,10 @@ def task_force_publish_election(election_id):
     task_regenerate_cached_election_data(election_id, force=True)
 
 
+# A13: slow jobs run on their own queue and worker, so a publish never waits
+# behind a screenshot (round 135).
 @job(
-    "cache_hydration",
+    "slow",
     timeout=40,
     meta={
         "_custom_job_name": "task_generate_election_map_screenshot_{election_id}",
