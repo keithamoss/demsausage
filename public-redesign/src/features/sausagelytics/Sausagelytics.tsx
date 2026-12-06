@@ -24,7 +24,7 @@ import { type Election, useGetElectionStatsQuery } from '../../app/services/elec
 import { getDefaultOGMetaTags } from '../../app/ui/socialSharingTagsHelpers';
 import { StyledInteractableBoxFullHeight } from '../../app/ui/styledInteractableBoxFullHeight';
 import { getBaseURL } from '../../app/utils';
-import { getDefaultElection } from '../elections/electionHelpers';
+import { getDefaultElection, isElectionLive } from '../elections/electionHelpers';
 import { selectAllElections, selectElectionById } from '../elections/electionsSlice';
 import { getJurisdictionCrestCircleReact } from '../icons/jurisdictionHelpers';
 import SausagelyticsFederal from './SausagelyticsFederal';
@@ -119,7 +119,7 @@ function Sausagelytics(props: Props) {
 		isSuccess: isSuccessFetchingElectionStats,
 	} = useGetElectionStatsQuery(election.files.stats ?? skipToken);
 
-	// An election without a stats file (A16) gets today's "no stats" message, without a request.
+	// An election without a stats file (A16) gets the "no stats" message, without a request.
 	const hasNoStats =
 		election.files.stats === null ||
 		(errorFetchingElectionStats !== undefined &&
@@ -181,10 +181,11 @@ function Sausagelytics(props: Props) {
 					)}
 
 				{hasNoStats === true ? (
-					// Handles not found
-					<Alert severity="error" icon={'😢'}>
-						<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
-						No stats are available for this election
+					// No stats is an expected state, not an error: an open election has none until after polling day.
+					<Alert severity="info">
+						{isElectionLive(election) === true
+							? 'Stats will be available after polling day.'
+							: 'No stats are available for this election.'}
 					</Alert>
 				) : (
 					errorFetchingElectionStats !== undefined && (
