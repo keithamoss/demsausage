@@ -4,7 +4,7 @@ Locust scripts that check the switchover stack and the write path hold a burst (
 
 | Script | What it does | Through |
 |---|---|---|
-| `reads.py` | A burst of site visits: `/`, `/data/elections.json` and the data files it links to | `staging.`, Cloudflare and Access (service token) |
+| `reads.py` | A burst of site visits: `/`, `/data/elections.json`, and each election's points and card files | `staging.`, Cloudflare and Access (service token) |
 | `writes.py` | About 200 stall submissions a minute to an `is_test` election | The Pi's nginx directly, not Cloudflare |
 | `ratelimit.py` | A small burst over the rate-limit rule's threshold (5 per 10 seconds) | `staging-backend.`, Cloudflare |
 | `sizing.py` | D11's sizing test: `writes.py`'s submissions against the load test clone's synthetic federal election | The **Load test clone** workflow ([`infra/loadtest-clone`](../loadtest-clone/README.md)), not by hand |
@@ -28,6 +28,7 @@ Install Locust on the machine you run from (a laptop on the Pi's network, or the
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -r infra/loadtest/requirements.txt
+source .venv/bin/activate
 cd infra/loadtest
 ```
 
@@ -47,11 +48,17 @@ Add `--csv results/<name>` or `--html results/<name>.html` to any run to keep th
 locust -f reads.py --headless -u 200 -r 20 -t 5m --host https://staging.democracysausage.org
 ```
 
+Test elections are never published (doc 15 §4.1), so this reads the non-test elections staging has published (A16's backfill). If `elections.json` lists no elections, every user stops with an error; publish an election first.
+
 Pass: no 5xx in the failures table. Note the error rate and the 50th, 95th and 99th percentile times per path.
 
 ## 2. Writes
 
-The rate-limit rule counts by IP, so send the writes straight to the Pi's nginx. Point `staging-backend.democracysausage.org` at the Pi's LAN address in `/etc/hosts` (or at `127.0.0.1` if you run on the Pi; if nginx's port 443 isn't reachable on the LAN, run on the Pi). nginx serves the Cloudflare origin certificate, which isn't publicly trusted: download Cloudflare's Origin CA root certificate (RSA) from Cloudflare's Origin CA documentation and point `REQUESTS_CA_BUNDLE` at it.
+The rate-limit rule counts by IP, so send the writes straight to the Pi's nginx.
+
+First check how nginx serves the `staging-backend.` block on the Pi: its `listen` port and `ssl_certificate` in the installed `backend_server.conf` (A23 ships it as `listen 443 ssl` with the `*.democracysausage.org` Cloudflare origin certificate), and that the port is published by the compose file (`docker compose port nginx 443`). If it is different, adjust the steps below to match.
+
+Point `staging-backend.democracysausage.org` at the Pi's LAN address in `/etc/hosts` (or at `127.0.0.1` if you run on the Pi; if the port isn't reachable on the LAN, run on the Pi). A Cloudflare origin certificate isn't publicly trusted: download Cloudflare's Origin CA root certificate (RSA) from Cloudflare's Origin CA documentation and point `REQUESTS_CA_BUNDLE` at it.
 
 ```
 export REQUESTS_CA_BUNDLE=/path/to/origin_ca_rsa_root.pem

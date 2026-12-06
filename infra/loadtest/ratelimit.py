@@ -2,8 +2,8 @@
 
 The rule (D6, `infra/cloudflare/main.tf`) allows 5 submissions per 10 seconds
 per IP, then answers 429 for 10 seconds. One user sending 2 a second for 30
-seconds should see some allowed and most blocked. A 429 counts as a success
-here; the counts are printed at the end.
+seconds should see some allowed and most blocked. A 429 with the rule's JSON
+body counts as a success here; the counts are printed at the end.
 
     locust -f ratelimit.py --headless -u 1 -r 1 -t 30s \
         --host https://staging-backend.democracysausage.org
@@ -22,6 +22,14 @@ POLLING_PLACES = polling_place_ids()
 outcomes: Counter = Counter()
 
 
+def is_rule_block(response) -> bool:
+    """Whether a 429 is the rule's block: its JSON body with an `error` message."""
+    try:
+        return "error" in response.json()
+    except ValueError:
+        return False
+
+
 class BurstSubmitter(HttpUser):
     """Posts synthetic stalls faster than the rule allows."""
 
@@ -38,7 +46,7 @@ class BurstSubmitter(HttpUser):
             if response.status_code == 201:
                 outcomes["allowed (201)"] += 1
                 response.success()
-            elif response.status_code == 429:
+            elif response.status_code == 429 and is_rule_block(response):
                 outcomes["blocked (429)"] += 1
                 response.success()
             else:
