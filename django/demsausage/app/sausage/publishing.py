@@ -248,8 +248,10 @@ def queue_election_publish(election_id: int) -> None:
     then block every other approval for that election. The cost is at most one
     extra publish.
 
-    Calling it several times in one transaction queues several callbacks; the
-    job queue's deduplication (same job name) keeps that to one waiting job.
+    Calling it several times in one transaction queues one callback per
+    election (an approval can change both the noms and the stall, A15); across
+    transactions, the job queue's deduplication (same job name) keeps it to one
+    waiting job.
 
     Args:
         election_id: the `Elections` row to publish.
@@ -260,12 +262,19 @@ def queue_election_publish(election_id: int) -> None:
             queue_election_publish(stall.election_id)
     """
 
+    # One callback per election per transaction. A rolled-back savepoint's
+    # callbacks are dropped from run_on_commit, so they don't count.
+    pending = transaction.get_connection().run_on_commit
+    if any(getattr(func, "election_id", None) == election_id for _, func, _ in pending):
+        return
+
     def bump_and_enqueue() -> None:
         Elections.objects.filter(id=election_id).update(
             data_version=F("data_version") + 1, data_changed_at=timezone.now()
         )
         task_regenerate_cached_election_data.delay(election_id=election_id)
 
+    bump_and_enqueue.election_id = election_id
     transaction.on_commit(bump_and_enqueue)
 
 
