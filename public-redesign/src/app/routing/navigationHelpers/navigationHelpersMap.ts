@@ -32,7 +32,11 @@ export const navigateToElectionAndReplace = (navigate: NavigateFunction, electio
 	const mapViewString = createMapViewURLPathComponent(view);
 
 	if (mapViewString !== undefined) {
-		navigate(`/${election.name_url_safe}/m/${mapViewString}/`, { state: { updateMapView: true }, replace: true });
+		// Keep the query string, such as an embed's `?embed=1` (B10).
+		navigate(
+			{ pathname: `/${election.name_url_safe}/m/${mapViewString}/`, search: window.location.search },
+			{ state: { updateMapView: true }, replace: true },
+		);
 	}
 };
 

@@ -1,0 +1,59 @@
+import type { View } from 'ol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Election } from '../../app/services/elections';
+
+/**
+ * Load the helpers fresh, as on a page load at the given query string and user agent.
+ *
+ * @param search - The page's query string.
+ * @param userAgent - The browser's user agent.
+ * @returns The helpers module.
+ */
+async function loadAt(search: string, userAgent = 'Mozilla/5.0') {
+	vi.resetModules();
+	vi.stubGlobal('window', { location: { search } });
+	vi.stubGlobal('navigator', { userAgent });
+	return import('./embedBuilderHelpers');
+}
+
+describe('isEmbedModeActive', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it.each(['?embed=1', '?embed', '?s=1&embed=1'])(
+		'is on for an embed page (%s) in a normal browser',
+		async (search) => {
+			expect((await loadAt(search)).isEmbedModeActive()).toBe(true);
+		},
+	);
+
+	it('is on for the screenshot service', async () => {
+		expect((await loadAt('', 'Firefox Demsausage-Webdriver-Screenshot-Service')).isEmbedModeActive()).toBe(true);
+	});
+
+	it('is off for the normal site', async () => {
+		expect((await loadAt('')).isEmbedModeActive()).toBe(false);
+	});
+});
+
+describe('navigateToElectionAndReplace', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("keeps an embed's query string when it adds the map view", async () => {
+		vi.stubGlobal('window', { location: { search: '?embed=1' } });
+		const { navigateToElectionAndReplace } = await import('../../app/routing/navigationHelpers/navigationHelpersMap');
+		const { fromLonLat } = await import('ol/proj');
+		const navigate = vi.fn();
+		const view = { getCenter: () => fromLonLat([151.2093, -33.8688]), getZoom: () => 12 } as unknown as View;
+
+		navigateToElectionAndReplace(navigate, { name_url_safe: 'nsw_2027' } as Election, view);
+
+		expect(navigate).toHaveBeenCalledWith(
+			{ pathname: '/nsw_2027/m/@-33.86880,151.2093,z12.00000/', search: '?embed=1' },
+			expect.objectContaining({ replace: true }),
+		);
+	});
+});
