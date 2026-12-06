@@ -20,6 +20,14 @@ env:
   # Roots that read another root's state (terraform_remote_state) take the
   # bucket as `var.state_bucket`. Roots without that variable ignore it.
   TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+  # infra/cloudflare's inputs (D6; infra/README.md). Other roots ignore them.
+  TF_VAR_zone_id: ${{ vars.CLOUDFLARE_ZONE_ID }}
+  TF_VAR_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+  TF_VAR_pi_tunnel_id: ${{ vars.PI_TUNNEL_ID }}
+  TF_VAR_access_service_token_id: ${{ vars.ACCESS_SERVICE_TOKEN_ID }}
+  TF_VAR_access_allowed_group_id: ${{ vars.ACCESS_ALLOWED_GROUP_ID }}
+  TF_VAR_logpush_ownership_challenge: ${{ vars.LOGPUSH_OWNERSHIP_CHALLENGE }}
+  TF_VAR_existing_ratelimit_ruleset_id: ${{ vars.CLOUDFLARE_RATELIMIT_RULESET_ID }}
 
 jobs:
   # Which roots this PR or push touches, as names under infra/ ("account",
@@ -259,6 +267,7 @@ jobs:
           else
             echo "apply=true" >> "$GITHUB_OUTPUT"
           fi
+
 
       # The branch's current head, as in apply-account.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
