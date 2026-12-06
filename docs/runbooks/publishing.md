@@ -28,6 +28,7 @@ A federal-size publish takes about 7 s on a 4-core machine, most of it brotli co
   python manage.py republish_all --force
   ```
   Without `--force`, elections that are already up to date are skipped.
+- **After deleting an election:** run `python manage.py republish_all`. A delete queues no publish, so the election stays in `elections.json` until another election publishes.
 
 ## Settings
 

@@ -30,7 +30,10 @@ from demsausage.app.sausage.publishing import (
     version_folder,
 )
 from demsausage.app.views.election_views import ElectionsViewSet
-from demsausage.rq.jobs import task_regenerate_cached_election_data
+from demsausage.rq.jobs import (
+    task_force_publish_election,
+    task_regenerate_cached_election_data,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -397,7 +400,7 @@ def test_republish_action_queues_a_publish(synthetic_small, queued_task):
 def test_republish_all_queues_current_elections_first(synthetic_small):
     out = io.StringIO()
     with patch(
-        "demsausage.app.management.commands.republish_all.task_regenerate_cached_election_data"
+        "demsausage.app.management.commands.republish_all.task_force_publish_election"
     ) as task:
         call_command("republish_all", "--force", "--json", stdout=out)
 
@@ -407,10 +410,27 @@ def test_republish_all_queues_current_elections_first(synthetic_small):
         "force": True,
     }
     assert [c.kwargs for c in task.delay.call_args_list] == [
-        {"election_id": NSW, "force": True},
-        {"election_id": HIDDEN, "force": True},
-        {"election_id": FEDERAL, "force": True},
+        {"election_id": NSW},
+        {"election_id": HIDDEN},
+        {"election_id": FEDERAL},
     ]
+
+
+def test_forced_publish_is_not_absorbed_by_a_waiting_publish():
+    """Regression: --force was dropped when a normal publish was already queued."""
+    waiting = {"task_regenerate_cached_election_data_1"}
+    with (
+        patch(
+            "demsausage.rq.custom_classes.is_job_queued",
+            side_effect=lambda name: name in waiting,
+        ),
+        patch("rq.queue.Queue.enqueue_call") as enqueue,
+    ):
+        task_regenerate_cached_election_data.delay(election_id=1)
+        task_force_publish_election.delay(election_id=1)
+
+    names = [c.kwargs["meta"]["_custom_job_name"] for c in enqueue.call_args_list]
+    assert names == ["task_force_publish_election_1"]
 
 
 # publish_status
