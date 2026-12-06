@@ -99,6 +99,23 @@ def test_moving_or_deleting_a_stall_queues_a_publish(synthetic_small, delay):
     delay.assert_called_once_with(election_id=stall.election_id)
 
 
+def test_moving_a_stall_to_another_election_queues_both(synthetic_small, delay):
+    stall = Stalls.objects.filter(polling_place__isnull=False).first()
+    old_election_id = stall.election_id
+    other = (
+        PollingPlaces.objects.filter(status="Active")
+        .exclude(election_id=old_election_id)
+        .first()
+    )
+
+    stall.election_id = other.election_id
+    stall.polling_place = other
+    stall.save()
+
+    queued = {call.kwargs["election_id"] for call in delay.call_args_list}
+    assert queued == {old_election_id, other.election_id}
+
+
 def test_export_field_change_queues_a_publish(synthetic_small, delay):
     booth = PollingPlaces.objects.filter(status="Active").first()
     booth.opening_hours = "8am to 6pm"
