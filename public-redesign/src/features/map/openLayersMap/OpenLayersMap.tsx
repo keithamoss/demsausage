@@ -11,6 +11,7 @@ import type BaseLayer from 'ol/layer/Base';
 import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
 import 'ol/ol.css';
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 // c.f. Re proj import https://github.com/openlayers/openlayers/issues/8037
 import type { MapBrowserEvent } from 'ol';
 import type Feature from 'ol/Feature';
@@ -46,6 +47,7 @@ interface IProps {
 	mapFilterSettings: IMapFilterSettings;
 	onMapBeginLoading: () => void;
 	onMapDataLoaded: (pollingPlaces: PublishedPointsFile) => void;
+	onMapDataFailed: (error: FetchBaseQueryError) => void;
 	onMapLoaded: () => void;
 	onQueryMap: (features: Feature[]) => void;
 	onMoveEnd?: (event: MapBrowserEvent<UIEvent>) => void;
@@ -372,7 +374,7 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 	}
 
 	private getMapDataVectorLayer(/*map: Map*/) {
-		const { election, mapFilterSettings, onMapBeginLoading, onMapDataLoaded } = this.props;
+		const { election, mapFilterSettings, onMapBeginLoading, onMapDataLoaded, onMapDataFailed } = this.props;
 
 		const format = new GeoJSON();
 		const vectorSource = new VectorSource({
@@ -386,6 +388,7 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 
 				const result = await loadPointsFile(election.files.points);
 				if ('error' in result) {
+					onMapDataFailed(result.error);
 					failure?.();
 					return;
 				}
