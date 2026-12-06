@@ -1,8 +1,9 @@
 import json
 
+from django.conf import settings
 from django.core.cache import cache
 from django_rq import job
-from rq import get_current_job
+from rq import Retry, get_current_job
 
 from demsausage.rq.rq_utils import log_task_debug_info
 from demsausage.util import make_logger
@@ -17,9 +18,26 @@ logger = make_logger(__name__)
         "_custom_job_name": "task_regenerate_cached_election_data_{election_id}",
         "_ensure_task_is_unique_in_scheduled_jobs": True,
     },
+    # A14: a failed publish is retried whole, 3 times with backoff (round 128).
+    # The memcached body keeps today's behaviour (no retry).
+    retry=Retry(max=3, interval=[10, 30, 60]) if settings.PUBLISH_TO_SINK else None,
 )
-def task_regenerate_cached_election_data(election_id):
+def task_regenerate_cached_election_data(election_id, force=False):
+    """
+    Publish an election's data.
+
+    With `PUBLISH_TO_SINK` on, this runs `publish_election()` (A14); `force`
+    publishes even when the election is up to date. With it off, it rebuilds
+    the memcached copies and the map screenshot, as before, and `force` is
+    ignored.
+    """
     log_task_debug_info(get_current_job())
+
+    if settings.PUBLISH_TO_SINK:
+        from demsausage.app.sausage.publishing import publish_election
+
+        publish_election(election_id, force=force)
+        return
 
     from demsausage.app.enums import PollingPlaceStatus
     from demsausage.app.models import Elections, PollingPlaces
@@ -58,6 +76,27 @@ def task_regenerate_cached_election_data(election_id):
     defaultElection = get_default_election()
     if defaultElection is not None and defaultElection.id == election_id:
         cache.set(get_default_election_map_png_cache_key(), png_image)
+
+
+@job(
+    "cache_hydration",
+    timeout=90,
+    meta={
+        # Its own name, so the queue's deduplication doesn't fold it into a
+        # normal publish already waiting for the election, which would then
+        # skip as up to date and leave missing files missing.
+        "_custom_job_name": "task_force_publish_election_{election_id}",
+        "_ensure_task_is_unique_in_scheduled_jobs": True,
+    },
+    retry=Retry(max=3, interval=[10, 30, 60]) if settings.PUBLISH_TO_SINK else None,
+)
+def task_force_publish_election(election_id):
+    """
+    Publish an election even if it's up to date (`republish_all --force`, A14).
+
+    Runs the same body as task_regenerate_cached_election_data(force=True).
+    """
+    task_regenerate_cached_election_data(election_id, force=True)
 
 
 @job(
