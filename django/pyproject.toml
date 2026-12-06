@@ -49,7 +49,12 @@ line-length = 88
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I"]
+select = ["E4", "E7", "E9", "F", "I", "C90"]
+
+[tool.ruff.lint.mccabe]
+# A1: checks new code; existing functions over the limit carry `# noqa: C901`
+# until a post-NSW cleanup.
+max-complexity = 10
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "demsausage.settings"
