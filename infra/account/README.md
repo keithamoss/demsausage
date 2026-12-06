@@ -18,7 +18,7 @@ New buckets get S3's defaults, SSE-S3 and bucket owner enforced (ACLs off), so n
 
 ## Not here
 - **Region lock:** every role CI assumes carries it: `apply-staging`, `apply-production`, `plan` and both `site-deploy` roles (`region-lock` inline policy in infra/bootstrap, where the roles are defined: deny outside `ap-southeast-2` and `us-east-1`). An SCP can only be attached from an Organization's management account, so if the account is a member account, the maintainer can add the same deny as an SCP there by hand.
-- **The CloudTrail bucket is locked by policy, not Object Lock.** Object Lock can only be turned on when a bucket is created, so it would mean a new bucket; versioning plus the deny-deletes policy covers it. To remove the bucket deliberately, an admin first deletes or edits its bucket policy (that action isn't denied).
+- **The CloudTrail bucket is locked by policy, not Object Lock.** Versioning plus the deny-deletes policy is the chosen approach; Object Lock could be enabled on this versioned bucket later if retention rules are wanted. To remove the bucket deliberately, an admin first deletes or edits its bucket policy (that action isn't denied).
 - **Budget and cost anomaly alerts:** hand-made in the console (doc 19 step 4).
 - **CloudFront standard-log buckets:** each environment's own, created by `modules/static_site` (D4), also named `demsausage-logs-...`.
 
