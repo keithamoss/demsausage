@@ -11,7 +11,7 @@ import { useCurrentPath } from '../../app/hooks/useCurrentPath';
 import {
 	addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace,
 	navigateToElectionAndReplace,
-	navigateToMapWithoutUpdatingTheView,
+	navigateToMapViewAfterMove,
 } from '../../app/routing/navigationHelpers/navigationHelpersMap';
 import { navigateToPollingPlaceFromFeature } from '../../app/routing/navigationHelpers/navigationHelpersPollingPlace';
 import { navigateToSearchPollingPlacesByIds } from '../../app/routing/navigationHelpers/navigationHelpersSearch';
@@ -28,7 +28,7 @@ import { getPollingPlaceIdsFromFeatures } from '../pollingPlaces/pollingPlaceHel
 import SearchBarCosmeticNonFunctional from '../search/searchByAddressOrGPS/searchBar/searchBarCosmeticNonFunctional';
 import AddStallButton from './addStallButton/addStallButton';
 import LayersSelector from './layersSelector/layersSelector';
-import { createMapViewFromURL, createMapViewURLPathComponent, isMapViewParamValid } from './mapHelpers';
+import { createMapViewFromURL, isMapViewParamValid } from './mapHelpers';
 import DemSausageOpenLayersMap from './openLayersMap/OpenLayersMap';
 
 // The entrypoint handles determining the election that should be displayed based on route changes.
@@ -122,6 +122,7 @@ function DemSausageMap(props: Props) {
 	const location = useLocation();
 
 	const olMapRef = useRef<olMap | undefined>(undefined);
+	const lastMatchedRoutePath = useCurrentPath();
 
 	// Tell OpenLayers to update the map's view if we've arrived
 	// here via a NavigationType.Pop(the browser's back or
@@ -191,12 +192,9 @@ function DemSausageMap(props: Props) {
 					return undefined;
 				}
 
-				const mapViewString = createMapViewURLPathComponent(evt.map.getView());
-				if (mapViewString !== undefined && location.pathname.includes(mapViewString) === false) {
-					navigateToMapWithoutUpdatingTheView(params, navigate, mapViewString);
-				}
+				navigateToMapViewAfterMove(params, navigate, location.pathname, lastMatchedRoutePath, evt.map.getView());
 			}, 500),
-		[location.pathname, navigate, params],
+		[lastMatchedRoutePath, location.pathname, navigate, params],
 	);
 
 	const onPointerDown = useCallback(() => {

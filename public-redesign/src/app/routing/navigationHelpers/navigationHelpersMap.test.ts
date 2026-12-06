@@ -1,7 +1,11 @@
 import type { View } from 'ol';
+import { fromLonLat } from 'ol/proj';
 import { type Params, matchPath } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace } from './navigationHelpersMap';
+import {
+	addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace,
+	navigateToMapViewAfterMove,
+} from './navigationHelpersMap';
 
 const ROUTE =
 	'/:election_name/polling_places/:polling_place_name/:polling_place_premises/:polling_place_state/m?/:map_lat_lon_zoom?/';
@@ -39,5 +43,33 @@ describe('addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace', () => {
 			polling_place_premises: 'Hall_A_(rear)',
 			polling_place_state: 'NSW',
 		});
+	});
+});
+
+describe('navigateToMapViewAfterMove', () => {
+	// The view the map settles on for a URL ending `@-33.86880,151.2093,z12`.
+	const view = { getCenter: () => fromLonLat([151.2093, -33.8688]), getZoom: () => 12 } as unknown as View;
+
+	it('keeps a direct by-ids link on its route as the map settles its view', () => {
+		const route = '/:election_name/search/by_ids/:polling_place_ids/m/:map_lat_lon_zoom/';
+		const url = '/nsw_2027/search/by_ids/5001,5002/m/@-33.86880,151.2093,z12/';
+		const navigate = vi.fn();
+
+		navigateToMapViewAfterMove(matchPath(route, url)?.params ?? {}, navigate, url, route, view);
+
+		expect(navigate).toHaveBeenCalledWith(
+			'/nsw_2027/search/by_ids/5001,5002/m/@-33.86880,151.2093,z12.00000/',
+			expect.objectContaining({ replace: true }),
+		);
+	});
+
+	it('goes to the map route when the user moves the map', () => {
+		const route = '/:election_name/m/:map_lat_lon_zoom?/';
+		const url = '/nsw_2027/m/@-33.80000,151.1000,z10.00000/';
+		const navigate = vi.fn();
+
+		navigateToMapViewAfterMove(matchPath(route, url)?.params ?? {}, navigate, url, route, view);
+
+		expect(navigate).toHaveBeenCalledWith('/nsw_2027/m/@-33.86880,151.2093,z12.00000/', { state: undefined });
 	});
 });
