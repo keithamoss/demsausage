@@ -212,7 +212,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 
 ### 7.5 VP. VPC foundation (Mapa's pattern)
 - **VP1 (M):** a dual-stack VPC with no NAT gateway, IPv6 subnets and a free gateway endpoint for S3, in Terraform (doc 15 §7.2). Needed before DB6 if RDS is chosen (an RDS instance lives in a VPC).
-- **VP2 (S):** a pathfinder Lambda in the VPC that reaches the Pi's and the managed database over IPv6 with TLS, and the AWS dual-stack endpoints, before anything depends on it (doc 16 §3.1 checked AAAA records, not working paths).
+- **VP2 (S):** a pathfinder Lambda in the VPC that reaches the Pi's and the managed database over IPv6 with TLS, and the AWS dual-stack endpoints, before anything depends on it (doc 16 §3.1 checked AAAA records, not working paths). If [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) is chosen, it depends on this.
 
 ### 7.6 JB. Jobs off the VM
 - **JB1 (M):** port `getIconForNoms()` and `getDetailedIconsForNoms()` to Python, with a shared fixture test against the TypeScript (doc 14 §5).
@@ -228,13 +228,13 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **JB11 (S):** the "Run command" workflow: manual dispatch by the maintainer from the allowlist (rounds 85, 87).
 - **JB12 (S):** EventBridge schedules for JB9's command and JB5's sweep; remove crond and SM6's cron entry.
 - **JB13 (M):** remove Redis, the RQ workers, rq-dashboard, `django-rq`, their env vars, containers, CI services and entrypoint waits (doc 13 §5 step 6), once JB4, JB5 and JB8 are live.
-- **JB14 (M):** the email and Discord outbox (Q8): VPC code queues messages on SQS; a non-VPC Lambda sends them through Mailgun or posts to Discord. The stopgap that lets the VM retire while Mailgun stays (doc 16 §3 option a).
+- **JB14 (M):** the email and Discord outbox (Q8): VPC code queues messages on SQS; a non-VPC Lambda sends them through Mailgun or posts to Discord. The stopgap that lets the VM retire while Mailgun stays (doc 16 §3 option a). [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) would depend on it for email and Discord.
 - **JB15 (M):** ingest as a VPC Lambda on an SQS event source (doc 16 §2 and row 8: the same `process_batch` core), replacing the VM's long-poll from doc 23's C17.
 
 ### 7.7 AD. Admin and retiring the VM
 - **AD1 (M):** Django settings for Lambda: WhiteNoise for static files, logs to stdout, a read-only filesystem, host handling behind CloudFront (doc 16 §2, §5).
 - **AD2 (M):** the Lambda image for Django, built in CI and kept in ECR (round 79). Recommended: one image for admin and the management Lambda, with GDAL/GEOS and the Lambda Web Adapter (doc 16 row 14).
-- **AD3 (M):** the admin Lambda in the VPC with reserved concurrency (about 10, doc 16), behind CloudFront (Q4).
+- **AD3 (M):** the admin Lambda in the VPC with reserved concurrency (about 10, doc 16), behind CloudFront (Q4). [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) would depend on this pattern (the VPC, IPv6 to the database).
 - **AD4 (M):** the admin SPA on S3 and CloudFront through the static-site module, with `/api/*` on the same host so cookies and CSRF are unchanged (doc 16 §2).
 - **AD5 (S):** check the federal CSV export against Lambda's 6 MB response limit; stream it or redirect to a presigned URL if over.
 - **AD6 (S):** migrations through the management Lambda in the deploy workflow.
