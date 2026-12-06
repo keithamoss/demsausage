@@ -84,7 +84,8 @@ jobs:
           name: site
           path: public-redesign/build
           if-no-files-found: error
-          retention-days: 1
+          # Long enough for a production run waiting on its required reviewer.
+          retention-days: 7
 
   # The only job with id-token: it runs no build code, just syncs the artifact to the bucket.
   # The environment sets the OIDC subject the site-deploy roles trust (D1).
