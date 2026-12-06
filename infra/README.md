@@ -46,6 +46,7 @@ Settings → Secrets and variables → Actions:
 | `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `PI_TUNNEL_ID`, `ACCESS_SERVICE_TOKEN_ID`, `LOGPUSH_OWNERSHIP_CHALLENGE`, `CLOUDFLARE_RATELIMIT_RULESET_ID`, `CLOUDFLARE_STAGING_RECORD_ID` | variables | `cloudflare/`'s inputs ([README](cloudflare/README.md)) |
 | `ACCESS_ALLOWED_EMAILS` | repository secret | The Access email allowlist, a JSON list (personal data, so a secret) |
 | `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `PI_TUNNEL_ID`, `ACCESS_SERVICE_TOKEN_ID`, `LOGPUSH_OWNERSHIP_CHALLENGE`, `CLOUDFLARE_RATELIMIT_RULESET_ID` | variables | `cloudflare/`'s inputs ([README](cloudflare/README.md)) |
+| `BACKEND_VM_IP` | repository secret | The production VM's IPv4 address, for `cloudflare/`'s `backend.` record |
 | `ACCESS_ALLOWED_GROUP_ID` | repository variable | The id of the hand-made Access group of allowed emails (`infra/cloudflare/README.md`); the emails stay out of Terraform |
 
 Settings → Environments: create these four. The apply roles trust only the `terraform-*` names (D1), and the site deploy uses the `site-*` ones (D7).

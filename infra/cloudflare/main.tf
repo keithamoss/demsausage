@@ -43,6 +43,19 @@ data "terraform_remote_state" "staging" {
   }
 }
 
+# Production's CloudFront domain, for preview. (D6 PR 3). This state exists
+# only once the release has applied infra/envs/production (doc 20 §5.2, step
+# 1), so this root can't plan or apply before then.
+data "terraform_remote_state" "production" {
+  backend = "s3"
+
+  config = {
+    bucket = var.state_bucket
+    key    = "envs/production/terraform.tfstate"
+    region = "ap-southeast-2"
+  }
+}
+
 # --- ACM certificates, us-east-1 (round 158) ---
 # Here rather than in the env roots: CloudFront takes an alias only once its
 # certificate is issued, and the production root applies only at the switchover.
@@ -145,6 +158,32 @@ resource "cloudflare_dns_record" "staging" {
   ttl     = 1
   proxied = true
   comment = "Staging CloudFront (infra/cloudflare)"
+}
+
+# --- The switchover window, step 3 (D6 PR 3) ---
+# preview.: production CloudFront, behind Access, for the go/no-go checks
+# before the DNS flip. Removed the week after (D6 PR 5).
+resource "cloudflare_dns_record" "preview" {
+  zone_id = var.zone_id
+  name    = local.preview_host
+  type    = "CNAME"
+  content = data.terraform_remote_state.production.outputs.cloudfront_domain_name
+  ttl     = 1
+  proxied = true
+  comment = "Production CloudFront (infra/cloudflare)"
+}
+
+# backend.: Django's write API on the VM (A23), public like staging-backend.
+# Proxied, so the rate-limit rule applies. The address comes from a secret,
+# never the repo.
+resource "cloudflare_dns_record" "backend" {
+  zone_id = var.zone_id
+  name    = "backend.${local.domain}"
+  type    = "A"
+  content = var.backend_vm_ip
+  ttl     = 1
+  proxied = true
+  comment = "The production VM (infra/cloudflare)"
 }
 
 # --- Rules (one entry-point ruleset per phase, so each owns its phase) ---
