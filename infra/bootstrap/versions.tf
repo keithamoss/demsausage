@@ -24,7 +24,9 @@ provider "aws" {
   default_tags {
     tags = {
       project = "demsausage"
-      env     = "shared"
+      # Doc 19 §7: env is staging or production on everything. These
+      # account-wide roles guard production; each role overrides it below.
+      env = "production"
     }
   }
 }

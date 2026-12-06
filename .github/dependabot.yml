@@ -21,6 +21,13 @@ updates:
   - dependency-name: "@types/react-router"
     versions:
     - 5.1.13
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: weekly
+    day: saturday
+    time: "09:30"
+    timezone: Australia/Perth
 - package-ecosystem: pip
   directory: "/django"
   schedule:
