@@ -4,13 +4,15 @@ The GitHub OIDC provider and the roles CI uses to run Terraform (doc 20 D1, doc 
 
 | Role | Who can assume it (`sub` claim) | Permissions |
 |---|---|---|
-| `plan` | `repo:keithamoss/demsausage:pull_request`, `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:ref:refs/heads/production` (fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets, and `cloudtrail:LookupEvents`; denied outside `ap-southeast-2` and `us-east-1` |
-| `apply-staging` | `repo:keithamoss/demsausage:environment:terraform-staging` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
+| `plan` | `repo:keithamoss/demsausage:pull_request`, `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:ref:refs/heads/production` (fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets and on `cloudflare/terraform.tfstate` (it holds the origin header; that root is planned under `terraform-staging`, D3), and `cloudtrail:LookupEvents`; denied outside `ap-southeast-2` and `us-east-1` |
+| `apply-staging` | `repo:keithamoss/demsausage:environment:terraform-staging` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1`, and denied production (`production-guard`, below) |
 | `apply-production` | `repo:keithamoss/demsausage:environment:terraform-production` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
 | `site-deploy-staging` | `repo:keithamoss/demsausage:environment:site-staging` | `s3:ListBucket` on the staging site bucket; `s3:PutObject`, `s3:DeleteObject` on its objects; denied outside `ap-southeast-2` and `us-east-1` |
 | `site-deploy-production` | `repo:keithamoss/demsausage:environment:site-production` | The same, on the production site bucket |
 
 Every role also requires the audience `sts.amazonaws.com`.
+
+**`production-guard` on `apply-staging`:** staging and production share one account, so the staging apply role is denied: `s3:*` on `*-production` buckets; writes to `envs/production/` in the state bucket; `cloudfront:*` on distributions tagged `env = production` (and creating or tagging one with it); and `iam:*` on `demsausage-publisher-production`, `apply-production`, `site-deploy-production` and its own role, so it can't edit its policies to lift the deny. **A separate production account is the long-term fix.**
 
 Resources here are tagged `project = "demsausage"` and `env = "production"` (doc 19 §7 allows only `staging` or `production`); each role's own `env` tag overrides it.
 
@@ -54,7 +56,7 @@ terraform apply bootstrap.tfplan
 terraform output
 ```
 
-The plan should show only the OIDC provider, the five roles, their policy attachments and their inline policies (each role CI assumes has a `region-lock` policy).
+The plan should show only the OIDC provider, the five roles, three policy attachments (`ReadOnlyAccess` on `plan`, `AdministratorAccess` on each apply role) and nine inline policies: `region-lock` on all five roles, `state-and-log-deny` on `plan`, `site-bucket-write` on each site-deploy role, and `production-guard` on `apply-staging`.
 
 Then put the outputs in GitHub (Settings → Secrets and variables → Actions → Variables): `site_deploy_role_arns` as `SITE_DEPLOY_ROLE_ARN_STAGING` and `SITE_DEPLOY_ROLE_ARN_PRODUCTION`, for D7.
 

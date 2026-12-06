@@ -129,6 +129,15 @@ data "aws_iam_policy_document" "plan" {
     actions   = ["cloudtrail:LookupEvents"]
     resources = ["*"]
   }
+
+  # infra/cloudflare's state holds the origin header value. That root is
+  # planned under the terraform-staging environment with apply-staging (D3).
+  statement {
+    sid       = "DenyCloudflareState"
+    effect    = "Deny"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["arn:aws:s3:::${var.state_bucket}/cloudflare/terraform.tfstate"]
+  }
 }
 
 resource "aws_iam_role_policy" "plan" {
@@ -177,6 +186,73 @@ resource "aws_iam_role_policy" "apply_staging_region_lock" {
   name   = "region-lock"
   role   = aws_iam_role.apply_staging.id
   policy = data.aws_iam_policy_document.region_lock.json
+}
+
+# Staging and production share one account, so apply-staging (admin) is kept
+# off production: its buckets and distributions, its publisher user, the
+# production roles, the production state, and this role's own policies, so
+# it can't lift the deny. A separate production account is the long-term fix.
+data "aws_iam_policy_document" "production_guard" {
+  statement {
+    sid     = "DenyProductionBuckets"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      "arn:aws:s3:::*-production",
+      "arn:aws:s3:::*-production/*",
+    ]
+  }
+
+  statement {
+    sid       = "DenyProductionState"
+    effect    = "Deny"
+    actions   = ["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"]
+    resources = ["arn:aws:s3:::${var.state_bucket}/envs/production/*"]
+  }
+
+  statement {
+    sid       = "DenyProductionDistributions"
+    effect    = "Deny"
+    actions   = ["cloudfront:*"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/env"
+      values   = ["production"]
+    }
+  }
+
+  statement {
+    sid       = "DenyCreatingProductionDistributions"
+    effect    = "Deny"
+    actions   = ["cloudfront:CreateDistribution*", "cloudfront:TagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/env"
+      values   = ["production"]
+    }
+  }
+
+  statement {
+    sid     = "DenyProductionIdentitiesAndOwnRole"
+    effect  = "Deny"
+    actions = ["iam:*"]
+    resources = [
+      "arn:aws:iam::*:user/demsausage-publisher-production",
+      "arn:aws:iam::*:role/apply-production",
+      "arn:aws:iam::*:role/site-deploy-production",
+      "arn:aws:iam::*:role/apply-staging",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "apply_staging_production_guard" {
+  name   = "production-guard"
+  role   = aws_iam_role.apply_staging.id
+  policy = data.aws_iam_policy_document.production_guard.json
 }
 
 resource "aws_iam_role" "apply_production" {
