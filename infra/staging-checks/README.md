@@ -120,12 +120,17 @@ For a couple of minutes, `staging.` points at a test hostname whose address does
 2. In the Cloudflare dashboard (DNS → Records):
    - add `d9-dead`, type **A**, `198.51.100.1`, **DNS only** (grey cloud);
    - edit the `staging` CNAME's target from the CloudFront name to `d9-dead.democracysausage.org`, keeping it proxied. Note the CloudFront name first (or get it later with `terraform output -raw cloudfront_domain_name` in `infra/envs/staging`).
-3. Wait until at least 40 s after step 1 and 30 s after the DNS edit, then:
+3. About 30 s after the DNS edit, confirm Cloudflare really can't connect: a path nothing has cached must return 521, 522 or 523 (it can take about 20 s). Record the code in §10.1. If it's anything else, the 52x case can't be tested this way: say so in §10.1 and skip to step 5.
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' "$B/_d9/nope-$(date +%s)" -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+     -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"
+   ```
+4. Then, at least 40 s after step 1:
    ```sh
    python3 staging_checks.py stale --json --base-url "$B" /_d9/index.html /_d9/short.json / /data/elections.json > d9-stale-52x.json
    ```
-   Each fetch can take about 20 s while Cloudflare tries to connect. A path that isn't `STALE` shows the code Cloudflare returned. If it isn't 521, 522 or 523, Cloudflare didn't treat this as a failed connection, and the 52x case is still untested: say so in §10.1.
-4. Put the `staging` CNAME's target back to the CloudFront name, delete `d9-dead`, and check the site loads. Terraform owns the `staging.` record (D6 PR 2), so the next `infra/cloudflare` plan must show no change to it.
+   Each fetch can take about 20 s while Cloudflare tries to connect. A path that isn't `STALE` shows the code Cloudflare returned.
+5. Put the `staging` CNAME's target back to the CloudFront name, delete `d9-dead`, and check the site loads. Terraform owns the `staging.` record (D6 PR 2), so the next `infra/cloudflare` plan must show no change to it.
 
 ## Clean up
 
