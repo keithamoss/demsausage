@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from demsausage.app.enums import PollingPlaceStatus, StallStatus, StallSubmitterType
-from demsausage.app.models import PollingPlaces, Stalls
+from demsausage.app.models import Elections, PollingPlaces, Stalls
 from demsausage.app.sausage.mailgun import make_confirmation_hash
 
 LOCATION_INFO = {
@@ -34,7 +34,7 @@ FORM_PAYLOADS = {
         "noms": {"bbq": True, "cake": True},
         "email": "owner@example.com",
         "location_info": LOCATION_INFO,
-        "submitter_type": "owner",
+        "submitter_type": StallSubmitterType.OWNER,
     },
     StallSubmitterType.TIPOFF: {
         "noms": {"bbq": True},
@@ -42,7 +42,7 @@ FORM_PAYLOADS = {
         "tipoff_source": "online",
         "tipoff_source_other": "",
         "location_info": LOCATION_INFO,
-        "submitter_type": "tipoff",
+        "submitter_type": StallSubmitterType.TIPOFF,
     },
     StallSubmitterType.TIPOFF_RUN_OUT: {
         "noms": {"bbq": True},
@@ -50,7 +50,7 @@ FORM_PAYLOADS = {
         "tipoff_source": "other",
         "tipoff_source_other": "Walked past at lunch",
         "location_info": LOCATION_INFO,
-        "submitter_type": "tipoff_run_out",
+        "submitter_type": StallSubmitterType.TIPOFF_RUN_OUT,
     },
     StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME: {
         "noms": {"nothing": True},
@@ -58,7 +58,7 @@ FORM_PAYLOADS = {
         "tipoff_source": "other",
         "tipoff_source_other": "No stall here",
         "location_info": LOCATION_INFO,
-        "submitter_type": "tipoff_red_cross_of_shame",
+        "submitter_type": StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
     },
 }
 
@@ -183,6 +183,41 @@ def _resubmit(stall: Stalls, **changes):
 
 # Run-out and red cross tip-offs can't be edited, so only these two types resubmit.
 EDITABLE_TYPES = [StallSubmitterType.OWNER, StallSubmitterType.TIPOFF]
+
+
+@pytest.mark.django_db
+def test_create_rejects_a_polling_place_from_another_election(live_election):
+    """Regression: a booth from a different election was accepted."""
+    other = Elections.objects.create(
+        name="Other Election",
+        short_name="other_election",
+        geom=live_election.geom,
+        election_day=live_election.election_day,
+        jurisdiction=live_election.jurisdiction,
+        polling_places_loaded=True,
+    )
+    live_election.polling_places_loaded = True
+    live_election.save()
+    booth = PollingPlaces.objects.create(
+        election=other,
+        name="Other Hall",
+        address="2 Test St, Testville NSW 2000",
+        state="NSW",
+        wheelchair_access="Full",
+        geom=Point(151.2093, -33.8688, srid=4326),
+        status=PollingPlaceStatus.ACTIVE,
+    )
+    payload = {
+        **FORM_PAYLOADS[StallSubmitterType.OWNER],
+        "election": live_election.id,
+        "polling_place": booth.id,
+    }
+    del payload["location_info"]
+
+    response = _client().post("/api/0.1/stalls/", payload, format="json", secure=True)
+
+    assert response.status_code == 400
+    assert not Stalls.objects.exists()
 
 
 @pytest.mark.django_db

@@ -973,6 +973,19 @@ class StallsSerializer(serializers.ModelSerializer):
                             "Stall location information is required when polling places are loaded"
                         )
 
+        # A stall's polling place must be in its own election: the election
+        # decides the deadline, and the stall is shown with the booth.
+        polling_place = data.get("polling_place")
+        election = data.get("election")
+        if (
+            polling_place is not None
+            and election is not None
+            and polling_place.election_id != election.id
+        ):
+            raise serializers.ValidationError(
+                "The polling place isn't part of this election"
+            )
+
         return data
 
 
