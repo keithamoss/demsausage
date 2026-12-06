@@ -37,6 +37,7 @@ What this root needs, for doc 19 §9's two tokens (Read on the plan token, Edit 
 - Zone (`democracysausage.org` only): Zone, Zone Settings, DNS, Config Rules / Cache Rules, Transform Rules, Zone WAF (rate limiting rules), Logs.
 - Account: Access: Apps and Policies (the policies are account-level).
 - No Cloudflare Tunnel permission: the tunnel's route isn't managed here (below).
+- **Maintainer check, Logs on the plan token:** Cloudflare's Logpush permissions page says reading a Logpush job needs Logs Edit, so once the job exists a Logs Read plan token may fail to refresh it. If the first plan after the apply fails there, either give the plan token Logs Edit (it only runs for this repo's PRs; fork PRs get no secrets) or plan this root under `terraform-staging` with the apply token.
 
 ## Before the first merge
 1. **Zero Trust is set up** with a team domain and the One-time PIN login method, which the email allowlist uses.
