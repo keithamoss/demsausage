@@ -37,7 +37,8 @@ NGINX=<nginx service>
 - A16 and A27 merged into `staging`; A25 approved but not merged.
 - D4 PR 2 (#4747) merged and `infra/envs/staging` applied with its alias (`staging.` on staging's CloudFront, with the staging certificate). D6 PR 2 (#4752) reads `envs/staging`'s state, so its plan needs this first.
 - D6 PR 2's workflow line (`CLOUDFLARE_STAGING_RECORD_ID`) landed on `staging` before the rehearsal: any change to `terraform.yml` applies every staging-side root.
-- D6 PR 2 (the `staging.` record → staging CloudFront) open, with its plan re-run and reviewed: it shows only that record, imported or replaced ([`infra/cloudflare` README](../../infra/cloudflare/README.md#the-staging-flip-d6-pr-2-the-timed-rehearsal)).
+- The hand-made `staging.` record's id in `CLOUDFLARE_STAGING_RECORD_ID` (`GET /zones/$ZONE_ID/dns_records?name=staging.democracysausage.org`), and any other record on that name (such as an `AAAA`) deleted. Or leave the variable empty and delete the record by hand just before the merge.
+- D6 PR 2 (the `staging.` record → staging CloudFront) open, with its plan re-run and reviewed: it shows only that record, imported and updated in place (a replace means a gap of seconds) ([`infra/cloudflare` README](../../infra/cloudflare/README.md#the-staging-flip-d6-pr-2-the-timed-rehearsal)).
 - Staging's `PUBLISH_SINK=s3`, its bucket and key set on the Pi (`infra/envs/staging/README.md`), and `PUBLISH_TO_SINK=true` until A25.
 
 ### 1. Refresh staging from production and migrate
@@ -90,13 +91,17 @@ On the Pi:
 
 ### 4. The `staging.` flip, timed
 
-Merge D6 PR 2 into `staging`. Time from the merge to the end of `apply-cloudflare`, then to the first good response:
+Merge D6 PR 2 into `staging`. Record four times: the merge, `apply-cloudflare`'s start and end, and the first response from the new site through Access. They're the estimate for window step 9.
 
 ```
-curl -s -o /dev/null -w '%{http_code} %{time_total}\n' https://staging.democracysausage.org/
+curl -sI https://staging.democracysausage.org/ \
+  -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+  | grep -i '^HTTP\|^x-amz-cf-id'    # 200 with x-amz-cf-id: served by CloudFront
 ```
 
-Through Access, an unauthenticated request gets the Access login (a redirect), not a 5xx. If the plan showed a replace, expect a few seconds with no record.
+(The service token's values come from your shell's environment, never typed into a file.) If the plan showed a replace, expect a few seconds with no record.
+
+**Rollback: don't revert D6 PR 2.** The record is in Terraform's state, so a revert destroys it. Instead, in the Cloudflare dashboard edit `staging.` back to the CNAME to the Pi's tunnel, then run `terraform state rm cloudflare_dns_record.staging` in `infra/cloudflare` (from your laptop, with the state bucket) and fix the config forward.
 
 ### 5. The checks after, on `staging.`
 
