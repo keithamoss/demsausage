@@ -122,8 +122,18 @@ describe('published data fixtures', () => {
 
 		for (const election of elections) {
 			expect(Object.keys(election).sort()).toEqual(ELECTION_KEYS);
-			expect(Object.keys(election.files).sort()).toEqual(['cards', 'points']);
+			expect(Object.keys(election.files).sort()).toEqual(['cards', 'points', 'stats']);
 			expect(election.files.points).toBe(`/data/${election.id}/${election.version_folder}/points.json`);
+
+			// A federal election's stats cover Australia, its states and divisions; a state election's only the state.
+			if (election.files.stats !== null) {
+				expect(election.files.stats).toBe(`/data/${election.id}/${election.version_folder}/stats.json`);
+				const stats = await load<object>(election.files.stats);
+				loaded.add(election.files.stats);
+				expect(Object.keys(stats).sort()).toEqual(
+					election.is_federal ? ['australia', 'divisions', 'states'] : ['state'],
+				);
+			}
 			expect(election.version_folder).toMatch(new RegExp(`^v${election.published_version}-\\d{14}$`));
 			expect(election.polling_day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
