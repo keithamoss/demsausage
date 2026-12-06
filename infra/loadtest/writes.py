@@ -28,7 +28,7 @@ class StallSubmitter(HttpUser):
         # Locust turns off trust_env, so requests won't read REQUESTS_CA_BUNDLE
         # itself. Use it to trust the Pi's origin certificate; verify as normal
         # when it isn't set.
-        self.client.verify = os.environ.get("REQUESTS_CA_BUNDLE", True)
+        self.client.verify = os.environ.get("REQUESTS_CA_BUNDLE") or True
 
     @task
     def submit_stall(self) -> None:

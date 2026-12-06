@@ -12,7 +12,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | `envs/production/` | The production AWS stack (D8) | CI, on push to `production`, with `apply-production` and the `terraform-production` environment, after a reviewer approves |
 | `modules/` | Shared modules, not roots: `static_site` (buckets and CloudFront) and `vm_publisher_user` (the VM's publishing user), D4; `cloudfront_function` (D5) | With the roots that use them |
 | `cloudfront-function/` | The CloudFront Function's code, route table and unit tests (D5, [README](cloudfront-function/README.md)); built by `modules/cloudfront_function` | With the roots that use that module |
-| `loadtest-clone/` | A short-lived production-sized clone for the sizing load test (D11) | By hand: the **Load test clone** workflow applies it and destroys it in the same run ([README](loadtest-clone/README.md)) |
+| `loadtest-clone/` | A short-lived production-sized clone for the sizing load test (D11) | By hand: the **Load test clone** workflow applies it with `apply-staging` and the `terraform-staging` environment, and destroys it in the same run ([README](loadtest-clone/README.md)) |
 | `loadtest/` | Locust scripts for the load tests, not Terraform (D10, D11; [README](loadtest/README.md)) | Run by hand on staging, or by the **Load test clone** workflow |
 | `staging-checks/` | Not Terraform: D9's Cloudflare caching checks, run by hand at the rehearsal ([README](staging-checks/README.md)) | The maintainer |
 
