@@ -187,10 +187,20 @@ def publish_election_on_stall_status_change(sender, instance, created, **kwargs)
         return
 
     # A15: an approval sets the booth's has_approved_subs, which its card
-    # publishes, even when the approved stall changed nothing else.
-    if (
-        created is False
-        and instance.polling_place_id is not None
-        and instance.tracker.has_changed("status")
+    # publishes, even when the approved stall changed nothing else; so does
+    # moving or unlinking the stall (both booths are in the stall's election).
+    if created is False and (
+        (
+            instance.polling_place_id is not None
+            and instance.tracker.has_changed("status")
+        )
+        or instance.tracker.has_changed("polling_place_id")
     ):
+        queue_election_publish(instance.election_id)
+
+
+@receiver(post_delete, sender=Stalls)
+def publish_election_on_stall_delete(sender, instance, **kwargs):
+    # A15: a deleted stall no longer counts towards its booth's has_approved_subs.
+    if instance.polling_place_id is not None:
         queue_election_publish(instance.election_id)
