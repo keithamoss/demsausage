@@ -6,7 +6,7 @@ Status: **draft, 2026-12-06.** For the maintainer to review after the NSW review
 
 - **[Doc 15](15-serverless-public-site.md) is the design** and wins where this doc differs. Its §13 (post-NSW list) and §7 (platform) are the source for everything here; "round N" points to [the decision log](15-decision-log.md).
 - **[Doc 16](16-retiring-the-vm-sketch.md) is an advisory sketch** of retiring the VM. It's partly superseded: where it and doc 15 differ, doc 15 wins. Its details are used here only where doc 15 hasn't decided otherwise, and they're marked as recommendations, not decisions.
-- **Part C (the serverless write path) is planned in doc 23**, drafted separately. This doc treats it as a dependency and doesn't re-specify it.
+- **Part C (the serverless write path) is planned in [doc 23](23-part-c-issues-draft.md)**, drafted separately. This doc treats it as a dependency and doesn't re-specify it.
 - **This doc is the *how and when*** for the rest: database hosting, getting jobs and admin off the VM, and the post-NSW items that sequence with them. Each workstream lists issue-sized items (one line each, sized S, M or L) to expand later into issues in [doc 18](18-part-a-issues-draft.md)'s format.
 - **Decisions still needed are in §9**, each with a recommendation and its trade-off.
 
