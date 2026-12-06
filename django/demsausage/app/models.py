@@ -327,6 +327,27 @@ class PollingPlaceNoms(models.Model):
         indexes = [GinIndex(fields=["noms"])]
 
 
+# The fields the points and card files publish (publishing._point_feature() and
+# _card()); a change to any of them republishes the election (A15).
+PUBLISHED_NOMS_FIELDS = ("noms", "name", "description", "opening_hours", "website")
+PUBLISHED_BOOTH_FIELDS = (
+    "status",
+    "noms",
+    "name",
+    "premises",
+    "state",
+    "geom",
+    "address",
+    "divisions",
+    "entrance_desc",
+    "booth_info",
+    "wheelchair_access",
+    "wheelchair_access_description",
+    "chance_of_sausage",
+    "ec_id",
+)
+
+
 class PollingPlaces(models.Model):
     "Our information about each polling place sauced from the relevant Electoral Commission."
 
@@ -369,7 +390,8 @@ class PollingPlaces(models.Model):
     ec_id = models.IntegerField(null=True)
     internal_notes = models.TextField(blank=True)
 
-    tracker = FieldTracker(fields=["noms"])
+    # A15: tracks what the points and card files publish (signals.py).
+    tracker = FieldTracker(fields=PUBLISHED_BOOTH_FIELDS)
     objects = PollingPlacesManager()
 
     class Meta:
