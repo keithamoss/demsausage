@@ -38,17 +38,21 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
   - no rollback when an email fails: the stall is kept, and the failure is logged and alerted;
   - before a polling-place reload, the queue is drained and ingest paused (a runbook step).
 - **No store rebuild command** (maintainer, 6 Dec 2026); the table is protected instead (above).
+- **Front door: Lambda function URLs behind CloudFront** (maintainer, 6 Dec 2026). This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. The browser still talks only to Cloudflare, and Cloudflare to CloudFront with the secret header (round 150).
+- **Function tests: pytest with moto in CI** (maintainer, 6 Dec 2026), settling round 78.
+- **The notifier is invoked asynchronously** by the submit and edit functions (maintainer, 6 Dec 2026).
+- **Unofficial stalls keep today's emails** (maintainer, 6 Dec 2026; `send_stall_submitted_email()`, `get_booth_permalink()` and `get_edited_stall_promotion_html()` in `mailgun.py`). A stall with no booth shows the submitter's own `location_info` name and address, links to the election's map page, and its "edit received" email has no stall promotion. This is a deliberate exception to §6.1's "never from the request body", for stalls without a booth only.
 - Alarms that come with part C (post-NSW, round 155; §13): dead-letter, queue backlog, function errors and Turnstile failing open, to the current Discord channel (rounds 30, 155).
 
 **Open: questions for the maintainer** (answers go into the issues before they're created):
 1. ~~Ingest rules that change behaviour~~ **Answered** (maintainer, 6 Dec 2026): yes to all three; see "Decided".
 2. ~~Store rebuild command~~ **Answered** (maintainer, 6 Dec 2026): no; point-in-time recovery and `prevent_destroy` instead.
-3. **The write API's front door and hostname:** API Gateway on its own hostname is the example in §6.0a, "decided then". Which front door (API Gateway HTTP API or Lambda function URLs) and which hostname?
-4. **Function tests:** pytest with moto in CI, or straight against staging (round 78, "decided when part C starts")?
-5. **Who removes email and IP from the store after ingest?** §6.3 says the store drops them at ingest, and also that Django pushes nothing back. If Django's ingest does it, the VM's key needs `UpdateItem` on the table, a narrow exception. The answer also decides how the notifier knows whether the "edit received" email is Django's job (Django sends it once a stall is ingested, §6.3).
-6. **How is the notifier triggered?** Django is the queue's only consumer, so the notifier can't read the same SQS message. Doc 15 doesn't say (doc 09 had it on the queue). Options include the submit and edit functions invoking it asynchronously, or a second queue fed alongside the ingest queue.
-7. **Confirmation emails for unofficial stalls:** the notifier takes booth details from the published data by booth id, never from the request (§6.1). An unofficial stall has no booth. What should its confirmation email show?
-8. **Client IP and direct access:** the functions sit behind Cloudflare, so the visitor's IP comes from `CF-Connecting-IP` rather than the request context. Should the write API also refuse requests without a secret header from Cloudflare (the round 150 pattern used for CloudFront), so the rate-limit rule can't be bypassed by calling the API directly?
+3. ~~Front door~~ **Answered** (maintainer, 6 Dec 2026): Lambda function URLs behind CloudFront. **Still open:** the site's own distribution with path behaviours (same origin, no CORS preflight), or a separate hostname?
+4. ~~Function tests~~ **Answered** (maintainer, 6 Dec 2026): pytest with moto in CI.
+5. **Who removes email and IP from the store after ingest?** (Waits on the "Do links need the store?" decision.) §6.3 says the store drops them at ingest, and also that Django pushes nothing back. If Django's ingest does it, the VM's key needs `UpdateItem` on the table, a narrow exception. The answer also decides how the notifier knows whether the "edit received" email is Django's job (Django sends it once a stall is ingested, §6.3).
+6. ~~Notifier trigger~~ **Answered** (maintainer, 6 Dec 2026): invoked asynchronously by the submit and edit functions.
+7. ~~Unofficial stalls' emails~~ **Answered** (maintainer, 6 Dec 2026): today's behaviour; see "Decided".
+8. **Client IP and direct access, narrowed by question 3's answer:** with the functions behind CloudFront, the secret-header check (round 150) can cover the write paths too, and Origin Access Control on the function URLs stops direct calls. The visitor's IP then comes from `CF-Connecting-IP`, forwarded by CloudFront. Confirm both are wanted. One caveat to check: AWS documents that POST bodies sent through Origin Access Control to a function URL need the client to send a SHA-256 hash of the body (`x-amz-content-sha256`). Either the site sends that hash, or the write paths rely on the secret header without OAC.
 9. **Opt-out links already emailed:** NSW-era opt-out links point at `backend.`'s `/api/0.1/mail/opt_out/`. Is it fine that they stop working when that route is removed (as round 157 accepted at the switchover)?
 10. **Email provider at launch:** Mailgun (as for NSW), or SES if the post-NSW move has happened? The functions and Django must use the same one (§6.5). If SES, an extra issue is needed for its event logging (the "basic log pipeline") and the Mailgun webhook's replacement (§6.5, §13).
 11. **Shadow mode and the extended load test:** both are "if useful then" (§13). Keep them (C21, C23), or drop either?
@@ -70,7 +74,7 @@ The maintainer asked (6 Dec 2026) whether edit and opt-out links should rely on 
 - **Opt-out:** nothing. Doc 15's opt-out already only checks the signature and queues (§6.1), so the qualm doesn't apply to opt-outs under either option.
 - **Token read and edit:** the only real readers.
 - **Submit:** writes the stall so the token read can find it. Nothing else: there are no idempotency keys or per-IP limit in the first version (§6.4), and ingest is idempotent in Postgres. Doc 09's store uses (the Discord counter, idempotency, a per-IP limit) were all dropped (§12).
-- **Notifier:** possibly the email address, depending on questions 5 and 6.
+- **Notifier:** possibly the email address, depending on question 5. With the async invoke (question 6, answered), it can come in the payload instead.
 - **So (B) lets part C drop DynamoDB entirely,** as long as the notifier gets the address in its own payload rather than from the store. A later per-IP limit or idempotency keys (§13) would need storage again, but that can be added when they're built.
 
 **What (B) needs that doc 15 doesn't say:**
@@ -83,7 +87,7 @@ The maintainer asked (6 Dec 2026) whether edit and opt-out links should rely on 
 - **C11 (token read):** goes; the site reads the card file instead, with B5's existing code.
 - **C12:** checks the signature and its signed fields, then queues; no store update.
 - **C13:** unchanged.
-- **C14:** the email arrives in the payload, which fits an async invoke (question 6).
+- **C14:** the email arrives in the async invoke's payload (question 6, answered).
 - **C15:** question 5 disappears.
 - **C16:** Django always sends the "edit received" email.
 - **C18:** unchanged. **C19:** fills the form from the card, or blank with a note.
@@ -121,7 +125,7 @@ The maintainer asked (6 Dec 2026) whether edit and opt-out links should rely on 
 - No personal data in logs, Sentry events, test fixtures or commits: no emails, IPs, tokens or signatures. Synthetic data only (round 139).
 - Turnstile uses Cloudflare's published test keys in dev and CI (round 29).
 - Agents never apply Terraform or hold AWS, Cloudflare or SSM credentials. Secret values are set by the maintainer, never in Terraform state or the repo (round 150 pattern).
-- Function tests follow question 4's answer. Until it's answered, write them so they run in CI without AWS.
+- Function tests use **pytest with moto in CI** (maintainer, 6 Dec 2026), with no AWS access.
 - Where behaviour changes, update `ARCHITECTURE.md` and the runbook in the same PR.
 
 ---
@@ -387,13 +391,13 @@ Shortest path to the definition of done (no public request reaches the VM), star
   - the visitor's IP from the Cloudflare header (question 8);
   - read the published election data (`data/elections.json`, points and cards) from the data bucket, cached briefly.
 - A GitHub Actions workflow: on `serverless/` or `shared/` changes, test; on push to `staging` or `production`, build and push to that environment's ECR repository with its own OIDC role (written here, trusted only from its branch; the maintainer applies the role change in `infra/bootstrap` as for D1).
-- Test setup per question 4.
+- Test setup: pytest with moto, in the CI workflow above.
 
 **Don't:** write the functions' logic (C10-C14).
 
 **Acceptance:** the workflow builds the image on a PR; a hello-world handler passes a local invoke test; Sentry scrubbing has a test.
 
-**Ready when:** C1 merged; question 4 answered.
+**Ready when:** C1 merged.
 
 **Suggested agent:** Claude.
 
@@ -403,32 +407,33 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 ---
 
-## C8. Terraform: functions, API front door and IAM
+## C8. Terraform: functions, function URLs behind CloudFront, and IAM
 
-**Goal:** the functions running on staging behind the write API (doc 15 §6.0a, §7.1).
+**Goal:** the functions running on staging as function URLs behind CloudFront (maintainer, 6 Dec 2026).
 
 **Do:**
 - Five Lambda functions from C7's images, each with its own least-privilege role:
   - submit and edit: put/update on the table, send to the queue, read the data bucket, read their SSM parameters;
   - token read: get on the table, read the HMAC key;
   - opt-out: send to the queue, read the HMAC key;
-  - notifier: per question 6, read the table, the data bucket and the Mailgun key.
-- The front door and routes for submit, token read, edit and opt-out, per question 3, with CORS for the site's origin only (as today, round 13).
+  - submit and edit also get `lambda:InvokeFunction` on the notifier only;
+  - notifier: read the table, the data bucket and the Mailgun key. Its async invocations get a failure destination (an SQS queue or SNS topic) after Lambda's built-in retries, so a lost email is visible (C20's function-error alarm covers it).
+- **Function URLs** for submit, token read, edit and opt-out (not the notifier), as origins of CloudFront behaviours for the write paths, per question 3's remaining part. Origin Access Control, or the secret header alone, per question 8. CORS for the site's origin only (as today, round 13) if the write paths end up on a separate hostname. The behaviours forward the body, `CF-Connecting-IP` and the Turnstile token, and never cache.
 - Provisioned concurrency on submit as a variable, default 0 (rounds 79-80).
-- Throttling or reserved concurrency only if the front door needs it to protect the email provider (say which in the PR).
+- Reserved concurrency only if it's needed to protect the email provider (say which in the PR).
 - CloudWatch log groups with no expiry (round 81).
 
 **Don't:** add WAF (§6.4, doc 09 §11); add a VPC (§7.2); put Cloudflare records here (C9; round 158).
 
 **Acceptance:** PR plan clean; IAM policies shown in the PR; after the maintainer sets the secrets and the apply runs, each route answers on staging.
 
-**Ready when:** C6 and C7 merged; question 3 answered.
+**Ready when:** C6 and C7 merged; questions 3 (remaining part) and 8 answered.
 
 **Suggested agent:** Claude.
 
 **Estimate:** M.
 
-**Refs:** doc 15 §6.0a, §6.6, §7.1, §7.2; rounds 56, 78-81.
+**Refs:** doc 15 §6.0a, §6.6, §7.1, §7.2; rounds 56, 78-81, 150; doc 16 §2 (OAC on the function URL).
 
 ---
 
@@ -439,9 +444,9 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Where:** `infra/cloudflare/main.tf` (the one rate-limit rule, every record, the certificates); `infra/cloudfront-function/index.js` (`APP_SHAPES`, which has `/edit-stall` routes today).
 
 **Do:**
-- In `infra/cloudflare`: the write API's DNS record (proxied) and, if the front door needs one, its certificate (round 158: certificates live in this root); Turnstile widgets for the staging and production hostnames (managed mode, round 18), the site keys as outputs, the secrets passed to SSM by the maintainer.
+- In `infra/cloudflare`: if question 3 picks a separate hostname, its DNS record (proxied) and certificate (round 158: certificates live in this root). On the site's own hostname, no new record is needed; Turnstile widgets for the staging and production hostnames (managed mode, round 18), the site keys as outputs, the secrets passed to SSM by the maintainer.
 - **The rate-limit rule:** add the functions' submit, edit and opt-out paths, keeping today's `backend.` paths until C26. The rule can match only paths, not hostnames (round 158), so choose the functions' paths so they don't match admin triage paths. 5 per 10 s per IP stays (round 159).
-- If question 8 says so, the secret header for the write API, generated as for CloudFront (round 150).
+- Make sure the secret-header check (round 150) covers the write paths, per question 8.
 - **CloudFront Function:** add `/edit/:` and `/opt-out/:` to the app routes; keep `/edit-stall` until C26. Unit tests.
 - Rule changes roll out by hostname where the rule allows (§7.4).
 
@@ -468,7 +473,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Validate against C2's schema.
 - Reject a hidden or finished election (the open rule from C1, on the published election data), and run-out or red-cross tip-offs outside polling day in the state's time zone (§6.2). `TIPOFF_RUN_OUT` forces `noms.run_out`.
 - Assign a ULID (C1). Write the stall to the store (fields, email, IP, timestamp), then send the full message to the queue (§6.3). If the queue write fails, the request fails.
-- Hand off to the notifier per question 6.
+- Invoke the notifier asynchronously with what the email needs, address included (maintainer, 6 Dec 2026). A failed invoke call fails the request; a failed email doesn't.
 - Return the same success and error shapes the site handles today (201 with an empty body; 400 with the error).
 
 **Don't:** add a per-IP limit or idempotency keys (§6.4); ping Discord (§14).
@@ -516,7 +521,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Reject edits to run-out and red-cross tip-offs and to finished elections.
 - Validate the edit against C2's edit schema: text fields only, never email, location or booth.
 - Update the store and send the edit message (with its timestamp, which becomes `owner_edit_timestamp`) to the queue.
-- Hand off to the notifier for the "edit received" email per questions 5 and 6.
+- Invoke the notifier asynchronously for the "edit received" email (maintainer, 6 Dec 2026). Which address it uses, and whether Django sends it instead, waits on question 5.
 
 **Don't:** check versions or handle conflicts (§14).
 
@@ -558,8 +563,9 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Goal:** the submitter gets their confirmation email, with the edit link, straight away (doc 15 §6.1, §6.5).
 
 **Do:**
-- Triggered per question 6.
-- Booth name, address and state from the **published data by booth id** (points file, then the card), never from the request body. Unofficial stalls per question 7.
+- Invoked asynchronously by the submit and edit functions (maintainer, 6 Dec 2026); after Lambda's retries, failures go to C8's failure destination.
+- Booth name, address and state from the **published data by booth id** (points file, then the card), never from the request body.
+- **Stalls with no booth keep today's emails** (maintainer, 6 Dec 2026): the submitter's own `location_info` name and address, a link to the election's map page (as `get_booth_permalink()` does), and no stall promotion in the "edit received" email (as `get_edited_stall_promotion_html()`).
 - Render with C4 (C5's wording once merged), make the edit link with C3, send with the provider per question 10, with an HTTP timeout. On staging, send only to A10's allowlist.
 - The "edit received" email for a stall not yet ingested (§6.3; question 5).
 - **Email-only pause switch** (§6.6): a flag in a small config file in storage, read with about 30 s caching; a Django management command (`--json`) flips it. Submissions keep being accepted.
@@ -569,7 +575,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** golden-file tests of the sent body for an owner and a tip-off; a test that request-body booth fields are ignored; pause switch tests.
 
-**Ready when:** C4 and C10 merged; questions 6, 7 and 10 answered.
+**Ready when:** C4 and C10 merged; question 10 answered.
 
 **Suggested agent:** Claude.
 
