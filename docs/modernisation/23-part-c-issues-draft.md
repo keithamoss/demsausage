@@ -2,7 +2,7 @@
 
 Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are created. Once agreed, each becomes a GitHub issue with the label **part-c**, under a milestone for the federal election (the NSW 2027 milestone only if part C is pulled into NSW).
 
-**Scope.** Part C replaces Django's public stall endpoints with Python functions on AWS behind Cloudflare: submit, token read, edit, opt-out and a notifier, writing to a DynamoDB stall store and an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). It's a **stretch for NSW** (built for NSW only if parts A and B finish early, rounds 45, 139) and **must land before the next federal election** (round 95). **There's no date:** NSW is expected to be the only election in 2027 (maintainer, 2026-12-06), which replaces doc 15 §13's "possibly from August 2027". The managed election-period database, which must also land before the federal election, is not part C and isn't covered here.
+**Scope.** Part C replaces Django's public stall endpoints with Python functions on AWS behind Cloudflare: submit, read, edit, opt-out and a notifier, writing each stall's current details to a private S3 bucket of edit files and its messages to an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). It's a **stretch for NSW** (built for NSW only if parts A and B finish early, rounds 45, 139) and **must land before the next federal election** (round 95). **There's no date:** NSW is expected to be the only election in 2027 (maintainer, 2026-12-06), which replaces doc 15 §13's "possibly from August 2027". The managed election-period database, which must also land before the federal election, is not part C and isn't covered here.
 
 **Priority and definition of done (maintainer, 2026-12-06):** after NSW, the small block comes first ([doc 24](24-post-nsw-hosting-plan.md) step 1), then part C as the **first major item** (doc 24 step 2). It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. In practice that's C25 (the site writes to the functions in production) followed by C26 (`backend.` and Django's public stall endpoints removed). The order below is the shortest path to that. [Doc 24](24-post-nsw-hosting-plan.md)'s plan, written alongside this one, uses the same milestone; keep the two consistent.
 
@@ -20,10 +20,10 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 ## Decided and open
 
 **Decided (doc 15, with rounds):**
-- Five Python functions: submit, token read, edit, opt-out, notifier (§6.1; round 32). Container images in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 on submit around polling day, a Terraform variable flipped by PR (rounds 79-80).
-- DynamoDB stall store keyed by ULID, protected with point-in-time recovery and `prevent_destroy` (maintainer, 6 Dec 2026, replacing round 36's no backups; but see "Do links need the store?" below); SQS queue plus a dead-letter queue, 14 days' retention on both (round 31); full-payload messages (round 19); exact schema-version match, anything else to the dead-letter queue (round 23).
+- Five Python functions: submit, read (doc 15's token read, now reading the edit file), edit, opt-out, notifier (§6.1; round 32). Container images in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 on submit around polling day, a Terraform variable flipped by PR (rounds 79-80).
+- **No DynamoDB: edit files in S3** (maintainer, 6 Dec 2026; see "Edit files in S3" below). SQS queue plus a dead-letter queue, 14 days' retention on both (round 31); full-payload messages (round 19); exact schema-version match, anything else to the dead-letter queue (round 23).
 - **Django on the VM pulls from the queue** (round 48), long-polling, within seconds (round 17). Fallbacks only if that fails: an IPv6 Lambda in a no-NAT VPC, or Hyperdrive through Cloudflare Tunnel (§7.2).
-- **Postgres owns status and booth after ingest;** Django pushes nothing back to the store (round 8). The store drops email and IP after ingest and keeps non-PII fields until the election ends (round 26). The submitter's IP is kept in Postgres history only (round 19).
+- **Postgres owns status and booth after ingest;** Django never writes or syncs the edit files (round 8). The files never hold email or IP, so nothing needs dropping after ingest (round 26 moot). The submitter's IP is kept in Postgres history only (round 19).
 - One **hand-written JSON Schema** with a field allow-list, used by the form, the functions and ingest, with contract tests (round 32). Submit is tightened to the stricter noms rules (round 32).
 - **ULID public ids;** links signed with a **separate HMAC key**; `secrets.token_urlsafe(16)` tokens; `hmac.compare_digest` (rounds 8-9). Edit links on `/edit/{ulid}#t=...&s=...` (round 19), opt-out on `/opt-out/{ulid}#t=...&s=...` (round 20), tokens in the fragment (round 65). Edit links expire when the election ends; opt-out links never do.
 - **Turnstile** on submit and edit (rounds 7, 10), managed mode (round 18), token fetched on Submit, a retry message and no email fallback, failures counted in Sentry (round 35). Fails closed on a bad token, open with a flag if Cloudflare is unreachable (doc 09 §10.3). Test keys in dev and CI (round 29). The Cloudflare rate-limit rule stays on all year (round 159). **No in-function per-IP limit or idempotency keys** in the first version (§6.4).
@@ -32,12 +32,12 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 - **Discord:** one ping per ingest batch from Django, with the pending count from Postgres (rounds 8, 39).
 - Shared package `shared/demsausage_core/` with its own `pyproject.toml` and no Django imports (round 84). Django and the functions on one Python version: A2 lands before or with part C (rounds 78, 116, 155).
 - Secrets in SSM Parameter Store (round 40). Function logs in CloudWatch, no expiry until post-NSW log tiering (rounds 40, 81). Sentry without default PII, stripping `t` and `s` (§6.6).
-- Old edit links, and edit links for stalls submitted before part C, break; no backfill into the store (rounds 8, 37). No rollback to Django's public endpoints (§14).
+- Old edit links, and edit links for stalls submitted before part C, break; no edit files are backfilled (rounds 8, 37). No rollback to Django's public endpoints (§14).
 - **Ingest rules** (maintainer, 6 Dec 2026, confirming §6.3a):
   - ingest rejects a booth that isn't ACTIVE or is in another election; archived booth ids go to the dead-letter queue;
   - no rollback when an email fails: the stall is kept, and the failure is logged and alerted;
   - before a polling-place reload, the queue is drained and ingest paused (a runbook step).
-- **No store rebuild command** (maintainer, 6 Dec 2026); the table is protected instead (above).
+- **No rebuild command** (maintainer, 6 Dec 2026); the edit bucket's versioning is the backup.
 - **Front door: Lambda function URLs behind CloudFront** (maintainer, 6 Dec 2026). This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. The browser still talks only to Cloudflare, and Cloudflare to CloudFront with the secret header (round 150).
 - **Function tests: pytest with moto in CI** (maintainer, 6 Dec 2026), settling round 78.
 - **The notifier is invoked asynchronously** by the submit and edit functions (maintainer, 6 Dec 2026).
@@ -53,10 +53,10 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 
 **Open: questions for the maintainer** (answers go into the issues before they're created):
 1. ~~Ingest rules that change behaviour~~ **Answered** (maintainer, 6 Dec 2026): yes to all three; see "Decided".
-2. ~~Store rebuild command~~ **Answered** (maintainer, 6 Dec 2026): no; point-in-time recovery and `prevent_destroy` instead.
+2. ~~Store rebuild command~~ **Answered** (maintainer, 6 Dec 2026): no. With edit files in S3, the bucket's versioning is the backup.
 3. ~~Front door~~ **Answered** (maintainer, 6 Dec 2026): Lambda function URLs behind CloudFront. **Still open:** the site's own distribution with path behaviours (same origin, no CORS preflight), or a separate hostname?
 4. ~~Function tests~~ **Answered** (maintainer, 6 Dec 2026): pytest with moto in CI.
-5. **Who removes email and IP from the store after ingest?** (Waits on the "Do links need the store?" decision.) §6.3 says the store drops them at ingest, and also that Django pushes nothing back. If Django's ingest does it, the VM's key needs `UpdateItem` on the table, a narrow exception. The answer also decides how the notifier knows whether the "edit received" email is Django's job (Django sends it once a stall is ingested, §6.3).
+5. ~~Who removes email and IP from the store~~ **Moot** (maintainer, 6 Dec 2026): there's no store, and the edit files never hold email or IP.
 6. ~~Notifier trigger~~ **Answered** (maintainer, 6 Dec 2026): invoked asynchronously by the submit and edit functions.
 7. ~~Unofficial stalls' emails~~ **Answered** (maintainer, 6 Dec 2026): today's behaviour; see "Decided".
 8. ~~Client IP and direct access~~ **Answered** (maintainer, 6 Dec 2026): a secret header from Cloudflare, checked by the functions; see "Decided".
@@ -69,58 +69,29 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 
 ---
 
-## Do links need the store? (for decision; the issues aren't changed yet)
+## Edit files in S3 (decided, maintainer, 6 Dec 2026)
 
-The maintainer asked (6 Dec 2026) whether edit and opt-out links should rely on the DynamoDB store at all.
+Two options were compared: doc 15's DynamoDB store, and stateless links pre-filled from the published card. The maintainer chose a third, **edit files in S3**:
+- **No DynamoDB.** The submit function writes `{ulid}.json` to a **separate private S3 bucket**: the stall's details as the submitter sent them, with no email or IP. Then it queues the message. The file is written first; if queueing fails, the request fails (an orphan file is harmless).
+- **Edits:** the edit function checks its up-front rules, overwrites the file, then queues. Last write wins.
+- **Rule:** an edit link always shows the stall's current details, meaning the latest the submitter sent. Old links show the current file too, because the link carries only the ULID.
+- **A small read function** (replacing doc 15's token read) checks the HMAC signature and returns the file. **Django never writes or syncs the file**, and sends nothing back.
+- **The bucket:**
+  - versioning, which is the backup;
+  - a lifecycle rule deleting files a few weeks after the election ends;
+  - private, with no CloudFront access;
+  - IAM limited to `PutObject` for submit and edit, and `GetObject` for read.
+- **Signed into the link:** the ULID, election id, state and `submitter_type`, so the edit function refuses finished elections and run-out or red-cross tip-offs up front. On `claude/nsw-trial`, the edit serializer makes `polling_place`, `election`, `location_info` and `submitter_type` read-only, and `update_and_resubmit` refuses only those two cases. So ingest has no edit-rejection path.
+- **Email:** the notifier gets the address in its async-invoke payload from submit. Edits carry no address (it isn't editable or in the file), so Django sends the "edit received" email when it ingests the edit.
+- **Accepted gap:** changes an admin makes to stall details aren't reflected in the file. admin-redesign has no stall-detail edit today. A "resync edit files for active elections" admin button is a possible later item, not an issue here.
 
-**(A) Doc 15's design:** the token read function fills the edit form from the store; the edit function updates the store and queues the edit. The store has point-in-time recovery.
-
-**(B) Stateless links:** the HMAC token signs the ULID (in the fragment, as doc 15 says), verified with no lookup. Edits and opt-outs go to SQS, and Django re-checks them at ingest. The edit form is filled from the published card for approved stalls, and blank with a note for pending ones. Revocation is by ingest-side checks or rotating the key.
-
-**What uses the store today (doc 15 §6.0a-§6.6, doc 09):**
-- **Opt-out:** nothing. Doc 15's opt-out already only checks the signature and queues (§6.1), so the qualm doesn't apply to opt-outs under either option.
-- **Token read and edit:** the only real readers.
-- **Submit:** writes the stall so the token read can find it. Nothing else: there are no idempotency keys or per-IP limit in the first version (§6.4), and ingest is idempotent in Postgres. Doc 09's store uses (the Discord counter, idempotency, a per-IP limit) were all dropped (§12).
-- **Notifier:** possibly the email address, depending on question 5. With the async invoke (question 6, answered), it can come in the payload instead.
-- **So (B) lets part C drop DynamoDB entirely,** as long as the notifier gets the address in its own payload rather than from the store. A later per-IP limit or idempotency keys (§13) would need storage again, but that can be added when they're built.
-
-**What (B) needs that doc 15 doesn't say:**
-- **The booth id in the signed link.** The page needs it to find the card, and no ULID-to-booth lookup is published (round 154).
-- **The election id and `submitter_type` signed in too,** so the edit function can still refuse finished elections and run-out or red-cross tip-offs up front, rather than Django rejecting them silently later.
-
-**Effect on the issues:**
-- **C6:** no DynamoDB, so no PITR, `prevent_destroy` or expiry.
-- **C10:** submit only queues and hands off to the notifier.
-- **C11 (token read):** goes; the site reads the card file instead, with B5's existing code.
-- **C12:** checks the signature and its signed fields, then queues; no store update.
-- **C13:** unchanged.
-- **C14:** the email arrives in the async invoke's payload (question 6, answered).
-- **C15:** question 5 disappears.
-- **C16:** Django always sends the "edit received" email.
-- **C18:** unchanged. **C19:** fills the form from the card, or blank with a note.
-- **Net:** 25 issues instead of 26, and smaller C6, C10 and C12.
-
-**Privacy:** (B) holds email and IP only in SQS until ingest (up to 14 days in an outage) and in the notifier's request. (A) also keeps them in the store until ingest, plus PITR copies for its retention window, and needs question 5's clean-up.
-
-**Cost:** negligible either way at this volume. (B) is one fewer service to run, alarm and grant IAM on.
-
-**Failure modes:**
-- **(A):** loss or corruption of the store (PITR mitigates; edit links open empty until restored); email and IP in two places; the clean-up after ingest (question 5).
-- **(B):**
-  - Pending stalls can't be pre-filled, so the submitter retypes the form. That's mostly the short window before an admin triages, but during an outage it's the whole outage.
-  - An approved stall's card shows the booth's merged noms, which may include other submitters' tip-offs, not only this stall's own text.
-  - Edits that ingest rejects are only seen in the dead-letter queue and admin, not by the submitter.
-  - The "edit received" email waits for Django during an outage.
-  - The key protects every live link at once. Rotating it breaks them all, and so does a leak.
-
-**Rounds (B) would change:**
-- Round 8, "editing works during an outage from the store": edits are still accepted, but not pre-filled for pending stalls.
-- Round 26, "dropped from the store after ingest": moot.
-- Round 36 and today's PITR decision: moot.
-- Doc 15 §6.1 (token read), §6.3 (the store owns a stall until ingest; the notifier's "edit received" email), §7.1 (DynamoDB in Hybrid 1), and doc 21 §7's diagram.
-- Rounds 9, 19, 20 and 65 (separate key, link paths, fragment tokens) stand.
-
-**Recommendation: (B),** with the booth id, election id and `submitter_type` signed into the link. The store exists only to pre-fill a form. It's a second copy of personal data, an extra AWS service, and the reason for two open questions (5, part of 6) and a backup decision. The real cost is a blank form for pending stalls, which an outage makes longer, and a pre-fill that shows the booth's published noms rather than the stall's own text. If pre-filling pending stalls matters more than dropping a service, keep (A) with PITR as decided.
+**Rounds and earlier decisions this changes:**
+- Round 8: editing still works during an outage, now from the file.
+- Round 26: the "drop email and IP after ingest" step is moot; the file never holds them.
+- Round 36 and today's earlier PITR and `prevent_destroy` decision: replaced by bucket versioning.
+- Doc 15 §6.1 (token read becomes the read function), §6.3 (the store owns a stall until ingest; the notifier's "edit received" email before ingest) and §7.1 (DynamoDB in Hybrid 1).
+- Doc 21 §7's diagram.
+- Question 5 is moot.
 
 ---
 
@@ -147,13 +118,13 @@ flowchart LR
   C1 --> C3[C3 signed links]
   C1 --> C4[C4 email rendering]
   C4 --> C5[C5 email wording]
-  C6[C6 TF store and queues] --> C8[C8 TF functions and API]
+  C6[C6 TF edit bucket and queues] --> C8[C8 TF functions and API]
   C7[C7 function skeleton and build] --> C8
   C8 --> C9[C9 Cloudflare and edge]
   C2 --> C10[C10 submit]
   C3 --> C10
   C7 --> C10
-  C10 --> C11[C11 token read]
+  C10 --> C11[C11 read function]
   C10 --> C12[C12 edit]
   C3 --> C13[C13 opt-out]
   C7 --> C13
@@ -286,8 +257,8 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Where:** `make_confirmation_hash()` and `signatures_match()` in `app/sausage/mailgun.py` (today `HMAC-SHA256(SECRET_KEY, f"{stall_id}{token}")`); `create_stall_edit_url()` in the same file.
 
 **Do:**
-- In the package: make a token (`secrets.token_urlsafe(16)`), sign HMAC-SHA256 over the ULID, the token and the stall's election id, base64url; check with `hmac.compare_digest`.
-- Build the two URLs: `/edit/{ulid}#t={token}&s={signature}` and `/opt-out/{ulid}#t={token}&s={signature}` on the public domain.
+- In the package: make a token (`secrets.token_urlsafe(16)`), sign HMAC-SHA256 over the ULID, the token, the stall's election id, its state and its `submitter_type` (maintainer, 6 Dec 2026), base64url; check with `hmac.compare_digest`.
+- Build the two URLs: `/edit/{ulid}#t={token}&s={signature}` and `/opt-out/{ulid}#t={token}&s={signature}` on the public domain. The election id, state and `submitter_type` travel in the fragment too (short names chosen in the PR), so the functions can check them without a lookup.
 - The key is passed in by the caller (from SSM in the functions, from Django's secrets env file for Django). A test-vector file in `shared/test-vectors/` pins signatures for given inputs.
 - Expiry isn't in the link: callers check whether the signed election has finished (C11, C12). Opt-out links never expire.
 
@@ -354,7 +325,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 ---
 
-## C6. Terraform: stall store, queues, ECR and the VM's queue access
+## C6. Terraform: edit bucket, queues, ECR and the VM's queue access
 
 **Goal:** the storage part C writes to, per environment (doc 15 §6.3, §6.6, §7.4).
 
@@ -362,7 +333,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - A module used by both env roots:
-  - **DynamoDB** table keyed by ULID (say the capacity mode in the PR), **point-in-time recovery on, and `prevent_destroy`** (maintainer, 6 Dec 2026). An item expiry so non-PII fields go once the election has ended (§6.3; say the mechanism in the PR, for example a TTL attribute).
+  - **The edit bucket** (maintainer, 6 Dec 2026): a separate private S3 bucket for `{ulid}.json` files, with Block Public Access, no CloudFront access, versioning (the backup), and a lifecycle rule deleting files, old versions included, a few weeks after the election ends (say the mechanism in the PR, for example the election id as an object tag or key prefix).
   - **SQS** standard queue (§6.3a's ordering rules assume it) and a **dead-letter queue**, both with 14 days' retention (round 31), and a redrive policy.
   - An **ECR** repository with a lifecycle rule keeping the last ~10 images (round 79).
   - **SSM** parameter names (SecureString) for the HMAC key, the Mailgun key and the Turnstile secret, with placeholder values that Terraform ignores afterwards; the maintainer sets the real ones (round 40).
@@ -417,12 +388,12 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - Five Lambda functions from C7's images, each with its own least-privilege role:
-  - submit and edit: put/update on the table, send to the queue, read the data bucket, read their SSM parameters (the secret header's included);
-  - token read: get on the table, read the HMAC key;
+  - submit and edit: `PutObject` on the edit bucket, send to the queue, read the data bucket, read their SSM parameters (the secret header's included);
+  - read: `GetObject` on the edit bucket, read the HMAC key;
   - opt-out: send to the queue, read the HMAC key;
   - submit and edit also get `lambda:InvokeFunction` on the notifier only;
-  - notifier: read the table, the data bucket and the Mailgun key (Mailgun at launch). Its async invocations get a failure destination (an SQS queue or SNS topic) after Lambda's built-in retries, so a lost email is visible (C20's function-error alarm covers it).
-- **Function URLs** for submit, token read, edit and opt-out (not the notifier), as origins of CloudFront behaviours for the write paths, per question 3's remaining part. The functions check the secret header (C7), so Origin Access Control isn't needed, which avoids its body-hash requirement for POSTs. CORS for the site's origin only (as today, round 13) if the write paths end up on a separate hostname. The behaviours forward the body, the secret header, `CF-Connecting-IP` and the Turnstile token, and never cache.
+  - notifier: read the data bucket and the Mailgun key (Mailgun at launch). Its async invocations get a failure destination (an SQS queue or SNS topic) after Lambda's built-in retries, so a lost email is visible (C20's function-error alarm covers it).
+- **Function URLs** for submit, read, edit and opt-out (not the notifier), as origins of CloudFront behaviours for the write paths, per question 3's remaining part. The functions check the secret header (C7), so Origin Access Control isn't needed, which avoids its body-hash requirement for POSTs. CORS for the site's origin only (as today, round 13) if the write paths end up on a separate hostname. The behaviours forward the body, the secret header, `CF-Connecting-IP` and the Turnstile token, and never cache.
 - Provisioned concurrency on submit as a variable, default 0 (rounds 79-80).
 - Reserved concurrency only if it's needed to protect the email provider (say which in the PR).
 - CloudWatch log groups with no expiry (round 81).
@@ -476,13 +447,13 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Verify the Turnstile token with `siteverify`: reject a missing or invalid token; if Cloudflare is unreachable or times out (about 2 s), accept with a `captcha_unverified` flag and report to Sentry (doc 09 §10.3). Put this in a helper the edit function reuses.
 - Validate against C2's schema.
 - Reject a hidden or finished election (the open rule from C1, on the published election data), and run-out or red-cross tip-offs outside polling day in the state's time zone (§6.2). `TIPOFF_RUN_OUT` forces `noms.run_out`.
-- Assign a ULID (C1). Write the stall to the store (fields, email, IP, timestamp), then send the full message to the queue (§6.3). If the queue write fails, the request fails.
+- Assign a ULID (C1). Write `{ulid}.json` to the edit bucket (the stall's details, no email or IP), then send the full message to the queue (§6.3). If the queue write fails, the request fails; the orphan file is harmless (maintainer, 6 Dec 2026).
 - Invoke the notifier asynchronously with what the email needs, address included (maintainer, 6 Dec 2026). A failed invoke call fails the request; a failed email doesn't.
 - Return the same success and error shapes the site handles today (201 with an empty body; 400 with the error).
 
 **Don't:** add a per-IP limit or idempotency keys (§6.4); ping Discord (§14).
 
-**Acceptance:** every C2 contract fixture gets the expected result; tests for each tip-off rule, a finished election, each Turnstile outcome, and a queue failure.
+**Acceptance:** every C2 contract fixture gets the expected result; tests for each tip-off rule, a finished election, each Turnstile outcome, a queue failure, and that the file holds no email or IP.
 
 **Ready when:** C2, C3 and C7 merged.
 
@@ -494,17 +465,17 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 ---
 
-## C11. Token read function
+## C11. Read function
 
-**Goal:** the edit page loads a stall from the store with a valid link (doc 15 §6.1).
+**Goal:** the edit page shows the stall's current details from its edit file (maintainer, 6 Dec 2026).
 
 **Do:**
 - Check the signature (C3) with the secret only, no database.
-- Refuse once the stall's election has finished (the open rule on published data), with today's "election has finished" message and status (418 today, `StallsViewSet.retrieve()`).
-- Return the stall's non-PII fields from the store. Never email or IP.
-- A missing stall (submitted before part C, or the store lost) returns a clear not-found.
+- Refuse once the signed election has finished (the open rule on published data), with today's "election has finished" message and status (418 today, `StallsViewSet.retrieve()`).
+- Return `{ulid}.json` from the edit bucket: the latest details the submitter sent. Old links get the current file too.
+- A missing file (a stall submitted before part C, or an expired one) returns a clear not-found.
 
-**Acceptance:** tests for a good link, a bad signature, a finished election, a missing stall, and that no email or IP is returned.
+**Acceptance:** tests for a good link, a bad signature, a finished election, a missing file, and an old link getting the latest file.
 
 **Ready when:** C10 merged.
 
@@ -512,7 +483,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Estimate:** S.
 
-**Refs:** doc 15 §6.1, §6.3, §6.4.
+**Refs:** doc 15 §6.1, §6.4; maintainer, 6 Dec 2026 (edit files in S3).
 
 ---
 
@@ -522,10 +493,10 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - Check Turnstile (C10's helper) and the signature.
-- Reject edits to run-out and red-cross tip-offs and to finished elections.
+- Reject edits to run-out and red-cross tip-offs and to finished elections, from the signed `submitter_type`, election and state.
 - Validate the edit against C2's edit schema: text fields only, never email, location or booth.
-- Update the store and send the edit message (with its timestamp, which becomes `owner_edit_timestamp`) to the queue.
-- Invoke the notifier asynchronously for the "edit received" email (maintainer, 6 Dec 2026). Which address it uses, and whether Django sends it instead, waits on question 5.
+- Overwrite `{ulid}.json` with the edited details, then send the edit message (with its timestamp, which becomes `owner_edit_timestamp`) to the queue. Last write wins (maintainer, 6 Dec 2026). The function can't read the file, so the request carries the whole form; fields an edit can't change are only ever shown back to the link holder, and ingest ignores them.
+- No email here: edits carry no address, so Django sends the "edit received" email at ingest (C16).
 
 **Don't:** check versions or handle conflicts (§14).
 
@@ -571,7 +542,6 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Booth name, address and state from the **published data by booth id** (points file, then the card), never from the request body.
 - **Stalls with no booth keep today's emails** (maintainer, 6 Dec 2026): the submitter's own `location_info` name and address, a link to the election's map page (as `get_booth_permalink()` does), and no stall promotion in the "edit received" email (as `get_edited_stall_promotion_html()`).
 - Render with C4 (C5's wording once merged), make the edit link with C3, send with Mailgun (maintainer, 6 Dec 2026), with an HTTP timeout. On staging, send only to A10's allowlist.
-- The "edit received" email for a stall not yet ingested (§6.3; question 5).
 - **Email-only pause switch** (§6.6): a flag in a small config file in storage, read with about 30 s caching; a Django management command (`--json`) flips it. Submissions keep being accepted.
 - Failures go to Sentry, without the address.
 
@@ -603,14 +573,13 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - **Booth checks** (maintainer, 6 Dec 2026): the polling place must be ACTIVE and in the stall's election; otherwise the message goes to the dead-letter queue with the reason.
 - **Opt-outs** set `mail_confirmed = False`, as today.
 - **Discord: one ping per batch** (up to 10 stalls) with the batch size and the pending count from Postgres, with a timeout; suppress the per-row signal ping during ingest.
-- Removing email and IP from the store per question 5.
 - **Email failures don't roll back** (maintainer, 6 Dec 2026): keep the stall, log the failure and send it to Sentry so it alerts.
 
 **Don't:** re-apply the "polling places loaded" check using ingest-time state (§6.3a); send the confirmation email (the notifier's).
 
 **Acceptance:** every C2 fixture gets the same accept or reject result as the functions; tests for idempotency, an unknown schema version, history IP, the timestamps, one Discord call per batch.
 
-**Ready when:** C2 merged; question 5 answered.
+**Ready when:** C2 merged.
 
 **Suggested agent:** Claude.
 
@@ -628,7 +597,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Retry (fail the message) when the stall isn't there yet; ignore an edit older than the stored `owner_edit_timestamp` (§6.3a).
 - Set `owner_edit_timestamp` from the message.
 - Write only the text fields: never status, triage fields, `polling_place` or `location_info`. Reset an Approved or Declined stall to Pending (today's rule), so an admin's match is never undone (§6.2).
-- Send the "edit received" email for an ingested stall (§6.3; question 5), through C4.
+- Send the "edit received" email for every ingested edit, through C4: Django has the address and the functions don't (maintainer, 6 Dec 2026).
 - History records the edit, with the IP from the message.
 
 **Acceptance:** tests for out-of-order edits, a missing stall, a forbidden field, reset to Pending from each status, and the history row.
@@ -699,13 +668,13 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Where:** `public-redesign/src/app/routing/routes.tsx` (`/edit-stall/...` today) and the edit page under `src/features/`.
 
 **Do:**
-- `/edit/{ulid}`: read `t` and `s` from the fragment, load the stall with the token read function, take the election from the stall (not the path), and submit edits through C18. The form no longer shows or edits the email address.
+- `/edit/{ulid}`: read `t` and `s` from the fragment, pre-fill the form from the read function (the current edit file), take the election from the signed fields (not the path), and submit edits through C18. The form no longer shows or edits the email address.
 - `/opt-out/{ulid}`: read the fragment and POST to the opt-out function; show the result.
 - Clear the fragment from the address bar after reading it, and check the site's Sentry events and analytics page views don't carry `t` or `s`.
 - `/opt-out/expired`, or a path of the PR's choosing: a page saying the opt-out link has expired, and how to opt out instead. C26's redirect sends old links here (maintainer, 6 Dec 2026).
 - Keep `/edit-stall/...` until C26.
 
-**Acceptance:** tests for both pages with fixture responses: good link, bad link, finished election, missing stall.
+**Acceptance:** tests for both pages with fixture responses: good link, bad link, finished election, missing file.
 
 **Ready when:** C12 and C13 merged.
 
@@ -786,7 +755,7 @@ Dropped by the maintainer (6 Dec 2026). Provisioned concurrency on submit stays 
 - flipping provisioned concurrency the week before polling day and off the day after (round 80);
 - Turnstile complaints from users;
 - setting and rotating the SSM secrets;
-- restoring the store from point-in-time recovery if it's damaged.
+- restoring an edit file from the bucket's versions if one is damaged.
 
 Update `ARCHITECTURE.md`'s write path.
 
@@ -834,6 +803,7 @@ Update `ARCHITECTURE.md`'s write path.
 - Remove `nginx-prod/nginx/backend_server.conf`, the VM origin behind the `backend.` and `staging-backend.` records, the old paths in the rate-limit rule, `/edit-stall` in the CloudFront Function and the site's old route.
 - The health check moves off `backend.` first (doc 24 Z2, its question 11).
 - Rename `filter_class` to `filterset_class` in the views touched (§6.3a).
+- Remove the default `update`, `partial_update` and `destroy` routes on `StallsViewSet` (`PUT`, `PATCH` and `DELETE /stalls/{id}/`): it's a full `ModelViewSet`, so they're open to any logged-in user, though nothing calls them (maintainer, 6 Dec 2026; doc 24's small block may take this first).
 - Delete the tests for what's removed; keep the lasting security tests that still apply to ingest.
 
 **Don't:** keep a fallback route (§14: fix forward).
