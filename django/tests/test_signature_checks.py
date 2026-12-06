@@ -62,6 +62,23 @@ def test_webhook_with_valid_signature_is_recorded(mailgun_key):
 
 
 @pytest.mark.django_db
+def test_signed_webhook_with_nul_characters_is_recorded_without_them(mailgun_key):
+    """Regression: a NUL in a signed event made Postgres raise (a 500)."""
+    body = _webhook_body(str(int(time.time())))
+    body["event-data"] = {
+        "event": "deliv\x00ered",
+        "message": {"headers": {"sub\x00ject": "Hi\x00 there"}},
+    }
+
+    response = APIClient().post(WEBHOOK_URL, body, format="json", secure=True)
+
+    assert response.status_code == 200
+    event = MailgunEvents.objects.get()
+    assert event.event_type == "delivered"
+    assert event.payload["message"]["headers"] == {"subject": "Hi there"}
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "body",
     [

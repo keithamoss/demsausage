@@ -16,6 +16,23 @@ from demsausage.app.serializers import MailgunEventsSerializer
 from demsausage.util import get_or_none
 
 
+def _strip_nul(value):
+    """
+    Return `value` with NUL characters removed from every string in it, keys
+    included. Postgres can't store NUL in text or jsonb, so a signed event
+    containing one would otherwise fail with a 500.
+
+    Example: _strip_nul({"a\x00": ["b\x00c"]}) == {"a": ["bc"]}
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {_strip_nul(k): _strip_nul(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_strip_nul(v) for v in value]
+    return value
+
+
 def _parse_timestamp(value: object) -> int | None:
     """Read a Mailgun webhook timestamp: an integer, or a string of digits.
 
@@ -85,7 +102,7 @@ class MailManagementViewSet(viewsets.ViewSet):
             token = signature_data.get("token")
             signature = signature_data.get("signature")
 
-        event_data = request.data.get("event-data", None)
+        event_data = _strip_nul(request.data.get("event-data", None))
         if isinstance(event_data, dict) and isinstance(event_data.get("event"), str):
             # Blank or whitespace-only events would fail the serializer (it trims).
             event_type = event_data["event"] if event_data["event"].strip() else None
