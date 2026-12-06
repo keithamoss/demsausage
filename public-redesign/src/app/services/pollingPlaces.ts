@@ -20,6 +20,18 @@ const NOT_FOUND: FetchBaseQueryError = { status: 404, data: 'Not found' };
 const PRUNED: FetchBaseQueryError = { status: 'CUSTOM_ERROR', error: CARD_FILE_ERROR, data: { isVersionPruned: true } };
 
 /**
+ * The error to show for a points file that failed to load.
+ *
+ * The URL comes from the tab's own `elections.json`, so a 404 means its version was pruned, as for a card
+ * file (round 134): the pruned-version error, so the reload message shows rather than Try again.
+ *
+ * @param error - The points file's error, from `loadPointsFile()`.
+ * @returns The pruned-version error for a 404, otherwise `error`.
+ */
+export const toPointsFileError = (error: FetchBaseQueryError): FetchBaseQueryError =>
+	error.status === 404 ? PRUNED : error;
+
+/**
  * Load an election's points file for a booth lookup, sharing the map's request (B5).
  *
  * @param state - The store's state, for the elections list.
@@ -39,9 +51,7 @@ async function loadElectionPoints(
 
 	const result = await loadPointsFile(election.files.points);
 	if ('error' in result) {
-		// The URL comes from the tab's own `elections.json`, so a 404 means its version was pruned, as for
-		// a card file (round 134): show the reload message rather than Try again.
-		return result.error.status === 404 ? { error: PRUNED } : result;
+		return { error: toPointsFileError(result.error) };
 	}
 	return { data: { election, points: result.data } };
 }
