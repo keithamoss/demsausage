@@ -1,4 +1,3 @@
-import { createEntityAdapter } from '@reduxjs/toolkit';
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import { selectElectionById } from '../../features/elections/electionsSlice';
 import {
@@ -13,11 +12,6 @@ import type { Election } from './elections';
 import { findNearbyFeatures } from './nearby';
 import { loadPointsFile } from './publishedData';
 import type { PublishedPointsFile } from './publishedDataTypes';
-
-export const pollingPlacesAdapter = createEntityAdapter<IPollingPlace>();
-
-const initialState = pollingPlacesAdapter.getInitialState();
-export { initialState as initialPollingPlacesState };
 
 const NOT_FOUND: FetchBaseQueryError = { status: 404, data: 'Not found' };
 // The error `isCardFileVersionPruned()` recognises, for a pruned points file.
@@ -127,12 +121,6 @@ export const pollingPlacesApi = api.injectEndpoints({
 				return { data: cards.map((card) => (card as { data: IPollingPlace }).data) };
 			},
 		}),
-		getPollingPlaceByStallIdLookup: builder.query<IPollingPlace, number>({
-			query: (stallId) => ({
-				url: 'polling_places/stall_lookup/',
-				params: { stall_id: stallId },
-			}),
-		}),
 	}),
 });
 
@@ -140,5 +128,4 @@ export const {
 	useGetPollingPlaceByLatLonLookupQuery,
 	useGetPollingPlaceByUniqueDetailsLookupQuery,
 	useGetPollingPlaceByIdsLookupQuery,
-	useGetPollingPlaceByStallIdLookupQuery,
 } = pollingPlacesApi;
