@@ -16,7 +16,7 @@ Implement **{ISSUES}** exactly as drafted in `docs/modernisation/18-part-a-issue
 - If the issue text is wrong about the code (a path, a line, a behaviour), follow the code, and say so in the PR body.
 
 ## Test environment (no Docker here)
-Run `bash .claude/overnight/test-env-setup.sh` once from the repo root (installs PostGIS, Redis, memcached and Python 3.10 deps), then:
+Run `bash .claude/overnight/test-env-setup.sh` once from the repo root (installs PostGIS, Redis, memcached and Python 3.12 deps), then:
 `cd django && source /tmp/test.env && /opt/dsvenv/bin/python -m pytest tests/ -q --tb=short -p no:warnings`.
 Run the full fast suite before opening the PR, plus `ruff check` and `ruff format --check` on the files you touched. Use the slow tests (`-m slow`) if you touch the loader.
 
