@@ -34,11 +34,12 @@ provider "cloudflare" {}
 provider "aws" {
   region = "ap-southeast-2"
 
-  # Doc 19 §7: env is staging or production; each certificate sets its own.
+  # Doc 19 §7: this root is shared by both environments; each certificate
+  # sets its own env.
   default_tags {
     tags = {
       project = "demsausage"
-      env     = "production"
+      env     = "shared"
     }
   }
 }
@@ -48,11 +49,12 @@ provider "aws" {
   alias  = "us_east_1"
   region = "us-east-1"
 
-  # Doc 19 §7: env is staging or production; each certificate sets its own.
+  # Doc 19 §7: this root is shared by both environments; each certificate
+  # sets its own env.
   default_tags {
     tags = {
       project = "demsausage"
-      env     = "production"
+      env     = "shared"
     }
   }
 }
