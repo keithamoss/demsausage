@@ -341,7 +341,7 @@ On `preview.`, before the DNS flip. Each item has its check:
 D6 PR 4 is #4754; details in the [`infra/cloudflare` README](../../infra/cloudflare/README.md#the-switchover-window-step-9-the-dns-flip-d6-pr-4). It points the apex at production CloudFront and `www` (proxied), adds the `www` → apex redirect, and widens the cache and secret-header rules to the apex. Use the rehearsal's `staging.` flip times for the estimate.
 
 1. Re-run the PR's plan. Expect: the apex and `www` records imported (by the record-id variables) and updated in place, or **replaced** if the type changes from `A` to `CNAME` (a gap of seconds); `cloudflare_ruleset.redirect` created; `.cache` and `.transform` updated in place with the apex added; the rate-limit rule unchanged. Anything else: stop.
-2. Merge into `staging`; `apply-cloudflare` runs. Time from the merge to the first good response.
+2. Merge into `staging`; `apply-cloudflare` runs. **Wait for that job to finish green** before going on: the purge and the VM clean-up must come after the apex has moved. Time from the merge to the first good response.
 3. Delete any hand-made `www` forwarding Page Rule.
 4. **Caching → Purge Everything**, so the VM's cached favicon, `robots.txt` and images under the apex don't outlive the flip.
 5. Check:
