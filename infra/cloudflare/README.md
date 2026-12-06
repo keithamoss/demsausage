@@ -7,6 +7,7 @@ The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush
 | What | Resource | Scope |
 |---|---|---|
 | ACM certificates (`us-east-1`), validation records, `aws_acm_certificate_validation` | `aws_acm_certificate.staging`, `.production`, `cloudflare_dns_record.acm_validation` | `staging.`; the apex and `preview.` |
+| `staging.` CNAME to staging's CloudFront (`infra/envs/staging`'s `cloudfront_domain_name`), proxied; the hand-made record imported (D6 PR 2) | `cloudflare_dns_record.staging` | |
 | `staging-backend.` CNAME to the Pi's tunnel, proxied, no Access | `cloudflare_dns_record.staging_backend` | |
 | Cache rule: use Cache-Control if present, bypass if not | `cloudflare_ruleset.cache` | `staging.`, `preview.` |
 | Secret origin header `X-Origin-Verify` (`random_password`) | `cloudflare_ruleset.transform` | `staging.`, `preview.` |
@@ -31,6 +32,7 @@ CI sets them from GitHub (infra/README.md). None is committed.
 | `access_allowed_group_id` | `ACCESS_ALLOWED_GROUP_ID` | repository variable: the id of the hand-made Access group of allowed emails (below), not the emails |
 | `logpush_ownership_challenge` | `LOGPUSH_OWNERSHIP_CHALLENGE` | repository variable, set after the first apply (below) |
 | `existing_ratelimit_ruleset_id` | `CLOUDFLARE_RATELIMIT_RULESET_ID` | repository variable, only if the zone already has a rate-limiting rule (below) |
+| `staging_record_id` | `CLOUDFLARE_STAGING_RECORD_ID` | repository variable: the hand-made `staging.` record's id, for its import (below) |
 
 ## Token permissions
 What this root needs, for doc 19 §9's two tokens (Read on the plan token, Edit on the apply token):
@@ -58,6 +60,14 @@ What this root needs, for doc 19 §9's two tokens (Read on the plan token, Edit 
    ```
    It should print the cookie. Then check that a browser session carrying that cookie loads the site and its `/data/` files. Record the result in the PR. If no cookie comes back, add an Access bypass for the Pi's egress address, only if it's stable.
 6. **Direct hits:** once D5 is live, a request to staging's `*.cloudfront.net` name without Cloudflare gets 403.
+
+## The `staging.` flip (D6 PR 2, the timed rehearsal)
+Merged only at the rehearsal in the week of 4 January (D12), as the rehearsal of the apex flip (D6 PR 4). Until then `staging.` points at the Pi. `infra/envs/staging` must have applied with its alias (D4 PR 2) first: CloudFront rejects a `Host` it doesn't list.
+
+1. **Get the record's id** (ids aren't secret): `curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=staging.democracysausage.org" | jq -r '.result[] | .id, .type, .content'`. Set the repository variable `CLOUDFLARE_STAGING_RECORD_ID`, then re-run the PR's plan. It shows `cloudflare_dns_record.staging` imported and updated in place (its content and comment). If there's more than one record for the name (say an `AAAA` too), delete the others by hand first.
+2. **If the plan shows a replace** instead (for example from a type change), expect a gap of seconds between the delete and the create. Alternatively, leave the variable empty and delete the hand-made record in the dashboard just before the merge; the gap is then the time from the delete to the apply.
+3. **Merge into `staging` and time it:** note the merge time, the `apply-cloudflare` job's start and end, and when `https://staging.democracysausage.org/` first serves the new site (through Access). Record them in the rehearsal notes (D12).
+4. **Check:** the page loads after the Access login, and its responses carry CloudFront's `x-amz-cf-id` header. The import block does nothing once the record is in state, so the variable can stay set.
 
 ## Runbook: the Pi's tunnel route for `staging-backend.`
 Inputs §10 (remote or local tunnel) is unanswered, so Terraform adds only the CNAME.
