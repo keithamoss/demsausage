@@ -157,7 +157,7 @@ export { initialState as initialStallsState };
 
 export const stallsApi = api.injectEndpoints({
 	endpoints: (builder) => ({
-		getStall: builder.query<Stall, { stallId: number; token: string; signature: string }>({
+		getStall: builder.query<Stall, { stallId: string; token: string; signature: string }>({
 			query: ({ stallId, token, signature }) => ({
 				url: `stalls/${stallId}/`,
 				params: { token, signature },

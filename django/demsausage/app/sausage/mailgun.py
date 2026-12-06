@@ -26,8 +26,18 @@ class MailgunException(APIException):
     pass
 
 
-def create_stall_edit_url(site_url, election_name_url_safe, stall_id, token, signature):
-    return f"{site_url}/edit-stall/{election_name_url_safe}/?stall_id={stall_id}&token={token}&signature={signature}"
+def create_stall_edit_url(
+    site_url, election_name_url_safe, stall_ulid, token, signature
+):
+    """Return the public site link a submitter uses to edit their stall.
+
+    The link carries the stall's ULID, not its internal id (A8). It still goes in
+    the `stall_id` parameter, which the edit page and API accept either way, so
+    links sent before A8 keep working.
+
+    Example: "https://democracysausage.org/edit-stall/nsw_2027/?stall_id=01J...&token=...&signature=..."
+    """
+    return f"{site_url}/edit-stall/{election_name_url_safe}/?stall_id={stall_ulid}&token={token}&signature={signature}"
 
 
 def send(body):
@@ -91,7 +101,7 @@ def send_stall_submitted_email(stall):
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
-                    stall.id,
+                    stall.ulid,
                     token,
                     signature,
                 ),
@@ -115,7 +125,7 @@ def send_stall_submitted_email(stall):
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
-                    stall.id,
+                    stall.ulid,
                     token,
                     signature,
                 ),
@@ -190,13 +200,13 @@ def send_stall_approved_email(stall):
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
-                    stall.id,
+                    stall.ulid,
                     token,
                     signature,
                 ),
                 "CONFIRM_OPTOUT_URL": "{api_url}/0.1/mail/opt_out/?format=json&stall_id={stall_id}&token={token}&signature={signature}".format(
                     api_url=get_env("PUBLIC_API_BASE_URL"),
-                    stall_id=stall.id,
+                    stall_id=stall.ulid,
                     token=token,
                     signature=signature,
                 ),
@@ -225,13 +235,13 @@ def send_stall_approved_email(stall):
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
-                    stall.id,
+                    stall.ulid,
                     token,
                     signature,
                 ),
                 "CONFIRM_OPTOUT_URL": "{api_url}/0.1/mail/opt_out/?format=json&stall_id={stall_id}&token={token}&signature={signature}".format(
                     api_url=get_env("PUBLIC_API_BASE_URL"),
-                    stall_id=stall.id,
+                    stall_id=stall.ulid,
                     token=token,
                     signature=signature,
                 ),
@@ -254,7 +264,7 @@ def send_stall_approved_email(stall):
                 ),
                 "CONFIRM_OPTOUT_URL": "{api_url}/0.1/mail/opt_out/?format=json&stall_id={stall_id}&token={token}&signature={signature}".format(
                     api_url=get_env("PUBLIC_API_BASE_URL"),
-                    stall_id=stall.id,
+                    stall_id=stall.ulid,
                     token=token,
                     signature=signature,
                 ),
@@ -278,7 +288,7 @@ def send_stall_approved_email(stall):
                 ),
                 "CONFIRM_OPTOUT_URL": "{api_url}/0.1/mail/opt_out/?format=json&stall_id={stall_id}&token={token}&signature={signature}".format(
                     api_url=get_env("PUBLIC_API_BASE_URL"),
-                    stall_id=stall.id,
+                    stall_id=stall.ulid,
                     token=token,
                     signature=signature,
                 ),
@@ -349,7 +359,7 @@ def send_stall_edited_email(stall):
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
-                    stall.id,
+                    stall.ulid,
                     token,
                     signature,
                 ),
@@ -374,7 +384,7 @@ def send_stall_edited_email(stall):
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
-                    stall.id,
+                    stall.ulid,
                     token,
                     signature,
                 ),
