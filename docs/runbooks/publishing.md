@@ -1,0 +1,27 @@
+# Publishing runbook
+
+How to check and fix the static publish (doc 15 §5.2, §8). Run the commands inside the Django container, for example `docker exec -it <django container> python manage.py publish_status`.
+
+## Is the site's data up to date?
+
+1. Check every public election:
+   ```
+   python manage.py publish_status
+   ```
+   One line per non-hidden election: data and published versions, when it last published, when its data last changed, the lag if it has unpublished changes, and the last error.
+2. For scripts or the dashboard, add `--json`.
+3. A lag that keeps growing means the worker is stuck or failing. Check `last_publish_error`, the RQ dashboard and Sentry.
+
+## Republish
+
+- **One election:** the **Republish** button in admin (Election Controls), or wait: every change queues a publish.
+- **Every election** (after a staging refresh, or in an emergency), current elections first:
+  ```
+  python manage.py republish_all --force
+  ```
+  Without `--force`, elections that are already up to date are skipped.
+
+## Settings
+
+- `PUBLISH_TO_SINK=true` turns the publisher on (default off). Off, the job writes memcached as before; production stays off until the switchover. In dev, add it to `secrets/dev/sausage-web.dev.env` once the public site reads `/data/` (part B); before that, the current site still needs memcached.
+- `PUBLISH_SINK` is `local` (a folder, `PUBLISH_LOCAL_FOLDER`, served by the dev `data_nginx` service at `/data/`) or `s3` (`PUBLISH_S3_BUCKET`, `PUBLISH_S3_PREFIX`; credentials from boto3's default chain).

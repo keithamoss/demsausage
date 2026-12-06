@@ -46,7 +46,7 @@ def test_approving_unofficial_submission_records_direct_source(
     request = APIRequestFactory().post("/", {}, format="json")
     force_authenticate(request, user=user)
     with (
-        patch("demsausage.app.signals.task_regenerate_cached_election_data"),
+        patch("demsausage.app.sausage.publishing.task_regenerate_cached_election_data"),
         patch("demsausage.app.signals.send_discord_webhook_message"),
         patch("demsausage.app.views.stall_unofficial_views.send_stall_approved_email"),
     ):
@@ -90,7 +90,7 @@ def test_latest_changes_links_to_current_active_polling_places(test_election):
 
     with (
         patch("demsausage.app.signals.send_discord_webhook_message"),
-        patch("demsausage.app.signals.task_regenerate_cached_election_data"),
+        patch("demsausage.app.sausage.publishing.task_regenerate_cached_election_data"),
     ):
         current_place = make_polling_place("Current Hall")
         old_place = make_polling_place("Old Hall", PollingPlaceStatus.ARCHIVED)
