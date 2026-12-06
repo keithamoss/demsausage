@@ -26,3 +26,6 @@ frontend/
 
 # Created by uv sync (the editable install of django/)
 *.egg-info/
+
+# Redis snapshot from local test runs
+dump.rdb
