@@ -2,7 +2,7 @@ import json
 
 from django.core.management.base import BaseCommand
 
-from demsausage.app.models import Elections
+from demsausage.app.sausage.publishing import elections_in_publish_order
 from demsausage.rq.jobs import (
     task_force_publish_election,
     task_regenerate_cached_election_data,
@@ -30,11 +30,7 @@ class Command(BaseCommand):
         new one (the queue's deduplication); a forced job has its own name, so
         only another forced job absorbs it.
         """
-        election_ids = list(
-            Elections.objects.order_by("-is_primary", "-election_day").values_list(
-                "id", flat=True
-            )
-        )
+        election_ids = list(elections_in_publish_order().values_list("id", flat=True))
         for election_id in election_ids:
             if options["force"]:
                 task_force_publish_election.delay(election_id=election_id)
