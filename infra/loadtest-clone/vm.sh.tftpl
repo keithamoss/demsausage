@@ -2,7 +2,8 @@
 # The clone's VM: Django (gunicorn and the RQ workers, from the image's own
 # supervisord.conf), Redis, memcached and a plain nginx in front, all on the
 # host network. Then migrate and load A21's synthetic federal fixture.
-set -euxo pipefail
+# No -x: it would print the database password into the boot log.
+set -euo pipefail
 
 apt-get update
 apt-get install -y docker.io

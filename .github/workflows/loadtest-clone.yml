@@ -68,7 +68,9 @@ jobs:
       run:
         working-directory: infra/loadtest-clone
     steps:
+      # From the workspace root: infra/loadtest-clone doesn't exist before checkout.
       - name: Check the confirmation
+        working-directory: .
         env:
           CONFIRM: ${{ inputs.confirm }}
           USERS: ${{ inputs.users }}
@@ -125,14 +127,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # The VM's boot script installs Docker, migrates, loads the fixture and
-      # starts nginx last, so a 200 here means the clone is ready.
+      # starts nginx last, so a 200 here means the clone is ready. A23's health
+      # route also checks the database, and A25 keeps it.
       - name: Wait for the clone
         timeout-minutes: 35
         env:
           HOST: ${{ steps.clone.outputs.host }}
         run: |
           for _ in $(seq 1 60); do
-            if curl -fsS -o /dev/null "$HOST/api/0.1/elections/public/"; then
+            if curl -fsS -o /dev/null "$HOST/api/0.1/health/"; then
               echo "Ready."
               exit 0
             fi
@@ -194,7 +197,10 @@ jobs:
         run: |
           end=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           # The pressure script ends with the run; give it a minute to finish.
+          # If it failed, the report still prints, then the step fails: the
+          # figures are without the publish and screenshot load.
           aws ssm wait command-executed --command-id "$COMMAND" --instance-id "$VM" || true
+          status=$(aws ssm get-command-invocation --command-id "$COMMAND" --instance-id "$VM" --query Status --output text || echo Unknown)
           aws ssm get-command-invocation --command-id "$COMMAND" --instance-id "$VM" \
             --query StandardOutputContent --output text > report/vm.txt || true
           metric() {
@@ -224,6 +230,11 @@ jobs:
             cat report/sizing_stats.csv
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$status" != Success ]; then
+            echo "::error::The publish and screenshot pressure ended with status $status, so these figures don't include its load. Its output is in report/vm.txt."
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always() && steps.locust.outputs.start != ''

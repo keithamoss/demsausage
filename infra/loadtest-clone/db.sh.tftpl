@@ -1,6 +1,7 @@
 #!/bin/bash
 # The clone's database host: PostGIS in Docker, as in dev (docker-compose.yml).
-set -euxo pipefail
+# No -x: it would print the database password into the boot log.
+set -euo pipefail
 
 apt-get update
 apt-get install -y docker.io
