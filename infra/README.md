@@ -6,7 +6,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | Root | What it holds | Applied by |
 |---|---|---|
 | `bootstrap/` | GitHub OIDC provider and the CI roles (D1) | The maintainer, once, from their laptop ([README](bootstrap/README.md)) |
-| `account/` | Account-wide settings and log buckets (D2) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
+| `account/` | CloudTrail, the Logpush log bucket and account-wide settings (D2, [README](account/README.md)) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` and the `terraform-production` environment, after a reviewer approves |
@@ -39,6 +39,8 @@ Settings → Secrets and variables → Actions:
 | `APPLY_PRODUCTION_ROLE_ARN` | variable | `apply_production_role_arn` from `bootstrap/` |
 | `CLOUDFLARE_API_TOKEN_PLAN` | repository secret | The read-only Cloudflare token (doc 19 §9) |
 | `CLOUDFLARE_API_TOKEN` | secret in the `terraform-staging` environment | The Cloudflare edit token (doc 19 §9) |
+| `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `PI_TUNNEL_ID`, `ACCESS_SERVICE_TOKEN_ID`, `LOGPUSH_OWNERSHIP_CHALLENGE`, `CLOUDFLARE_RATELIMIT_RULESET_ID` | variables | `cloudflare/`'s inputs ([README](cloudflare/README.md)) |
+| `ACCESS_ALLOWED_GROUP_ID` | repository variable | The id of the hand-made Access group of allowed emails (`infra/cloudflare/README.md`); the emails stay out of Terraform |
 
 Settings → Environments: create these four. The apply roles trust only the `terraform-*` names (D1), and the site deploy uses the `site-*` ones (D7).
 
