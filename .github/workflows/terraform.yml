@@ -187,11 +187,10 @@ jobs:
       run:
         working-directory: infra/account
     steps:
-      # The branch's current head, not this push's commit: a queued apply that
-      # runs after a newer one must not put the root back to older code.
+      # This push's own commit, so a run applies exactly what was approved.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -244,11 +243,11 @@ jobs:
             echo "apply=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # The branch's current head, as in apply-account.
+      # This push's own commit, so a run applies exactly what was approved.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.check.outputs.apply == 'true'
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         if: steps.check.outputs.apply == 'true'
@@ -286,11 +285,10 @@ jobs:
       run:
         working-directory: infra/envs/staging
     steps:
-      # The branch's current head, not this push's commit: a queued apply that
-      # runs after a newer one must not put the root back to older code.
+      # This push's own commit, so a run applies exactly what was approved.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -324,11 +322,10 @@ jobs:
       run:
         working-directory: infra/envs/production
     steps:
-      # The branch's current head, not this push's commit: a queued apply that
-      # runs after a newer one must not put the root back to older code.
+      # This push's own commit, so a run applies exactly what was approved.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
