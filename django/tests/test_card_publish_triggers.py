@@ -122,3 +122,11 @@ def test_export_field_change_queues_a_publish(synthetic_small, delay):
     booth.save()
 
     delay.assert_called_once_with(election_id=booth.election_id)
+
+
+def test_export_noms_field_change_queues_a_publish(synthetic_small, delay):
+    booth = PollingPlaces.objects.filter(status="Active", noms__isnull=False).first()
+    booth.noms.extra_info = "Synthetic extra info"
+    booth.noms.save()
+
+    delay.assert_called_once_with(election_id=booth.election_id)
