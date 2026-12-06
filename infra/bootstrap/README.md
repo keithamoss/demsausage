@@ -34,7 +34,7 @@ Resources here are tagged `project = "demsausage"` and `env = "production"` (doc
 
 The Cloudflare edit token can wait for doc 19 §9; it goes in `terraform-staging` (D3).
 
-Needs Terraform 1.10 or later and the AWS CLI. Replace `<bucket>` with the state bucket from doc 19 step 5, `<profile>` with your Identity Center profile, and `<staging site>`/`<production site>` with the site bucket names from D4's environments. If D4 hasn't named them yet, apply with the names it will use and apply again if they change; the roles only matter once D7 deploys.
+Needs Terraform 1.10 or later and the AWS CLI. Replace `<bucket>` with the state bucket from doc 19 step 5, `<profile>` with your Identity Center profile, and `<staging site>`/`<production site>` with the site bucket names from D4's module: `demsausage-site-staging` and `demsausage-site-production` ([envs/staging](../envs/staging/README.md)). The roles only matter once D7 deploys.
 
 ```sh
 aws sso login --profile <profile>

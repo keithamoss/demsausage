@@ -1,0 +1,185 @@
+#!/bin/bash
+# The clone's VM: Django (gunicorn and the RQ workers, from the image's own
+# supervisord.conf), Redis, memcached and a plain nginx in front, all on the
+# host network. Then migrate and load A21's synthetic federal fixture.
+# No -x: it would print the database password into the boot log.
+set -euo pipefail
+
+apt-get update
+apt-get install -y docker.io
+mkdir -p /srv/clone
+
+# No real service is reachable from here: no Sentry DSN, no Discord webhook,
+# no Google key, and Mailgun points at nginx's stub below, so stall emails
+# "send" without leaving the box.
+cat > /srv/clone/django.env <<'ENV'
+ENVIRONMENT=PRODUCTION
+SECRET_KEY=${django_secret_key}
+SITE_BASE_URL=https://loadtest.invalid
+PUBLIC_SITE_URL=${public_site_url}
+PUBLIC_API_BASE_URL=https://loadtest.invalid/api
+ALLOWED_HOSTS_AND_WHITELIST=https://loadtest.invalid
+RAVEN_URL=
+RAVEN_SITE_NAME=DemSausage load test clone
+MAILGUN_API_BASE_URL=http://127.0.0.1:8025
+MAILGUN_API_KEY=unused
+MAILGUN_FROM_ADDRESS=Load test <loadtest@example.com>
+MAILGUN_REPLY_TO_ADDRESS=loadtest@example.com
+MEMCACHED_LOCATION=127.0.0.1:11211
+RQ_REDIS_URL=redis://127.0.0.1:6379/0
+DB_HOST=${db_host}
+DB_PORT=5432
+DB_NAME=demsausage
+DB_SCHEMA=demsausage
+DB_USERNAME=postgres
+DB_PASSWORD=${db_password}
+PUBLISH_TO_SINK=true
+PUBLISH_SINK=local
+PUBLISH_LOCAL_FOLDER=/publish
+ENV
+
+# Production's nginx splits requests over the two gunicorns (supervisord.conf).
+# It sets the Host Django allows and X-Forwarded-Proto, because Django
+# redirects plain HTTP. Port 8025 is the Mailgun stub.
+cat > /srv/clone/nginx.conf <<'NGINX'
+upstream django {
+    server 127.0.0.1:8000;
+    server 127.0.0.1:8001;
+}
+
+server {
+    listen 80;
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass http://django;
+        proxy_set_header Host loadtest.invalid;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 120s;
+    }
+}
+
+server {
+    listen 127.0.0.1:8025;
+    location / {
+        default_type application/json;
+        return 200 '{"message": "Queued. Thank you."}';
+    }
+}
+NGINX
+
+docker run -d --name redis --restart unless-stopped --network host redis:6.2 redis-server --bind 127.0.0.1
+docker run -d --name memcached --restart unless-stopped --network host memcached -l 127.0.0.1 -I 5m
+docker pull '${django_image}'
+
+# Django logs to /app/logs (settings.py), which only the image's entrypoint
+# creates, so every container gets it from the host. Publishes write to a
+# local folder (A14's local sink) instead of S3. Split into words on purpose.
+mkdir -p /srv/logs/django /srv/publish
+DJANGO_OPTS="--network host --env-file /srv/clone/django.env -v /srv/logs:/app/logs -v /srv/publish:/publish"
+
+# The database host may still be starting: give migrate ten minutes.
+for attempt in $(seq 1 60); do
+  if docker run --rm $DJANGO_OPTS --entrypoint django-admin '${django_image}' migrate; then
+    break
+  fi
+  [ "$attempt" -lt 60 ] || exit 1
+  sleep 10
+done
+docker run --rm $DJANGO_OPTS --entrypoint django-admin '${django_image}' loaddata synthetic_federal
+
+# The screenshot job opens the election on PUBLIC_SITE_URL by name, so the
+# clone's election takes the name of a federal-size election there: Firefox
+# then renders a federal-size map, as on polling day.
+docker run --rm $DJANGO_OPTS -e ELECTION_NAME='${screenshot_election_name}' \
+  --entrypoint django-admin '${django_image}' shell -c \
+  "import os; from demsausage.app.models import Elections; Elections.objects.filter(id=1).update(name=os.environ['ELECTION_NAME'])"
+
+docker run -d --name django --restart unless-stopped $DJANGO_OPTS '${django_image}' supervisord
+
+# nginx last: the workflow waits for port 80 to answer, so it means "ready".
+docker run -d --name nginx --restart unless-stopped --network host \
+  -v /srv/clone/nginx.conf:/etc/nginx/conf.d/default.conf:ro \
+  nginx:1.30.7-alpine3.24
+
+# Polling-day pressure, started by the workflow over Session Manager while Locust
+# runs (`pressure.sh <seconds>`). It queues a forced publish of the fixture's
+# election (id 1) every 10 seconds, so publishes run back to back on the
+# cache_hydration queue, and each one queues a map screenshot on A13's slow
+# queue (A24), so screenshots run back to back too. The queue's deduplication
+# keeps at most one of each waiting (round 135).
+#
+# It prints how many publishes and screenshots finished and how long they took,
+# the peak memory used and publish_status, and fails if either kind never
+# finished or any failed: the figures would then be without their load.
+cat > /srv/clone/pressure.py <<'PY'
+import os
+import time
+
+from django_rq import get_queue
+from rq.job import Job
+from rq.registry import FailedJobRegistry, FinishedJobRegistry
+
+from demsausage.rq.jobs import task_regenerate_cached_election_data as publish
+
+queues = {"publish": get_queue("cache_hydration"), "screenshot": get_queue("slow")}
+
+
+def finished_ids(queue):
+    return set(FinishedJobRegistry(queue=queue).get_job_ids())
+
+
+def failed_ids(queue):
+    return set(FailedJobRegistry(queue=queue).get_job_ids())
+
+
+# Finished jobs stay in the registry for only 500 seconds, so collect them as
+# the test goes, leaving out anything from before it.
+before = {k: finished_ids(q) | failed_ids(q) for k, q in queues.items()}
+durations = {k: {} for k in queues}
+failed = {k: set() for k in queues}
+
+end = time.time() + int(os.environ["PRESSURE_SECONDS"])
+while time.time() < end:
+    publish.delay(election_id=1, force=True)
+    time.sleep(10)
+    for kind, queue in queues.items():
+        new = finished_ids(queue) - before[kind]
+        for job in Job.fetch_many(list(new), connection=queue.connection):
+            if job is not None and job.started_at and job.ended_at:
+                durations[kind][job.id] = (job.ended_at - job.started_at).total_seconds()
+        failed[kind] |= failed_ids(queue) - before[kind]
+
+for kind in queues:
+    times = sorted(durations[kind].values())
+    line = f"{kind}: {len(times)} finished, {len(failed[kind])} failed"
+    if times:
+        line += f", median {times[len(times) // 2]:.1f} s, longest {times[-1]:.1f} s"
+    print(line)
+
+if not durations["publish"] or not durations["screenshot"] or any(failed.values()):
+    raise SystemExit(1)
+PY
+
+cat > /srv/clone/pressure.sh <<'SH'
+#!/bin/bash
+set -uo pipefail
+seconds="$1"
+
+( end=$((SECONDS + seconds))
+  while [ "$SECONDS" -lt "$end" ]; do
+    free -m | awk '/^Mem:/ {print $3}'
+    sleep 15
+  done ) > /tmp/memory.log &
+
+docker exec -i -e PRESSURE_SECONDS="$seconds" django python manage.py shell < /srv/clone/pressure.py
+status=$?
+wait
+
+peak=$(sort -n /tmp/memory.log | tail -1)
+echo "Peak memory used: $${peak} MB of $(free -m | awk '/^Mem:/ {print $2}') MB"
+docker exec django python manage.py publish_status
+exit "$status"
+SH
+chmod +x /srv/clone/pressure.sh

@@ -20,11 +20,20 @@ env:
   # Roots that read another root's state (terraform_remote_state) take the
   # bucket as `var.state_bucket`. Roots without that variable ignore it.
   TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+  # infra/cloudflare's inputs (D6; infra/README.md). Other roots ignore them.
+  TF_VAR_zone_id: ${{ vars.CLOUDFLARE_ZONE_ID }}
+  TF_VAR_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+  TF_VAR_pi_tunnel_id: ${{ vars.PI_TUNNEL_ID }}
+  TF_VAR_access_service_token_id: ${{ vars.ACCESS_SERVICE_TOKEN_ID }}
+  TF_VAR_logpush_ownership_challenge: ${{ vars.LOGPUSH_OWNERSHIP_CHALLENGE }}
+  TF_VAR_existing_ratelimit_ruleset_id: ${{ vars.CLOUDFLARE_RATELIMIT_RULESET_ID }}
 
 jobs:
   # Which roots this PR or push touches, as names under infra/ ("account",
   # "envs/staging", ...). A root is any directory under infra/ with .tf files,
   # except infra/modules, so new roots are picked up without editing this file.
+  # infra/loadtest-clone is left out too: only loadtest-clone.yml, run by hand,
+  # plans or applies it (D11).
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -64,7 +73,7 @@ jobs:
           modules=$(grep -oE '^infra/modules/[^/]+' <<<"$changed" | cut -d/ -f3 | sort -u || true)
 
           roots=()
-          for dir in $(find infra -name '*.tf' -not -path 'infra/modules/*' -not -path '*/.terraform/*' -printf '%h\n' | sort -u); do
+          for dir in $(find infra -name '*.tf' -not -path 'infra/modules/*' -not -path 'infra/loadtest-clone/*' -not -path '*/.terraform/*' -printf '%h\n' | sort -u); do
             hit=$all
             if grep -q "^$dir/" <<<"$changed"; then
               hit=true
@@ -108,6 +117,8 @@ jobs:
       ROOT: ${{ matrix.root }}
       # Only infra/cloudflare gets the read-only Cloudflare token (doc 19 §9).
       CLOUDFLARE_API_TOKEN: ${{ matrix.root == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN_PLAN || '' }}
+      # Personal data, so a secret; the variable is sensitive, so plans redact it.
+      TF_VAR_access_allowed_emails: ${{ matrix.root == 'cloudflare' && secrets.ACCESS_ALLOWED_EMAILS || '[]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -115,6 +126,12 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
+
+      # GitHub masks only the whole secret, so mask each address too, in case
+      # one is printed on its own (in a provider error, say).
+      - name: Mask the Access emails
+        if: matrix.root == 'cloudflare'
+        run: jq -r '.[]' <<<"${TF_VAR_access_allowed_emails:-[]}" | while read -r email; do echo "::add-mask::$email"; done
 
       - name: terraform validate
         run: |
@@ -229,6 +246,7 @@ jobs:
         working-directory: infra/cloudflare
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_access_allowed_emails: ${{ secrets.ACCESS_ALLOWED_EMAILS }}
     steps:
       - name: Is the Cloudflare token set?
         id: check
@@ -243,6 +261,13 @@ jobs:
           else
             echo "apply=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # GitHub masks only the whole secret, so mask each address too, in case
+      # one is printed on its own (in a provider error, say).
+      - name: Mask the Access emails
+        if: steps.check.outputs.apply == 'true'
+        working-directory: .
+        run: jq -r '.[]' <<<"${TF_VAR_access_allowed_emails:-[]}" | while read -r email; do echo "::add-mask::$email"; done
 
       # The branch's current head, as in apply-account.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
