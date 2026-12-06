@@ -40,6 +40,7 @@ resource "aws_acm_certificate" "staging" {
 
   domain_name       = local.staging_host
   validation_method = "DNS"
+  tags              = { env = "staging" }
 
   lifecycle {
     create_before_destroy = true
@@ -52,6 +53,7 @@ resource "aws_acm_certificate" "production" {
   domain_name               = local.domain
   subject_alternative_names = [local.preview_host]
   validation_method         = "DNS"
+  tags                      = { env = "production" }
 
   lifecycle {
     create_before_destroy = true
@@ -195,16 +197,9 @@ resource "cloudflare_ruleset" "rate_limit" {
       "(http.request.uri.path contains \"update_and_resubmit\")",
       "(http.request.uri.path eq \"/api/0.1/mail/opt_out/\")",
     ])
+    # Free plan: a custom block response (status, body) needs Pro or above,
+    # so blocked requests get Cloudflare's default rate-limit response.
     action = "block"
-    action_parameters = {
-      response = {
-        status_code  = 429
-        content_type = "application/json"
-        content = jsonencode({
-          error = "Too many requests. Please wait a few seconds and try again, or email help@democracysausage.org."
-        })
-      }
-    }
     ratelimit = {
       characteristics     = ["ip.src", "cf.colo.id"]
       period              = 10
@@ -225,11 +220,13 @@ resource "cloudflare_zone_setting" "always_online" {
 # staging-backend. stays public (above). Strict service-token authentication
 # stays off, or Access won't return the CF_Authorization cookie A24 uses.
 
+# The allowed emails live in a hand-made Access group (README), so they
+# never enter Terraform state; the policy references the group by id.
 resource "cloudflare_zero_trust_access_policy" "allowlist" {
   account_id = var.account_id
   name       = "demsausage: allowed emails"
   decision   = "allow"
-  include    = [for email in var.access_allowed_emails : { email = { email = email } }]
+  include    = [{ group = { id = var.access_allowed_group_id } }]
 }
 
 resource "cloudflare_zero_trust_access_policy" "service_token" {

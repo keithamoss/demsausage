@@ -68,8 +68,39 @@ resource "aws_s3_bucket_versioning" "cloudtrail" {
   }
 }
 
-# The policy CloudTrail needs to write, limited to this trail.
+# The policy CloudTrail needs to write, limited to this trail, and the lock:
+# nobody may delete the logs or the bucket (doc 19 §7 "locked").
 data "aws_iam_policy_document" "cloudtrail_bucket" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.cloudtrail.arn, "${aws_s3_bucket.cloudtrail.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid       = "DenyDeletes"
+    effect    = "Deny"
+    actions   = ["s3:DeleteObject*", "s3:DeleteBucket"]
+    resources = [aws_s3_bucket.cloudtrail.arn, "${aws_s3_bucket.cloudtrail.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
   statement {
     sid       = "CloudTrailAclCheck"
     actions   = ["s3:GetBucketAcl"]
@@ -144,7 +175,8 @@ resource "aws_s3_bucket_public_access_block" "logpush" {
 }
 
 # The files are gzipped already. Glacier Instant Retrieval after 90 days keeps
-# them readable without a restore; there's no expiry.
+# them readable without a restore; there's no expiry. S3 skips objects under
+# 128 KB by default, so the size filter makes it move every file, as D2 asks.
 resource "aws_s3_bucket_lifecycle_configuration" "logpush" {
   bucket = aws_s3_bucket.logpush.id
 
@@ -152,7 +184,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "logpush" {
     id     = "glacier-ir-after-90-days"
     status = "Enabled"
 
-    filter {}
+    filter {
+      object_size_greater_than = 0
+    }
 
     transition {
       days          = 90
@@ -164,6 +198,24 @@ resource "aws_s3_bucket_lifecycle_configuration" "logpush" {
 # Cloudflare's Logpush user may only put objects (the ownership challenge file
 # and the logs). Access Analyzer flags this cross-account grant; that's intended.
 data "aws_iam_policy_document" "logpush_bucket" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.logpush.arn, "${aws_s3_bucket.logpush.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
   statement {
     sid       = "CloudflareLogpushWrite"
     actions   = ["s3:PutObject"]
