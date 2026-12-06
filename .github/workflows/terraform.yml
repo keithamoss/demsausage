@@ -33,6 +33,8 @@ jobs:
   # Which roots this PR or push touches, as names under infra/ ("account",
   # "envs/staging", ...). A root is any directory under infra/ with .tf files,
   # except infra/modules, so new roots are picked up without editing this file.
+  # infra/loadtest-clone is left out too: only loadtest-clone.yml, run by hand,
+  # plans or applies it (D11).
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -76,7 +78,7 @@ jobs:
           fi
 
           roots=()
-          for dir in $(find infra -name '*.tf' -not -path 'infra/modules/*' -not -path '*/.terraform/*' -printf '%h\n' | sort -u); do
+          for dir in $(find infra -name '*.tf' -not -path 'infra/modules/*' -not -path 'infra/loadtest-clone/*' -not -path '*/.terraform/*' -printf '%h\n' | sort -u); do
             hit=$all
             if grep -q "^$dir/" <<<"$changed"; then
               hit=true
