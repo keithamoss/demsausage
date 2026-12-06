@@ -3,7 +3,11 @@
 import pytest
 from django.contrib.auth.models import User
 from django.test import RequestFactory
-from social_core.exceptions import AuthForbidden, AuthMissingParameter
+from social_core.exceptions import (
+    AuthAlreadyAssociated,
+    AuthForbidden,
+    AuthMissingParameter,
+)
 from social_django.models import UserSocialAuth
 from social_django.utils import load_backend, load_strategy
 
@@ -16,14 +20,18 @@ ACCOUNT = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 OTHER_ACCOUNT = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 
 
-def login(backend_name: str, response: dict) -> User | None:
+def login(backend_name: str, response: dict, user: User | None = None) -> User | None:
     """Run a login response through the configured pipeline; return the user."""
     request = RequestFactory().get("/")
     request.session = {}
     strategy = load_strategy(request)
     backend = load_backend(strategy, backend_name, redirect_uri=None)
     return backend.authenticate(
-        request, backend=backend, strategy=strategy, response=dict(response)
+        request,
+        backend=backend,
+        strategy=strategy,
+        response=dict(response),
+        user=user,
     )
 
 
@@ -98,6 +106,17 @@ def test_different_account_id_with_same_email_gets_a_new_account_not_the_admin(
     assert UserSocialAuth.objects.get(uid=f"{TENANT}:{ACCOUNT}").user == (
         legacy_microsoft_admin
     )
+
+
+def test_signed_in_user_cannot_take_over_another_users_old_microsoft_login(
+    legacy_microsoft_admin,
+):
+    other = User.objects.create_user(username="other", email="other@example.com")
+
+    with pytest.raises(AuthAlreadyAssociated):
+        login("azuread-oauth2", microsoft(oid=OTHER_ACCOUNT), user=other)
+
+    assert UserSocialAuth.objects.get(provider="azuread-oauth2").uid == ADMIN_EMAIL
 
 
 def test_unverified_microsoft_email_neither_moves_nor_matches_the_old_login(

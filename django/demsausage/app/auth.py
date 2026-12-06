@@ -1,4 +1,8 @@
-from social_core.exceptions import AuthForbidden, AuthMissingParameter
+from social_core.exceptions import (
+    AuthAlreadyAssociated,
+    AuthForbidden,
+    AuthMissingParameter,
+)
 
 from demsausage.app.models import AllowedUsers
 
@@ -119,7 +123,9 @@ def social_uid(backend, details, response, *args, **kwargs):
     return {"uid": backend.get_user_id(details, response)}
 
 
-def migrate_azuread_uid(backend, uid, response, social=None, *args, **kwargs):
+def migrate_azuread_uid(
+    backend, uid, response, social=None, user=None, *args, **kwargs
+):
     """
     Move a Microsoft login from its old id (the email) to the stable
     "<tid>:<oid>" id, on that admin's first login after A19.
@@ -130,6 +136,10 @@ def migrate_azuread_uid(backend, uid, response, social=None, *args, **kwargs):
 
     Returns:
         The migrated row and its user, or None to carry on unchanged.
+
+    Raises:
+        AuthAlreadyAssociated: if someone is already signed in as a different
+            user (the same check `social_user` makes).
     """
     if backend.name != AZUREAD_BACKEND or social is not None:
         return
@@ -141,6 +151,8 @@ def migrate_azuread_uid(backend, uid, response, social=None, *args, **kwargs):
     social = backend.strategy.storage.user.get_social_auth(backend.name, email)
     if social is None:
         return
+    if user and social.user != user:
+        raise AuthAlreadyAssociated(backend)
 
     social.uid = uid
     social.save(update_fields=["uid"])

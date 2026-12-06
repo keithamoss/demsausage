@@ -28,8 +28,8 @@ Without this claim, existing Microsoft admins can't be moved to the new id and n
 
 ## If a Microsoft admin can't sign in
 
-- **They come back signed out** (the same as for an email not on the allowlist). Their login wasn't matched and their email wasn't accepted: check step 2 above is done, and that their email is on the allowlist. An admin can always sign in with Google instead, using the same allowlisted email.
-- **Their row is still on the old id** after signing in: the `xms_edov` claim wasn't true for their account (for example, their organisation hasn't verified its email domain). Either they sign in with Google, or a maintainer sets their row's `uid` to `<tid>:<oid>` by hand, taking both values from their organisation's Azure portal (**Microsoft Entra ID**, **Users**, the user's **Object ID**, and the tenant's **Tenant ID**).
+- **They come back signed out** (the same as for an email not on the allowlist). Their login wasn't matched and their email wasn't accepted: check step 2 above is done, and that their email is on the allowlist. If their allowlisted email is also a Google account, they can sign in with Google instead; that gives them a separate account with the same access, not their Microsoft one.
+- **Their row is still on the old id** after signing in: the `xms_edov` claim wasn't true for their account (for example, their organisation hasn't verified its email domain). Either they sign in with Google (a separate account, as above), or a maintainer sets their row's `uid` to `<tid>:<oid>` by hand, taking both values from their organisation's Azure portal (**Microsoft Entra ID**, **Users**, the user's **Object ID**, and the tenant's **Tenant ID**).
 
 ## Not done: limiting Microsoft logins to one organisation
 
