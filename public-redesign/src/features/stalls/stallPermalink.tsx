@@ -24,7 +24,7 @@ function StallPermalinkEntrypoint() {
 				variant="outlined"
 				startIcon={<PublicIcon />}
 				component={RouterLink}
-				// Re-encoded, so a name like `/attacker.example` (from `%2F`) can't make a `//host/` off-site link.
+				// Encode the name so the map link always stays on this site.
 				to={`/${encodeURIComponent(urlElectionName ?? '')}/`}
 			>
 				Go to the map
