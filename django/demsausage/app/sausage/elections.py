@@ -159,6 +159,9 @@ def is_it_election_day(
 
 def cache_rehydration_on_init_tasks():
     # Rehydrate the cache for all active elections (starting with the primary election)
+    # A11: deliberately not queue_election_publish(). This runs from ready() before
+    # `migrate`, so bumping data_version here would fail on an unmigrated schema,
+    # and nothing has changed to publish. A25 removes this function.
     for election in get_active_elections().order_by("-is_primary").values("id"):
         task_regenerate_cached_election_data.delay(election_id=election["id"])
 
