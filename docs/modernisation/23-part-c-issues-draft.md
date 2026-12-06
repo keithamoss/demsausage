@@ -21,7 +21,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 
 **Decided (doc 15, with rounds):**
 - Five Python functions: submit, token read, edit, opt-out, notifier (§6.1; round 32). Container images in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 on submit around polling day, a Terraform variable flipped by PR (rounds 79-80).
-- DynamoDB stall store keyed by ULID, no backups (round 36); SQS queue plus a dead-letter queue, 14 days' retention on both (round 31); full-payload messages (round 19); exact schema-version match, anything else to the dead-letter queue (round 23).
+- DynamoDB stall store keyed by ULID, protected with point-in-time recovery and `prevent_destroy` (maintainer, 6 Dec 2026, replacing round 36's no backups; but see "Do links need the store?" below); SQS queue plus a dead-letter queue, 14 days' retention on both (round 31); full-payload messages (round 19); exact schema-version match, anything else to the dead-letter queue (round 23).
 - **Django on the VM pulls from the queue** (round 48), long-polling, within seconds (round 17). Fallbacks only if that fails: an IPv6 Lambda in a no-NAT VPC, or Hyperdrive through Cloudflare Tunnel (§7.2).
 - **Postgres owns status and booth after ingest;** Django pushes nothing back to the store (round 8). The store drops email and IP after ingest and keeps non-PII fields until the election ends (round 26). The submitter's IP is kept in Postgres history only (round 19).
 - One **hand-written JSON Schema** with a field allow-list, used by the form, the functions and ingest, with contract tests (round 32). Submit is tightened to the stricter noms rules (round 32).
@@ -33,14 +33,16 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 - Shared package `shared/demsausage_core/` with its own `pyproject.toml` and no Django imports (round 84). Django and the functions on one Python version: A2 lands before or with part C (rounds 78, 116, 155).
 - Secrets in SSM Parameter Store (round 40). Function logs in CloudWatch, no expiry until post-NSW log tiering (rounds 40, 81). Sentry without default PII, stripping `t` and `s` (§6.6).
 - Old edit links, and edit links for stalls submitted before part C, break; no backfill into the store (rounds 8, 37). No rollback to Django's public endpoints (§14). Shadow mode runs in staging only (round 7, §14).
+- **Ingest rules** (maintainer, 6 Dec 2026, confirming §6.3a):
+  - ingest rejects a booth that isn't ACTIVE or is in another election; archived booth ids go to the dead-letter queue;
+  - no rollback when an email fails: the stall is kept, and the failure is logged and alerted;
+  - before a polling-place reload, the queue is drained and ingest paused (a runbook step).
+- **No store rebuild command** (maintainer, 6 Dec 2026); the table is protected instead (above).
 - Alarms that come with part C (post-NSW, round 155; §13): dead-letter, queue backlog, function errors and Turnstile failing open, to the current Discord channel (rounds 30, 155).
 
 **Open: questions for the maintainer** (answers go into the issues before they're created):
-1. **Ingest rules that change behaviour** (§6.3a says these "need confirming when part C is built"). Should ingest:
-   a. reject a booth that isn't ACTIVE or isn't in the stall's election (today's create doesn't check), sending archived booth ids from a reload to the dead-letter queue?
-   b. stop rolling back a submission when its email fails (today `send()` raises inside the atomic create)?
-   c. require the queue to be drained before a polling-place reload (a runbook step)?
-2. **Store rebuild:** should there be a runbook command that rebuilds the store from Postgres if it's lost? It's "proposed, not yet agreed" (§6.3; round 47). Without it, edit links open an empty form until stalls are re-queued.
+1. ~~Ingest rules that change behaviour~~ **Answered** (maintainer, 6 Dec 2026): yes to all three; see "Decided".
+2. ~~Store rebuild command~~ **Answered** (maintainer, 6 Dec 2026): no; point-in-time recovery and `prevent_destroy` instead.
 3. **The write API's front door and hostname:** API Gateway on its own hostname is the example in §6.0a, "decided then". Which front door (API Gateway HTTP API or Lambda function URLs) and which hostname?
 4. **Function tests:** pytest with moto in CI, or straight against staging (round 78, "decided when part C starts")?
 5. **Who removes email and IP from the store after ingest?** §6.3 says the store drops them at ingest, and also that Django pushes nothing back. If Django's ingest does it, the VM's key needs `UpdateItem` on the table, a narrow exception. The answer also decides how the notifier knows whether the "edit received" email is Django's job (Django sends it once a stall is ingested, §6.3).
@@ -53,6 +55,61 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 12. **Alarm scope:** round 81 left the alarm list provisional pending the maintainer's view of the complexity, and round 21 added the Turnstile alarm "if cheap". Confirm the four part C alarms in C20.
 13. **ULID stall permalinks:** §6.4 says the ULID is also used in "new permalinks", but NSW emails link to the booth instead and no stall lookup is published (round 154). Does part C add ULID stall permalinks, or do they stay out of scope? No issue covers them yet.
 14. **Privacy wording:** should the site's privacy page mention Turnstile (Cloudflare checks the browser on submit and edit) when part C lands?
+
+---
+
+## Do links need the store? (for decision; the issues aren't changed yet)
+
+The maintainer asked (6 Dec 2026) whether edit and opt-out links should rely on the DynamoDB store at all.
+
+**(A) Doc 15's design:** the token read function fills the edit form from the store; the edit function updates the store and queues the edit. The store has point-in-time recovery.
+
+**(B) Stateless links:** the HMAC token signs the ULID (in the fragment, as doc 15 says), verified with no lookup. Edits and opt-outs go to SQS, and Django re-checks them at ingest. The edit form is filled from the published card for approved stalls, and blank with a note for pending ones. Revocation is by ingest-side checks or rotating the key.
+
+**What uses the store today (doc 15 §6.0a-§6.6, doc 09):**
+- **Opt-out:** nothing. Doc 15's opt-out already only checks the signature and queues (§6.1), so the qualm doesn't apply to opt-outs under either option.
+- **Token read and edit:** the only real readers.
+- **Submit:** writes the stall so the token read can find it. Nothing else: there are no idempotency keys or per-IP limit in the first version (§6.4), and ingest is idempotent in Postgres. Doc 09's store uses (the Discord counter, idempotency, a per-IP limit) were all dropped (§12).
+- **Notifier:** possibly the email address, depending on questions 5 and 6.
+- **So (B) lets part C drop DynamoDB entirely,** as long as the notifier gets the address in its own payload rather than from the store. A later per-IP limit or idempotency keys (§13) would need storage again, but that can be added when they're built.
+
+**What (B) needs that doc 15 doesn't say:**
+- **The booth id in the signed link.** The page needs it to find the card, and no ULID-to-booth lookup is published (round 154).
+- **The election id and `submitter_type` signed in too,** so the edit function can still refuse finished elections and run-out or red-cross tip-offs up front, rather than Django rejecting them silently later.
+
+**Effect on the issues:**
+- **C6:** no DynamoDB, so no PITR, `prevent_destroy` or expiry.
+- **C10:** submit only queues and hands off to the notifier.
+- **C11 (token read):** goes; the site reads the card file instead, with B5's existing code.
+- **C12:** checks the signature and its signed fields, then queues; no store update.
+- **C13:** unchanged.
+- **C14:** the email arrives in the payload, which fits an async invoke (question 6).
+- **C15:** question 5 disappears.
+- **C16:** Django always sends the "edit received" email.
+- **C18:** unchanged. **C19:** fills the form from the card, or blank with a note.
+- **Net:** 25 issues instead of 26, and smaller C6, C10 and C12.
+
+**Privacy:** (B) holds email and IP only in SQS until ingest (up to 14 days in an outage) and in the notifier's request. (A) also keeps them in the store until ingest, plus PITR copies for its retention window, and needs question 5's clean-up.
+
+**Cost:** negligible either way at this volume. (B) is one fewer service to run, alarm and grant IAM on.
+
+**Failure modes:**
+- **(A):** loss or corruption of the store (PITR mitigates; edit links open empty until restored); email and IP in two places; the clean-up after ingest (question 5).
+- **(B):**
+  - Pending stalls can't be pre-filled, so the submitter retypes the form. That's mostly the short window before an admin triages, but during an outage it's the whole outage.
+  - An approved stall's card shows the booth's merged noms, which may include other submitters' tip-offs, not only this stall's own text.
+  - Edits that ingest rejects are only seen in the dead-letter queue and admin, not by the submitter.
+  - The "edit received" email waits for Django during an outage.
+  - The key protects every live link at once. Rotating it breaks them all, and so does a leak.
+
+**Rounds (B) would change:**
+- Round 8, "editing works during an outage from the store": edits are still accepted, but not pre-filled for pending stalls.
+- Round 26, "dropped from the store after ingest": moot.
+- Round 36 and today's PITR decision: moot.
+- Doc 15 §6.1 (token read), §6.3 (the store owns a stall until ingest; the notifier's "edit received" email), §7.1 (DynamoDB in Hybrid 1), and doc 21 §7's diagram.
+- Rounds 9, 19, 20 and 65 (separate key, link paths, fragment tokens) stand.
+
+**Recommendation: (B),** with the booth id, election id and `submitter_type` signed into the link. The store exists only to pre-fill a form. It's a second copy of personal data, a fifth AWS service, and the reason for two open questions (5, part of 6) and a backup decision. The real cost is a blank form for pending stalls, which an outage makes longer, and a pre-fill that shows the booth's published noms rather than the stall's own text. If pre-filling pending stalls matters more than dropping a service, keep (A) with PITR as decided.
 
 ---
 
@@ -297,7 +354,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - A module used by both env roots:
-  - **DynamoDB** table keyed by ULID (say the capacity mode in the PR), no point-in-time recovery (round 36). An item expiry so non-PII fields go once the election has ended (§6.3; say the mechanism in the PR, for example a TTL attribute).
+  - **DynamoDB** table keyed by ULID (say the capacity mode in the PR), **point-in-time recovery on, and `prevent_destroy`** (maintainer, 6 Dec 2026). An item expiry so non-PII fields go once the election has ended (§6.3; say the mechanism in the PR, for example a TTL attribute).
   - **SQS** standard queue (§6.3a's ordering rules assume it) and a **dead-letter queue**, both with 14 days' retention (round 31), and a redrive policy.
   - An **ECR** repository with a lifecycle rule keeping the last ~10 images (round 79).
   - **SSM** parameter names (SecureString) for the HMAC key, the Mailgun key and the Turnstile secret, with placeholder values that Terraform ignores afterwards; the maintainer sets the real ones (round 40).
@@ -533,17 +590,17 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - **Re-validate every message** against the schema and reject any other schema version (to the dead-letter queue, §6.3).
 - Idempotent on the ULID and message: a repeated message creates nothing new.
 - Create the stall with the message's ULID, `reported_timestamp` from the message, status Pending, and the IP passed explicitly into history.
-- **Booth checks** per question 1a.
+- **Booth checks** (maintainer, 6 Dec 2026): the polling place must be ACTIVE and in the stall's election; otherwise the message goes to the dead-letter queue with the reason.
 - **Opt-outs** set `mail_confirmed = False`, as today.
 - **Discord: one ping per batch** (up to 10 stalls) with the batch size and the pending count from Postgres, with a timeout; suppress the per-row signal ping during ingest.
 - Removing email and IP from the store per question 5.
-- Email failures per question 1b.
+- **Email failures don't roll back** (maintainer, 6 Dec 2026): keep the stall, log the failure and send it to Sentry so it alerts.
 
 **Don't:** re-apply the "polling places loaded" check using ingest-time state (§6.3a); send the confirmation email (the notifier's).
 
 **Acceptance:** every C2 fixture gets the same accept or reject result as the functions; tests for idempotency, an unknown schema version, history IP, the timestamps, one Discord call per batch.
 
-**Ready when:** C2 merged; questions 1 and 5 answered.
+**Ready when:** C2 merged; question 5 answered.
 
 **Suggested agent:** Claude.
 
@@ -583,6 +640,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Do:**
 - A management command that long-polls the queue, calls `process_batch()`, deletes the messages that succeeded, and logs a JSON line per batch (no personal data). Runs as its own long-lived process on the VM next to the RQ worker; the maintainer adds it to the VM's deploy config (runbook step).
 - A `--json` management command that moves messages from the dead-letter queue back to the main queue, with a count and a dry run.
+- A way to pause and resume ingest for a polling-place reload (stopping the runner's process may be enough; say which in the PR).
 - Settings for the queue URLs; credentials from the VM's environment key (C6).
 
 **Acceptance:** tests with a fake queue: success deletes, failure leaves the message for retry, a stop signal finishes the batch.
@@ -676,7 +734,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - A script in `serverless/` that sends the same synthetic submissions and edits to `staging-backend.`'s Django endpoints and to the staging functions, waits for ingest, and compares the resulting stalls in staging's Postgres field by field (through an admin-authenticated read or a management command; no personal data in the output).
-- Run it; list each difference and whether it's intended (the stricter noms rules; the booth checks, if question 1a adopts them).
+- Run it; list each difference and whether it's intended (the stricter noms rules; the new booth checks).
 
 **Don't:** run shadow mode in production (§14).
 
@@ -743,12 +801,12 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Do:** add to the election and polling-day runbooks (D14), or a `docs/runbooks/part-c.md` linked from them:
 - what still works when Django or Postgres is down (submits and edits queue for up to 14 days; nothing reaches admin);
 - dead letters: find the reason, fix, replay (C17);
-- drain the queue before a polling-place reload (question 1c);
+- before a polling-place reload, drain the queue and pause ingest, then resume (C17);
 - the email-only pause switch;
 - flipping provisioned concurrency the week before polling day and off the day after (round 80);
 - Turnstile complaints from users;
 - setting and rotating the SSM secrets;
-- rebuilding the store, if question 2 says so.
+- restoring the store from point-in-time recovery if it's damaged.
 
 Update `ARCHITECTURE.md`'s write path.
 
