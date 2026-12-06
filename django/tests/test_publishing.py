@@ -380,34 +380,11 @@ def no_job_logging():
         yield
 
 
-def test_job_publishes_when_publish_to_sink_is_on(settings, no_job_logging):
-    settings.PUBLISH_TO_SINK = True
-
+def test_job_publishes(no_job_logging):
     with patch("demsausage.app.sausage.publishing.publish_election") as publish:
         task_regenerate_cached_election_data(election_id=NSW, force=True)
 
     publish.assert_called_once_with(NSW, force=True)
-
-
-def test_job_writes_memcached_when_publish_to_sink_is_off(
-    settings, synthetic_small, no_job_logging
-):
-    settings.PUBLISH_TO_SINK = False
-
-    with (
-        patch("demsausage.app.sausage.publishing.publish_election") as publish,
-        patch("demsausage.rq.jobs.cache") as cache,
-        patch("demsausage.app.webdriver.get_map_screenshot", return_value=b"png"),
-    ):
-        task_regenerate_cached_election_data(election_id=NSW)
-
-    publish.assert_not_called()
-    assert [c.args[0] for c in cache.set.call_args_list] == [
-        "election_1_polling_places_geojson",
-        "election_1_polling_places_json",
-        "election_/api/0.1/map_image/1/_map_export_png",
-        "current_election_map_export_png",
-    ]
 
 
 @pytest.fixture

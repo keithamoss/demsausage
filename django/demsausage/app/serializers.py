@@ -344,7 +344,7 @@ class ElectionsStatsSerializer(ElectionsSerializer):
         is_inactive = not is_election_active(obj)
 
         if is_inactive:
-            # Assumes deployment restarts Memcached, clearing stale stats payloads.
+            # A25: Django's local-memory cache, so a deploy (a restart) clears it.
             cached = cache.get(get_election_stats_cache_key(obj.id))
             if cached is not None:
                 return cached
@@ -422,6 +422,13 @@ class PollingPlaceFacilityTypeSerializer(serializers.ModelSerializer):
 
 
 class PollingPlaceNomsSerializer(serializers.ModelSerializer):
+    """
+    The public view of a polling place's stall (noms) record.
+
+    Leaves out `source`, which can hold emails and URLs (A9, rounds 54-55).
+    Admin routes and admin writes use `PollingPlaceNomsAdminSerializer`.
+    """
+
     noms = JSONSchemaField(noms_schema, default=dict)
     name = serializers.CharField(default="", allow_blank=True)
     description = serializers.CharField(default="", allow_blank=True)
@@ -431,7 +438,6 @@ class PollingPlaceNomsSerializer(serializers.ModelSerializer):
     extra_info = serializers.CharField(default="", allow_blank=True)
     first_report = serializers.DateTimeField(allow_null=True, read_only=True)
     latest_report = serializers.DateTimeField(allow_null=True, read_only=True)
-    source = serializers.CharField(default="", allow_blank=True)
 
     # Important! Ensure records flagged as deleted aren't surfaced anywhere
     # This seems like the best way to do it? It seems fiddly / impossible to do it
@@ -452,7 +458,6 @@ class PollingPlaceNomsSerializer(serializers.ModelSerializer):
             "extra_info",
             "first_report",
             "latest_report",
-            "source",
             "polling_place",
             "deleted",
         )
@@ -483,6 +488,20 @@ class PollingPlaceNomsSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         self._check_noms_validity(validated_data)
         return super(PollingPlaceNomsSerializer, self).create(validated_data)
+
+
+class PollingPlaceNomsAdminSerializer(PollingPlaceNomsSerializer):
+    """
+    The admin view of a stall (noms) record: the public fields plus `source`.
+
+    Use it for every admin read and every write that may carry `source`
+    (approvals, the admin polling place save), or `source` is silently dropped.
+    """
+
+    source = serializers.CharField(default="", allow_blank=True)
+
+    class Meta(PollingPlaceNomsSerializer.Meta):
+        fields = PollingPlaceNomsSerializer.Meta.fields + ("source",)
 
 
 # Ref: https://stackoverflow.com/a/47717079/7368493
@@ -549,12 +568,12 @@ class PollingPlacesSerializer(serializers.ModelSerializer):
 
                 # A polling place with an existing noms record that's changing
                 if instance.noms is not None:
-                    stall_serializer = PollingPlaceNomsSerializer(
+                    stall_serializer = PollingPlaceNomsAdminSerializer(
                         PollingPlaceNoms.objects.get(id=instance.noms.id), data=data
                     )
                 else:
                     # A polling place that's adding a new noms record
-                    stall_serializer = PollingPlaceNomsSerializer(data=data)
+                    stall_serializer = PollingPlaceNomsAdminSerializer(data=data)
 
                 if stall_serializer.is_valid(raise_exception=True):
                     stall_serializer.save()
@@ -585,6 +604,12 @@ class PollingPlacesSerializer(serializers.ModelSerializer):
             validated_data["noms"] = self._update_or_create_stall(None, validated_data)
 
         return super(PollingPlacesSerializer, self).create(validated_data)
+
+
+class PollingPlacesAdminSerializer(PollingPlacesSerializer):
+    """A polling place for admin routes: its stall includes `source` (A9)."""
+
+    stall = PollingPlaceNomsAdminSerializer(source="noms", required=False)
 
 
 class PollingPlacesSerializerForLookup(PollingPlacesSerializer):
@@ -628,12 +653,12 @@ class PollingPlacesSerializerForMetaPollingPlaces(PollingPlacesSerializer):
         )
 
 
-class PollingPlacesCSVDownloadSerializer(PollingPlacesSerializer):
+class PollingPlacesCSVDownloadSerializer(PollingPlacesAdminSerializer):
     class Meta(PollingPlacesSerializer.Meta):
         fields = PollingPlacesSerializer.Meta.fields + ("chance_of_sausage_stats",)
 
 
-class PollingPlacesManagementSerializer(PollingPlacesSerializer):
+class PollingPlacesManagementSerializer(PollingPlacesAdminSerializer):
     class Meta:
         model = PollingPlaces
         geo_field = "geom"
@@ -672,6 +697,8 @@ class PendingStallsPollingPlacesInfoWithNomsSerializer(PollingPlacesInfoSerializ
         source="election.name", allow_null=False
     )
     previous_subs = serializers.SerializerMethodField()
+    # Admin-only: the approval form sends `source` back, so it must see it (A9).
+    stall = PollingPlaceNomsAdminSerializer(source="noms", read_only=True)
 
     class Meta:
         model = PollingPlaces

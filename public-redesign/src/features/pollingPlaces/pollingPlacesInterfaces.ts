@@ -20,7 +20,6 @@ export interface IPollingPlaceStall {
 	extra_info: string;
 	first_report: string | null; // Datetime
 	latest_report: string | null; // Datetime
-	source: string;
 }
 
 export type IPollingPlaceStallGeoJSON = Omit<IPollingPlaceStall, 'noms'> & {
