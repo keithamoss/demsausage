@@ -68,4 +68,19 @@ describe('navigateToElectionAndReplace', () => {
 
 		expect(navigate).toHaveBeenCalledWith('/nsw_2027/m/@-33.86880,151.2093,z12.00000/?embed=1', { state: undefined });
 	});
+
+	it("keeps an embed's query string when a cluster of booths is clicked", async () => {
+		vi.stubGlobal('window', { location: { search: '?embed=1' } });
+		const { navigateToSearchPollingPlacesByIds } = await import(
+			'../../app/routing/navigationHelpers/navigationHelpersSearch'
+		);
+		const navigate = vi.fn();
+		const params = { election_name: 'nsw_2027', map_lat_lon_zoom: '@-33.86880,151.2093,z12.00000' };
+
+		navigateToSearchPollingPlacesByIds(params, navigate, [5001, 5002]);
+
+		expect(navigate.mock.calls[0][0]).toBe(
+			'/nsw_2027/search/by_ids/5001,5002/m/@-33.86880,151.2093,z12.00000/?embed=1',
+		);
+	});
 });

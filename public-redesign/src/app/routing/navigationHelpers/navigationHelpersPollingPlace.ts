@@ -22,10 +22,11 @@ export const navigateToPollingPlaceFromFeature = (
 
 	if (typeof name === 'string' && typeof premises === 'string' && typeof state === 'string') {
 		navigate(
+			// Keep the query string, such as an embed's `?embed=1` (B10).
 			addComponentToEndOfURLPath(
 				getPollingPlacePermalinkFromProps(urlElectionName, name, premises, state),
 				`m/${urlMapLatLonZoom}`,
-			),
+			) + window.location.search,
 			{ state: { cameFromInternalNavigation: true } },
 		);
 	}
