@@ -1,7 +1,8 @@
 # The shared Cloudflare root (doc 20 D6; doc 15 §7.4). Staging and production
 # share one zone, which already holds production's hand-made records and
 # settings. This root manages only what it creates below; it never imports or
-# changes the other records (doc 22), except the staging. record (D6 PR 2).
+# changes the other records (doc 22), except the staging. record (D6 PR 2)
+# and the apex and www records (D6 PR 4).
 
 locals {
   domain = "democracysausage.org"
@@ -10,8 +11,8 @@ locals {
   staging_admin_host = "staging-admin.${local.domain}"
   preview_host       = "preview.${local.domain}"
 
-  # The hostnames served from CloudFront. The apex joins in the DNS flip (D6 PR 4).
-  cloudfront_hosts = [local.staging_host, local.preview_host]
+  # The hostnames served from CloudFront. The apex joined in the DNS flip (D6 PR 4).
+  cloudfront_hosts = [local.staging_host, local.preview_host, local.domain]
   cloudfront_hosts_expression = format(
     "(http.host in {%s})",
     join(" ", [for host in local.cloudfront_hosts : "\"${host}\""]),
@@ -43,7 +44,7 @@ data "terraform_remote_state" "staging" {
   }
 }
 
-# Production's CloudFront domain, for preview. (D6 PR 3). This state exists
+# Production's CloudFront domain, for preview. and the apex (D6 PRs 3 and 4). This state exists
 # only once the release has applied infra/envs/production (doc 20 §5.2, step
 # 1), so this root can't plan or apply before then.
 data "terraform_remote_state" "production" {
@@ -186,6 +187,53 @@ resource "cloudflare_dns_record" "backend" {
   comment = "The production VM (infra/cloudflare)"
 }
 
+# --- The switchover window, step 9: the DNS flip (D6 PR 4, round 158) ---
+# The hand-made apex and www records are imported and changed in place, as
+# PR 2 rehearsed with staging.; with an empty id the record was deleted just
+# before the apply and is created instead. A type change (A to CNAME) shows as
+# a replace in the plan: a gap of seconds (README).
+
+import {
+  for_each = var.apex_record_id == "" ? {} : { this = var.apex_record_id }
+  to       = cloudflare_dns_record.apex
+  id       = "${var.zone_id}/${each.value}"
+}
+
+import {
+  for_each = var.www_record_id == "" ? {} : { this = var.www_record_id }
+  to       = cloudflare_dns_record.www
+  id       = "${var.zone_id}/${each.value}"
+}
+
+# Public: no Access. Cloudflare flattens the CNAME at the apex.
+resource "cloudflare_dns_record" "apex" {
+  zone_id = var.zone_id
+  name    = local.domain
+  type    = "CNAME"
+  content = data.terraform_remote_state.production.outputs.cloudfront_domain_name
+  ttl     = 1
+  proxied = true
+  comment = "Production CloudFront (infra/cloudflare)"
+
+  # Flip only once the secret header covers the apex (CloudFront answers 403
+  # without it) and www, which may already follow the apex, redirects.
+  depends_on = [cloudflare_ruleset.transform, cloudflare_ruleset.redirect]
+}
+
+# Proxied only so the redirect rule below answers it; nothing reaches the apex
+# through this record.
+resource "cloudflare_dns_record" "www" {
+  zone_id = var.zone_id
+  name    = "www.${local.domain}"
+  type    = "CNAME"
+  content = local.domain
+  ttl     = 1
+  proxied = true
+  comment = "Redirected to the apex (infra/cloudflare)"
+
+  depends_on = [cloudflare_ruleset.redirect]
+}
+
 # --- Rules (one entry-point ruleset per phase, so each owns its phase) ---
 
 # Production's hand-made rate-limit rule, if any, is replaced: Free allows one
@@ -216,6 +264,30 @@ resource "cloudflare_ruleset" "cache" {
       }
       browser_ttl = {
         mode = "respect_origin"
+      }
+    }
+  }]
+}
+
+# www. to the apex, keeping the path and query string (round 158).
+resource "cloudflare_ruleset" "redirect" {
+  zone_id = var.zone_id
+  name    = "Redirect rules"
+  kind    = "zone"
+  phase   = "http_request_dynamic_redirect"
+
+  rules = [{
+    ref         = "www_to_apex"
+    description = "www. to the apex"
+    expression  = "(http.host eq \"www.${local.domain}\")"
+    action      = "redirect"
+    action_parameters = {
+      from_value = {
+        status_code = 301
+        target_url = {
+          expression = "concat(\"https://${local.domain}\", http.request.uri.path)"
+        }
+        preserve_query_string = true
       }
     }
   }]
