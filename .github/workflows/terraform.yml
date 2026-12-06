@@ -38,11 +38,11 @@ jobs:
     outputs:
       roots: ${{ steps.roots.outputs.roots }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: hashicorp/setup-terraform@v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
@@ -117,9 +117,9 @@ jobs:
       # Only infra/cloudflare gets the read-only Cloudflare token (doc 19 §9).
       CLOUDFLARE_API_TOKEN: ${{ matrix.root == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN_PLAN || '' }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: hashicorp/setup-terraform@v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
@@ -151,7 +151,7 @@ jobs:
             echo "plan=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: aws-actions/configure-aws-credentials@v6.3.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         if: steps.check.outputs.plan == 'true'
         with:
           role-to-assume: ${{ vars.PLAN_ROLE_ARN }}
@@ -178,10 +178,13 @@ jobs:
 
   # Applies on push to staging, in order: account -> cloudflare -> envs/staging.
   # Each runs only if its root changed, and a failure stops the ones after it.
+  # Every apply runs under a GitHub environment, which the apply roles' OIDC
+  # trust names (D1); plans need none.
   apply-account:
     needs: changes
     if: github.ref == 'refs/heads/staging' && contains(fromJSON(needs.changes.outputs.roots), 'account')
     runs-on: ubuntu-latest
+    environment: terraform-staging
     permissions:
       contents: read
       id-token: write
@@ -194,16 +197,16 @@ jobs:
     steps:
       # The branch's current head, not this push's commit: a queued apply that
       # runs after a newer one must not put the root back to older code.
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
 
-      - uses: hashicorp/setup-terraform@v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      - uses: aws-actions/configure-aws-credentials@v6.3.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
           aws-region: ap-southeast-2
@@ -213,9 +216,8 @@ jobs:
           terraform init -backend-config="bucket=$TF_VAR_state_bucket"
           terraform apply -auto-approve -lock-timeout=10m
 
-  # The only job that names cloudflare-apply, so the only one that gets the
-  # Cloudflare edit token. Its OIDC subject is the environment one, which
-  # apply-staging trusts (D1, round 158).
+  # The only job that reads the Cloudflare edit token, a terraform-staging
+  # environment secret.
   apply-cloudflare:
     needs: [changes, apply-account]
     if: >-
@@ -223,7 +225,7 @@ jobs:
       && github.ref == 'refs/heads/staging'
       && contains(fromJSON(needs.changes.outputs.roots), 'cloudflare')
     runs-on: ubuntu-latest
-    environment: cloudflare-apply
+    environment: terraform-staging
     permissions:
       contents: read
       id-token: write
@@ -241,7 +243,7 @@ jobs:
         working-directory: .
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            msg="the cloudflare-apply environment secret CLOUDFLARE_API_TOKEN isn't set yet (doc 19 §9)."
+            msg="the terraform-staging environment secret CLOUDFLARE_API_TOKEN isn't set yet (doc 19 §9)."
             echo "::notice title=infra/cloudflare not applied::Skipped: $msg"
             echo "### \`infra/cloudflare\`: not applied" >> "$GITHUB_STEP_SUMMARY"
             echo "Skipped: $msg" >> "$GITHUB_STEP_SUMMARY"
@@ -252,18 +254,18 @@ jobs:
 
 
       # The branch's current head, as in apply-account.
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.check.outputs.apply == 'true'
         with:
           ref: ${{ github.ref }}
 
-      - uses: hashicorp/setup-terraform@v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         if: steps.check.outputs.apply == 'true'
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      - uses: aws-actions/configure-aws-credentials@v6.3.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         if: steps.check.outputs.apply == 'true'
         with:
           role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
@@ -282,6 +284,7 @@ jobs:
       && github.ref == 'refs/heads/staging'
       && contains(fromJSON(needs.changes.outputs.roots), 'envs/staging')
     runs-on: ubuntu-latest
+    environment: terraform-staging
     permissions:
       contents: read
       id-token: write
@@ -294,16 +297,16 @@ jobs:
     steps:
       # The branch's current head, not this push's commit: a queued apply that
       # runs after a newer one must not put the root back to older code.
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
 
-      - uses: hashicorp/setup-terraform@v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      - uses: aws-actions/configure-aws-credentials@v6.3.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.APPLY_STAGING_ROLE_ARN }}
           aws-region: ap-southeast-2
@@ -317,6 +320,9 @@ jobs:
     needs: changes
     if: github.ref == 'refs/heads/production' && contains(fromJSON(needs.changes.outputs.roots), 'envs/production')
     runs-on: ubuntu-latest
+    # The gate: this environment's required reviewer approves the run before
+    # it starts, so the apply itself keeps -auto-approve.
+    environment: terraform-production
     permissions:
       contents: read
       id-token: write
@@ -329,16 +335,16 @@ jobs:
     steps:
       # The branch's current head, not this push's commit: a queued apply that
       # runs after a newer one must not put the root back to older code.
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
 
-      - uses: hashicorp/setup-terraform@v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      - uses: aws-actions/configure-aws-credentials@v6.3.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.APPLY_PRODUCTION_ROLE_ARN }}
           aws-region: ap-southeast-2

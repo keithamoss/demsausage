@@ -1,6 +1,6 @@
 # infra/cloudflare
 
-The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush and the records the project adds to the `democracysausage.org` zone, plus the ACM certificates. CI applies it on push to `staging`, after `account/` and before `envs/staging/`, with `apply-staging` and the `cloudflare-apply` environment ([infra/README.md](../README.md)).
+The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush and the records the project adds to the `democracysausage.org` zone, plus the ACM certificates. CI applies it on push to `staging`, after `account/` and before `envs/staging/`, with `apply-staging` and the `terraform-staging` environment ([infra/README.md](../README.md)).
 
 **One zone serves staging and production.** Every merge that changes this root changes production's zone too, so review its plan closely. The zone's existing hand-made records and settings aren't managed here and must never be imported, except as D6's later PRs say (`staging.`, the apex, `www`).
 
