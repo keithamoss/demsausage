@@ -95,9 +95,9 @@ A temporary rule in the staging CloudFront Function returns 503 for `/_d9/...`. 
      --function-config file://d9-config.json --function-code fileb://d9-test.js --query ETag --output text)
    aws cloudfront publish-function --name $F --if-match "$E"
    ```
-5. Wait for the rule to reach the edge: a path nothing has cached returns 503 once it's live (Cloudflare doesn't cache a 5xx without cache headers, so this is safe to repeat):
+5. Wait for the rule to reach the edge: a path nothing has cached returns 503 once it's live. Each try uses a new path, because a missing path's 404 is `404.html` with the short class's `stale-if-error`, so Cloudflare would keep serving a cached 404 instead of the 503:
    ```sh
-   until [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/_d9/nope" -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+   until [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/_d9/nope-$(date +%s)" -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
      -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")" = 503 ]; do sleep 10; done
    ```
    Running `stale` before that would fetch a fresh copy, and you'd have to prime and wait again.
