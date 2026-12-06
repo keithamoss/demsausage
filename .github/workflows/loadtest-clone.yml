@@ -59,10 +59,11 @@ env:
 
 jobs:
   loadtest:
-    # apply-staging trusts only staging's OIDC subject (D1). No `environment:`
-    # here: naming one would change the subject and the role would refuse it.
+    # apply-staging trusts the terraform-staging environment's OIDC subject
+    # (D1), and that environment allows only `staging`.
     if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
+    environment: terraform-staging
     timeout-minutes: 180
     defaults:
       run:

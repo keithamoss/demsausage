@@ -19,37 +19,40 @@ resource "aws_iam_openid_connect_provider" "github" {
 # Who can assume each role: the `sub` claims GitHub puts in the job's OIDC token.
 locals {
   trust = {
-    # Any PR, branch or environment job in this repo. Fork PRs get no OIDC token.
+    # PR jobs, plus pushes to staging and production (maintainer, 2026-12-05).
+    # Fork PRs get no OIDC token.
     plan = {
-      test     = "StringLike"
-      subjects = ["repo:${local.repo}:*"]
-    }
-
-    # Round 158: the infra/cloudflare job names the cloudflare-apply environment,
-    # so its subject is the environment one. That environment's "staging only"
-    # branch rule is what keeps other branches out, so it must exist before
-    # this is applied (README).
-    apply-staging = {
       test = "StringEquals"
       subjects = [
+        "repo:${local.repo}:pull_request",
         "repo:${local.repo}:ref:refs/heads/staging",
-        "repo:${local.repo}:environment:cloudflare-apply",
+        "repo:${local.repo}:ref:refs/heads/production",
       ]
+    }
+
+    # The apply and deploy jobs run under GitHub environments (D3, D7), so their
+    # OIDC subject is the environment, not the branch. Each environment allows
+    # only its branch, and the production ones need the maintainer's approval,
+    # so they must exist before this is applied (README). No branch subjects:
+    # they would let a job skip the production reviewer.
+    apply-staging = {
+      test     = "StringEquals"
+      subjects = ["repo:${local.repo}:environment:terraform-staging"]
     }
 
     apply-production = {
       test     = "StringEquals"
-      subjects = ["repo:${local.repo}:ref:refs/heads/production"]
+      subjects = ["repo:${local.repo}:environment:terraform-production"]
     }
 
     site-deploy-staging = {
       test     = "StringEquals"
-      subjects = ["repo:${local.repo}:ref:refs/heads/staging"]
+      subjects = ["repo:${local.repo}:environment:site-staging"]
     }
 
     site-deploy-production = {
       test     = "StringEquals"
-      subjects = ["repo:${local.repo}:ref:refs/heads/production"]
+      subjects = ["repo:${local.repo}:environment:site-production"]
     }
   }
 }
@@ -126,6 +129,27 @@ data "aws_iam_policy_document" "plan" {
     actions   = ["cloudtrail:LookupEvents"]
     resources = ["*"]
   }
+
+  # The origin header value is in infra/cloudflare's state, in both env
+  # roots' states (D5 reads it into the CloudFront Function), and in the
+  # function's code. Those roots are planned under their environments (D3).
+  statement {
+    sid     = "DenyOriginHeaderState"
+    effect  = "Deny"
+    actions = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = [
+      "arn:aws:s3:::${var.state_bucket}/cloudflare/terraform.tfstate",
+      "arn:aws:s3:::${var.state_bucket}/envs/staging/terraform.tfstate",
+      "arn:aws:s3:::${var.state_bucket}/envs/production/terraform.tfstate",
+    ]
+  }
+
+  statement {
+    sid       = "DenyFunctionCode"
+    effect    = "Deny"
+    actions   = ["cloudfront:GetFunction"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role_policy" "plan" {
@@ -134,10 +158,16 @@ resource "aws_iam_role_policy" "plan" {
   policy = data.aws_iam_policy_document.plan.json
 }
 
+resource "aws_iam_role_policy" "plan_region_lock" {
+  name   = "region-lock"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.region_lock.json
+}
+
 # --- apply-staging and apply-production: admin in the two allowed regions ---
 
-# Global services (IAM, CloudFront, STS's global endpoint) report us-east-1, so
-# they stay allowed.
+# Every role CI assumes gets this deny (doc 19 §7). Global services (IAM,
+# CloudFront, STS's global endpoint) report us-east-1, so they stay allowed.
 data "aws_iam_policy_document" "region_lock" {
   statement {
     sid       = "DenyOtherRegions"
@@ -168,6 +198,134 @@ resource "aws_iam_role_policy" "apply_staging_region_lock" {
   name   = "region-lock"
   role   = aws_iam_role.apply_staging.id
   policy = data.aws_iam_policy_document.region_lock.json
+}
+
+# Staging and production share one account, so apply-staging (admin) is kept
+# off production: its buckets and distributions, its publisher user, the
+# production roles, the production state, and this role's own policies, so
+# it can't lift the deny. A separate production account is the long-term fix.
+data "aws_iam_policy_document" "production_guard" {
+  statement {
+    sid     = "DenyProductionBuckets"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      "arn:aws:s3:::*-production",
+      "arn:aws:s3:::*-production/*",
+      "arn:aws:s3:::${var.site_buckets["production"]}",
+      "arn:aws:s3:::${var.site_buckets["production"]}/*",
+    ]
+  }
+
+  statement {
+    sid       = "DenyProductionState"
+    effect    = "Deny"
+    actions   = ["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"]
+    resources = ["arn:aws:s3:::${var.state_bucket}/envs/production/*"]
+  }
+
+  statement {
+    sid       = "DenyProductionDistributions"
+    effect    = "Deny"
+    actions   = ["cloudfront:*"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/env"
+      values   = ["production"]
+    }
+  }
+
+  statement {
+    sid       = "DenyCreatingProductionDistributions"
+    effect    = "Deny"
+    actions   = ["cloudfront:CreateDistribution*", "cloudfront:TagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/env"
+      values   = ["production"]
+    }
+  }
+
+  # No way round the guard through a new identity: the staging roots use
+  # hand-made access keys and create one role, the load test clone's EC2 role
+  # (D11), so apply-staging can't give a user a key or a password, assume a
+  # role, or create, retrust or pass any other role. The clone's role may only
+  # be passed to EC2 and only gets the Session Manager policy. Part C's Lambda
+  # roles will need a permissions boundary instead.
+  statement {
+    sid    = "DenyNewIdentityPaths"
+    effect = "Deny"
+    actions = [
+      "iam:CreateAccessKey",
+      "iam:CreateLoginProfile",
+      "sts:AssumeRole",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "DenyNewRoles"
+    effect = "Deny"
+    actions = [
+      "iam:CreateRole",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:PassRole",
+    ]
+    not_resources = ["arn:aws:iam::*:role/loadtest-clone"]
+  }
+
+  statement {
+    sid       = "LimitLoadTestCloneRole"
+    effect    = "Deny"
+    actions   = ["iam:PassRole"]
+    resources = ["arn:aws:iam::*:role/loadtest-clone"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "iam:PassedToService"
+      values   = ["ec2.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "LimitLoadTestClonePolicies"
+    effect    = "Deny"
+    actions   = ["iam:PutRolePolicy"]
+    resources = ["arn:aws:iam::*:role/loadtest-clone"]
+  }
+
+  statement {
+    sid       = "LimitLoadTestCloneAttachments"
+    effect    = "Deny"
+    actions   = ["iam:AttachRolePolicy"]
+    resources = ["arn:aws:iam::*:role/loadtest-clone"]
+    condition {
+      test     = "ArnNotEquals"
+      variable = "iam:PolicyARN"
+      values   = ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+    }
+  }
+
+  statement {
+    sid     = "DenyProductionIdentitiesAndOwnRole"
+    effect  = "Deny"
+    actions = ["iam:*"]
+    resources = [
+      "arn:aws:iam::*:user/demsausage-publisher-production",
+      "arn:aws:iam::*:role/apply-production",
+      "arn:aws:iam::*:role/site-deploy-production",
+      "arn:aws:iam::*:role/apply-staging",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "apply_staging_production_guard" {
+  name   = "production-guard"
+  role   = aws_iam_role.apply_staging.id
+  policy = data.aws_iam_policy_document.production_guard.json
 }
 
 resource "aws_iam_role" "apply_production" {
@@ -218,4 +376,12 @@ resource "aws_iam_role_policy" "site_deploy" {
   name   = "site-bucket-write"
   role   = aws_iam_role.site_deploy[each.key].id
   policy = data.aws_iam_policy_document.site_deploy[each.key].json
+}
+
+resource "aws_iam_role_policy" "site_deploy_region_lock" {
+  for_each = var.site_buckets
+
+  name   = "region-lock"
+  role   = aws_iam_role.site_deploy[each.key].id
+  policy = data.aws_iam_policy_document.region_lock.json
 }

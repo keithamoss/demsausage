@@ -13,7 +13,7 @@ It lives in the default VPC. Only the CI runner's address reaches nginx (port 80
 
 Only `.github/workflows/loadtest-clone.yml` applies this root, and it destroys it in the same run. The Terraform CI workflow never plans or applies it.
 
-1. Actions → **Load test clone** → **Run workflow**, on `staging` (`apply-staging` trusts only that branch).
+1. Actions → **Load test clone** → **Run workflow**, on `staging` (the job runs under the `terraform-staging` environment, which `apply-staging` trusts and which allows only `staging`).
 2. Fill in:
    - **confirm:** `create and destroy`;
    - **vm_instance_type:** the EC2 type closest to the production droplet (same vCPUs and memory) for the first run, then the size you're trying;
