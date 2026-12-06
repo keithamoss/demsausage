@@ -1,7 +1,7 @@
 import type { View } from 'ol';
 import { fromLonLat } from 'ol/proj';
 import { type Params, matchPath } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace,
 	navigateToMapViewAfterMove,
@@ -47,6 +47,14 @@ describe('addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace', () => {
 });
 
 describe('navigateToMapViewAfterMove', () => {
+	// The map route keeps the page's query string (B10), so the helpers read `window.location`.
+	beforeEach(() => {
+		vi.stubGlobal('window', { location: { search: '' } });
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
 	// The view the map settles on for a URL ending `@-33.86880,151.2093,z12`.
 	const view = { getCenter: () => fromLonLat([151.2093, -33.8688]), getZoom: () => 12 } as unknown as View;
 
