@@ -327,6 +327,41 @@ class PollingPlaceNoms(models.Model):
         indexes = [GinIndex(fields=["noms"])]
 
 
+# The fields the published files read (the points and card files, A15, and the
+# export copy, A16); a change to any of them republishes the election.
+PUBLISHED_NOMS_FIELDS = (
+    "noms",
+    "name",
+    "description",
+    "opening_hours",
+    "website",
+    # A16's export copy also publishes these. latest_report is left out: it
+    # changes on every save, so it's republished along with whatever changed.
+    "favourited",
+    "extra_info",
+)
+PUBLISHED_BOOTH_FIELDS = (
+    "status",
+    "noms",
+    "name",
+    "premises",
+    "state",
+    "geom",
+    "address",
+    "divisions",
+    "entrance_desc",
+    "booth_info",
+    "wheelchair_access",
+    "wheelchair_access_description",
+    "chance_of_sausage",
+    "ec_id",
+    # A16's export copy also publishes these, and stats read vote counts from extras.
+    "extras",
+    "opening_hours",
+    "facility_type",
+)
+
+
 class PollingPlaces(models.Model):
     "Our information about each polling place sauced from the relevant Electoral Commission."
 
@@ -369,7 +404,8 @@ class PollingPlaces(models.Model):
     ec_id = models.IntegerField(null=True)
     internal_notes = models.TextField(blank=True)
 
-    tracker = FieldTracker(fields=["noms"])
+    # A15: tracks what the points and card files publish (signals.py).
+    tracker = FieldTracker(fields=PUBLISHED_BOOTH_FIELDS)
     objects = PollingPlacesManager()
 
     class Meta:
