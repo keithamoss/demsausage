@@ -6,6 +6,8 @@ from simple_history.signals import pre_create_historical_record
 
 from demsausage.app.enums import PollingPlaceStatus, StallStatus
 from demsausage.app.models import (
+    PUBLISHED_BOOTH_FIELDS,
+    PUBLISHED_NOMS_FIELDS,
     Elections,
     PollingPlaceNoms,
     PollingPlaces,
@@ -26,7 +28,11 @@ def regenerate_geojson_for_noms_change(sender, instance, created, **kwargs):
     # We only need to update when the "noms" field of an existing noms record changes
     # The other post_save() and post_delete() signals below takes care of regenerating GeoJSON for
     # newly created or deleted noms records. We handle it this way because this post_save() triggers before the post_save() that actually links the polling_place and noms records.
-    if created is False and instance.tracker.has_changed("noms") is True:
+    # Any field the points or card files publish (A15), not just noms: an
+    # approval can change only the opening hours or description.
+    if created is False and any(
+        instance.tracker.has_changed(field) for field in PUBLISHED_NOMS_FIELDS
+    ):
         queue_election_publish(instance.polling_place.election_id)
 
 
@@ -62,9 +68,13 @@ def regenerate_geojson_for_new_polling_place_or_noms_link(
     if kwargs.get("raw"):
         return
 
-    if instance.status == PollingPlaceStatus.ACTIVE:
-        if created is True or instance.tracker.has_changed("noms") is True:
+    # A15: also when a field the points or card files publish changes, or the
+    # booth stops (or starts) being active, so its card isn't left stale.
+    if created is True:
+        if instance.status == PollingPlaceStatus.ACTIVE:
             queue_election_publish(instance.election_id)
+    elif any(instance.tracker.has_changed(field) for field in PUBLISHED_BOOTH_FIELDS):
+        queue_election_publish(instance.election_id)
 
 
 @receiver(post_save, sender=Elections)
@@ -185,3 +195,19 @@ def post_save_stall_status_changed_to_not_pending(sender, instance, created, **k
             send_discord_webhook_message(
                 f"{triagerName} just cleared out the queue, we're all good now 🙂"
             )
+
+
+@receiver(post_save, sender=Stalls)
+def publish_election_on_stall_status_change(sender, instance, created, **kwargs):
+    # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
+    if kwargs.get("raw"):
+        return
+
+    # A15: an approval sets the booth's has_approved_subs, which its card
+    # publishes, even when the approved stall changed nothing else.
+    if (
+        created is False
+        and instance.polling_place_id is not None
+        and instance.tracker.has_changed("status")
+    ):
+        queue_election_publish(instance.election_id)
