@@ -4,7 +4,7 @@ Locust scripts that check the switchover stack and the write path hold a burst (
 
 | Script | What it does | Through |
 |---|---|---|
-| `reads.py` | A burst of site visits: `/`, `/data/elections.json` and the data files it links to | `staging.`, Cloudflare and Access (service token) |
+| `reads.py` | A burst of site visits: `/`, `/data/elections.json`, and each election's points and card files | `staging.`, Cloudflare and Access (service token) |
 | `writes.py` | About 200 stall submissions a minute to an `is_test` election | The Pi's nginx directly, not Cloudflare |
 | `ratelimit.py` | A small burst over the rate-limit rule's threshold (5 per 10 seconds) | `staging-backend.`, Cloudflare |
 
@@ -47,7 +47,7 @@ Add `--csv results/<name>` or `--html results/<name>.html` to any run to keep th
 locust -f reads.py --headless -u 200 -r 20 -t 5m --host https://staging.democracysausage.org
 ```
 
-Test elections are never published (doc 15 §4.1), so this reads the non-test elections staging has published (A16's backfill). If `elections.json` links no `/data/` files, every user stops with an error; publish an election first.
+Test elections are never published (doc 15 §4.1), so this reads the non-test elections staging has published (A16's backfill). If `elections.json` lists no elections, every user stops with an error; publish an election first.
 
 Pass: no 5xx in the failures table. Note the error rate and the 50th, 95th and 99th percentile times per path.
 

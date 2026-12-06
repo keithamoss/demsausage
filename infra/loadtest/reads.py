@@ -1,10 +1,10 @@
 """Read scenario (D10): a burst against `staging.` through Cloudflare and Access.
 
-Each user loads the site, the `/data/elections.json` manifest, and the data
-files the manifest links to (points, cards, stats), the way the public site
-does. The Access service token's headers come from the environment, never
-from this file; Access answers with a `CF_Authorization` cookie, which the
-session keeps.
+Each user loads the site, the `/data/elections.json` manifest, and each
+election's points file and card files, the way the public site does. The
+Access service token's headers come from the environment, never from this
+file; Access answers with a `CF_Authorization` cookie, which the session
+keeps.
 
     locust -f reads.py --headless -u 200 -r 20 -t 5m \
         --host https://staging.democracysausage.org
@@ -12,7 +12,6 @@ session keeps.
 
 import random
 import re
-from urllib.parse import urlparse
 
 from common import env
 from locust import HttpUser, between, task
@@ -23,28 +22,25 @@ ACCESS_HEADERS = {
 }
 
 
-def data_paths(value: object) -> list[str]:
-    """Find every `/data/...` path in the manifest, whatever its field names.
+def card_paths(cards_folder: str, points: dict) -> list[str]:
+    """List an election's card files, the way the site finds them (B1).
 
     Args:
-        value: the parsed `elections.json`, or any part of it.
+        cards_folder: the manifest's `files.cards`, ending in `/`.
+        points: the election's points file, a FeatureCollection whose booths
+            carry their card file key in `properties.cf` (A15).
 
     Returns:
-        The paths, e.g. `["/data/58/v143-20270116093012/points.json"]`.
-        Absolute URLs are reduced to their path.
+        One path per card file, e.g. `["/data/58/v143-20270116093012/cards/3.json"]`.
     """
-    if isinstance(value, dict):
-        return [path for item in value.values() for path in data_paths(item)]
-    if isinstance(value, list):
-        return [path for item in value for path in data_paths(item)]
-    if isinstance(value, str) and "/data/" in value:
-        return [urlparse(value).path]
-    return []
+    keys = {feature["properties"]["cf"] for feature in points["features"]}
+    return [f"{cards_folder}{key}.json" for key in sorted(keys)]
 
 
 def stats_name(path: str) -> str:
-    """Group data files by name in Locust's stats, across elections and versions."""
-    return re.sub(r"^/data/\d+/[^/]+/", "/data/[election]/[version]/", path)
+    """Group data files in Locust's stats, across elections, versions and cards."""
+    path = re.sub(r"^/data/\d+/[^/]+/", "/data/[election]/[version]/", path)
+    return re.sub(r"/cards/[^/]+\.json$", "/cards/[cf].json", path)
 
 
 class SiteVisitor(HttpUser):
@@ -55,12 +51,19 @@ class SiteVisitor(HttpUser):
     def on_start(self) -> None:
         self.client.headers.update(ACCESS_HEADERS)
         manifest = self.client.get("/data/elections.json").json()
-        self.paths = data_paths(manifest)
+
+        # Each election's points file, then the card files its booths name.
+        self.paths = []
+        for election in manifest:
+            points_path = election["files"]["points"]
+            points = self.client.get(points_path, name=stats_name(points_path)).json()
+            self.paths.append(points_path)
+            self.paths += card_paths(election["files"]["cards"], points)
 
         # Test elections are never published (doc 15 §4.1), so an empty list
         # means staging has nothing to read; stop rather than report empty runs.
         if not self.paths:
-            raise RuntimeError("elections.json links no /data/ files to read")
+            raise RuntimeError("elections.json lists no published elections")
 
     @task(1)
     def site(self) -> None:
