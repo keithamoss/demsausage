@@ -115,7 +115,7 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 |---|---|---|
 | **0. NSW review week** (the week after polling day) | Post-NSW review (doc 20 M14). The maintainer answers §9. First issue batch created. DB1 inputs sent. | 1 week |
 | **1. Small block (§7.1)** | In its order: guardrails and alarms, clean-up, tests and contracts, site features. SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 9 weeks (about 2 + 1 + 3 + 3) |
-| **2. Zero public reliance (§7.2)** | A2 and A8, then part C in doc 23's order; Z2 before doc 23's C26; then Z3. Doc 23 suggests going live when no election is accepting submissions. | About 6-9 weeks (doc 23's 26 issues plus A2 and A8, about 28 PRs) |
+| **2. Zero public reliance (§7.2)** | A2 and A8, then part C in doc 23's order; Z2 before doc 23's C26; then Z3. Doc 23 suggests going live when no election is accepting submissions. | About 6-9 weeks (doc 23's 24 issues plus A2 and A8, about 26 PRs) |
 | **3a. Database hosting (§7.3)** | DB2-DB4, DB5 (EC2 → Pi; Q6 on doing this earlier), DR3 (sets the size), DB6 (VP1 first if RDS), DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
 | **Gate: ready for the next federal election** | The list below. | |
 | **3b. Django 5.2 (§7.4)** | UP1. | About 2-3 weeks |
@@ -141,18 +141,18 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **SM1 (S, maintainer):** protect the `staging` branch (round 119).
 - **SM2 (S, maintainer):** a Sentry alert rule on write-route 5xx spikes (round 155).
 - **SM3 (S, maintainer):** rotate the VM's IAM keys (round 150).
-- **SM4 (S):** the "pause submissions" switch: a pre-made, disabled Cloudflare rule in `infra/cloudflare` that blocks the write routes with a friendly message (round 110). Also used to pause writes for a database move (DB4); part C's hostname is added with doc 23's C9.
+- **SM4 (S):** the "pause submissions" switch: a pre-made, disabled Cloudflare rule in `infra/cloudflare` that blocks the write routes with a friendly message (round 110). Also used to pause writes for a database move (DB4); part C's same-origin write paths are added with doc 23's C9.
 - **SM5 (S):** the alarm path CloudWatch → SNS → a non-VPC Lambda → Discord (round 87), with the budget-to-Discord forwarder on it (round 155). Doc 23's C20 then reuses it for part C's alarms.
 - **SM6 (S):** the scheduled stale sweep with a publish-lag alert (rounds 21, 155): a VM cron command every minute re-queues any election whose `published_version` has lagged `data_version` for over 2 minutes and posts to Discord. Recommended as the interim; JB5's EventBridge sweep replaces it.
 - **SM7 (S):** bounce and complaint alarms (round 65), counted from `MailgunEvents` by a scheduled command (recommended; mechanism in the issue).
 - **SM8 (S):** rotate and compress the VM's nginx logs (round 61), copying rotated files to the log bucket (they're kept forever, doc 15 §7.5).
-- **SM9 (S):** security headers at the CDN for the public site: Content-Security-Policy report-only (allowing Google Analytics, Cloudflare Web Analytics, Mapbox, Sentry and the write host), HSTS and the rest (doc 15 §13). Recommended in the static-site module, so admin gets it later.
+- **SM9 (S):** security headers at the CDN for the public site: Content-Security-Policy report-only (allowing Google Analytics, Cloudflare Web Analytics, Mapbox and Sentry; part C's writes are same-origin, doc 23), HSTS and the rest (doc 15 §13). Recommended in the static-site module, so admin gets it later.
 - **SM10 (M):** the failure drill on staging (round 103) on the NSW baseline: stop staging's Django, then its database, then the Pi; check reads and embeds keep working, the health check alerts, and the polling-day runbook's "Django or the database down" steps work. Repeated with part C as DR2.
 
 **Clean-up**
 - **SM11 (M):** delete `admin/`, `public/`, `admin-legacy/`, `public-legacy/` and other dead folders, with their CI and Dependabot entries (round 72).
 - **SM12 (S):** Dependabot triage once the legacy folders are gone (doc 15 §13).
-- **SM13 (S):** Dependabot for Terraform providers and GitHub Actions (round 152); auto-merge only with the safe `on: pull_request` pattern, if wanted (round 114).
+- **SM13 (S):** Dependabot auto-merge only with the safe `on: pull_request` pattern, if wanted (round 114). Dependabot already keeps GitHub Actions current, and there's no Dependabot for Terraform (maintainer, 2026-12-06, superseding round 152; doc 20).
 - **SM14 (S):** enforce the CSP after a clean report-only period (SM9).
 
 **Tests and contracts**
@@ -178,7 +178,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 | Public request | After NSW | Removed by |
 |---|---|---|
 | Stall submit, `POST /api/0.1/stalls/` | `backend.` → Django | Part C's submit function (doc 23 C10, C18) |
-| The edit page loading a stall, `GET /api/0.1/stalls/{id}/` | `backend.` → Django | Token read function (C11, C19) |
+| The edit page loading a stall, `GET /api/0.1/stalls/{id}/` | `backend.` → Django | Read function (C11, C19) |
 | Edit, `…/update_and_resubmit/` | `backend.` → Django | Edit function and the site's call (C12, C18, C19) |
 | Opt-out links in emails, `backend.`'s `/api/0.1/mail/opt_out/` | Straight to Django | Opt-out function and the `/opt-out/{ulid}` page (C13, C19). Links already sent stop working (doc 23 Q10) |
 | Edit links already emailed | The site's edit page, then the `GET` above | They break when part C lands (doc 15 §6.4, accepted) |
@@ -211,7 +211,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **UP2 (M, only if needed):** a faster GeoJSON build (doc 15 §13), if NSW's publish timings project a federal build over the 5-15 s target (doc 13 §6: SQL or incremental). Before the next federal election if needed.
 
 ### 7.5 VP. VPC foundation (Mapa's pattern)
-- **VP1 (M):** a dual-stack VPC with no NAT gateway, IPv6 subnets and free gateway endpoints for S3 and DynamoDB, in Terraform (doc 15 §7.2). Needed before DB6 if RDS is chosen (an RDS instance lives in a VPC).
+- **VP1 (M):** a dual-stack VPC with no NAT gateway, IPv6 subnets and a free gateway endpoint for S3, in Terraform (doc 15 §7.2). Needed before DB6 if RDS is chosen (an RDS instance lives in a VPC).
 - **VP2 (S):** a pathfinder Lambda in the VPC that reaches the Pi's and the managed database over IPv6 with TLS, and the AWS dual-stack endpoints, before anything depends on it (doc 16 §3.1 checked AAAA records, not working paths).
 
 ### 7.6 JB. Jobs off the VM
