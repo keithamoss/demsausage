@@ -42,3 +42,9 @@ variable "existing_ratelimit_ruleset_id" {
   type        = string
   default     = ""
 }
+
+variable "backend_vm_ip" {
+  description = "The production VM's IPv4 address, for the proxied backend. record. Kept out of the repo and out of plans."
+  type        = string
+  sensitive   = true
+}

@@ -1,0 +1,156 @@
+"""
+A11: publishing is queued only after the transaction commits, and each queued
+publish bumps the election's data version.
+
+These use real transactions (`transaction=True`), so `on_commit` callbacks run
+as they would in production rather than being discarded with the test's
+wrapping transaction.
+"""
+
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.db import connection, transaction
+from django.utils import timezone
+from rest_framework.test import APIRequestFactory, force_authenticate
+
+from demsausage.app.enums import StallStatus
+from demsausage.app.models import Elections, PollingPlaces, Stalls
+from demsausage.app.sausage.publishing import queue_election_publish
+from demsausage.app.views.stall_unofficial_views import ApproveUnofficialStallView
+from demsausage.app.views.stall_views import StallsViewSet
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+NSW_ELECTION_ID = 1  # synthetic_small: the open NSW election
+PENDING_STALL_ID = 48  # synthetic_small: pending, at a booth with no noms yet
+
+
+@pytest.fixture
+def synthetic_small():
+    call_command("loaddata", "synthetic_small", verbosity=0)
+
+
+@pytest.fixture
+def delay():
+    """The job's `.delay`, recording whether it ran inside a transaction."""
+    with patch(
+        "demsausage.app.sausage.publishing.task_regenerate_cached_election_data"
+    ) as task:
+        task.delay.side_effect = lambda **kwargs: task.in_atomic_block.append(
+            connection.in_atomic_block
+        )
+        task.in_atomic_block = []
+        yield task
+
+
+@pytest.fixture(autouse=True)
+def no_discord():
+    with patch("demsausage.app.signals.send_discord_webhook_message"):
+        yield
+
+
+def test_rolled_back_transaction_queues_nothing(synthetic_small, delay):
+    with pytest.raises(RuntimeError):
+        with transaction.atomic():
+            queue_election_publish(NSW_ELECTION_ID)
+            raise RuntimeError("roll back")
+
+    delay.delay.assert_not_called()
+    assert Elections.objects.get(id=NSW_ELECTION_ID).data_version == 0
+
+
+def test_commit_bumps_version_then_queues_the_job(synthetic_small, delay):
+    with transaction.atomic():
+        queue_election_publish(NSW_ELECTION_ID)
+        delay.delay.assert_not_called()
+
+    delay.delay.assert_called_once_with(election_id=NSW_ELECTION_ID)
+    assert delay.in_atomic_block == [False]
+    election = Elections.objects.get(id=NSW_ELECTION_ID)
+    assert election.data_version == 1
+    assert election.data_changed_at is not None
+
+
+def test_approve_queues_a_job_that_sees_the_approved_stall(synthetic_small, delay):
+    """Regression: the job used to be queued inside approve's transaction."""
+    seen = []
+    delay.delay.side_effect = lambda **kwargs: seen.append(
+        (
+            connection.in_atomic_block,
+            Stalls.objects.get(id=PENDING_STALL_ID).status,
+            Stalls.objects.get(id=PENDING_STALL_ID).polling_place.noms_id,
+        )
+    )
+    request = APIRequestFactory().post(
+        "/",
+        {"pollingPlaceNoms": {"noms": {"bbq": True}}, "approvalType": "merged by hand"},
+        format="json",
+    )
+    force_authenticate(request, user=User.objects.get())
+
+    with patch("demsausage.app.views.stall_views.send_stall_approved_email"):
+        response = StallsViewSet.as_view({"post": "approve"})(
+            request, pk=PENDING_STALL_ID
+        )
+
+    assert response.status_code == 200
+    assert len(seen) == 1
+    in_atomic_block, status, noms_id = seen[0]
+    assert in_atomic_block is False
+    assert status == StallStatus.APPROVED
+    assert noms_id is not None
+
+
+def test_approving_unofficial_stall_queues_one_publish(synthetic_small, delay):
+    """Round 121: the new polling place's save queues exactly one publish."""
+    Elections.objects.filter(id=NSW_ELECTION_ID).update(
+        polling_places_loaded=False, election_day=timezone.now() + timedelta(days=1)
+    )
+    stall = Stalls.objects.create(
+        election_id=NSW_ELECTION_ID,
+        name="Synthetic unofficial stall",
+        description="Synthetic",
+        noms={"bbq": True},
+        email="unofficial@example.com",
+        submitter_type="owner",
+        location_info={
+            "name": "Synthetic Hall",
+            "address": "1 Synthetic St",
+            "state": "NSW",
+            "geom": {"type": "Point", "coordinates": [151.2093, -33.8688]},
+        },
+    )
+    booths_before = PollingPlaces.objects.filter(election_id=NSW_ELECTION_ID).count()
+    request = APIRequestFactory().post("/", {}, format="json")
+    force_authenticate(request, user=User.objects.get())
+
+    with patch("demsausage.app.views.stall_unofficial_views.send_stall_approved_email"):
+        response = ApproveUnofficialStallView.as_view()(request, pk=stall.pk)
+
+    assert response.status_code == 200
+    assert (
+        PollingPlaces.objects.filter(election_id=NSW_ELECTION_ID).count()
+        == booths_before + 1
+    )
+    delay.delay.assert_called_once_with(election_id=NSW_ELECTION_ID)
+    assert delay.in_atomic_block == [False]
+
+
+def test_saving_a_stale_election_keeps_the_publish_state(synthetic_small, delay):
+    """Copilot review: the loader saves an election it read before approvals."""
+    stale = Elections.objects.get(id=NSW_ELECTION_ID)
+    queue_election_publish(NSW_ELECTION_ID)  # an approval commits meanwhile
+
+    stale.polling_places_loaded = False
+    stale.save()
+
+    election = Elections.objects.get(id=NSW_ELECTION_ID)
+    assert election.polling_places_loaded is False
+    # 1 from the approval, plus 1 from the save itself (A14 queues a publish on
+    # every election save); the stale 0 was not written back.
+    assert election.data_version == 2
+    assert election.data_changed_at is not None

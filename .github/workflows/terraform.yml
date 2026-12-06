@@ -70,6 +70,10 @@ jobs:
 
           # Modules changed: infra/modules/<name>/...
           modules=$(grep -oE '^infra/modules/[^/]+' <<<"$changed" | cut -d/ -f3 | sort -u || true)
+          # The function's code lives outside its module (doc 20 D5).
+          if grep -q '^infra/cloudfront-function/' <<<"$changed"; then
+            modules="$modules cloudfront_function"
+          fi
 
           roots=()
           for dir in $(find infra -name '*.tf' -not -path 'infra/modules/*' -not -path '*/.terraform/*' -printf '%h\n' | sort -u); do
@@ -91,6 +95,18 @@ jobs:
           json=$(printf '%s\n' "${roots[@]}" | jq -R . | jq -sc 'map(select(. != ""))')
           echo "Roots: $json"
           echo "roots=$json" >> "$GITHUB_OUTPUT"
+
+  # The CloudFront Function's unit tests (doc 20 D5), with Node's built-in
+  # test runner (the runner image's Node). They read the same publish_keys.json
+  # Terraform builds from.
+  function-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: node --test
+        run: node --test infra/cloudfront-function/index.test.js
 
   # fmt (above), validate and plan for each changed root, with the read-only
   # `plan` role. Fork PRs get no OIDC token, so they stop after validate.
@@ -116,6 +132,8 @@ jobs:
       ROOT: ${{ matrix.root }}
       # Only infra/cloudflare gets the read-only Cloudflare token (doc 19 §9).
       CLOUDFLARE_API_TOKEN: ${{ matrix.root == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN_PLAN || '' }}
+      # The VM's address stays out of the repo; the variable is sensitive (D6 PR 3).
+      TF_VAR_backend_vm_ip: ${{ matrix.root == 'cloudflare' && secrets.BACKEND_VM_IP || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -237,6 +255,7 @@ jobs:
         working-directory: infra/cloudflare
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_backend_vm_ip: ${{ secrets.BACKEND_VM_IP }}
     steps:
       - name: Is the Cloudflare token set?
         id: check
