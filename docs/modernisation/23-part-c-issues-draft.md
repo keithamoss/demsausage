@@ -205,7 +205,7 @@ sequenceDiagram
     B->>C: POST edit + Turnstile token
     C->>E: forward
     E->>E: check Turnstile, HMAC, rules
-    E->>D: BEGIN; UPDATE stall (text fields, Pending); INSERT history (IP); COMMIT
+    E->>D: one transaction: UPDATE stall (text fields, Pending), INSERT history (IP)
     E->>O: queue "edit received" email
     E-->>B: 200
   else database down
