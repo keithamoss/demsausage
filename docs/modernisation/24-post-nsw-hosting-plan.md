@@ -21,7 +21,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 
 ## 3. Order and scope
 
-**The maintainer's order:**
+**The maintainer's order** (relayed by the coordinating session, 2026-12-06; not yet in the decision log):
 1. **The small post-NSW items first,** as one block, smallest and most useful first, finished before the next step starts.
 2. **Major item 1: the public site has zero direct reliance on the VM.** No request from the public site, an embed or a link in a public email reaches Django or the VM. Part C (doc 23) is most of it (§7.2).
 3. **The other major items:** database hosting, Django 5.2, then retiring the VM.
@@ -44,7 +44,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 | Map images | Doc 14's Pillow render replaces Selenium, reading the published points file, outside the VPC with Mapbox access (round 86). Apply to Mapbox's non-profit programme (doc 14 §4). |
 | Loader | Lambda or Fargate, decided by a federal load's measured run time (round 84, inputs §12). The `Import` model (doc 13 §4.6) is on the post-NSW list. |
 | Commands and schedules | Management commands underneath; a GitHub Actions "Run command" workflow as break-glass when admin is down; EventBridge through a management Lambda for scheduled ones (rounds 85, 87). |
-| Egress | Mailgun, Discord and Mapbox are IPv4-only (doc 16 §3.1). No NAT gateway (§14). Urgent alarms go CloudWatch → SNS → a non-VPC Lambda → Discord (round 87). |
+| Egress | Mailgun, Discord and Mapbox are IPv4-only (doc 16 §3.1). No NAT gateway (§14). Email was to move to SES (round 85), now reopened as a question (§7.9). Urgent alarms go CloudWatch → SNS → a non-VPC Lambda → Discord (round 87). |
 | Admin | Fully serverless on Mapa's pattern, then retire the VM (doc 15 §13). |
 | Terraform | Import the existing infrastructure after NSW (round 77). |
 | Python and Django | A2 (Python 3.12) and A8 (ULIDs) deferred to after NSW (round 116); A2 lands before or with part C (doc 15 §6.5). Django 5.2 LTS after NSW (rounds 34, 80). |
@@ -75,7 +75,7 @@ flowchart LR
   DB5 --> DB7["DB7 rehearsal: Pi to managed"]
   VP1["VP1 dual-stack VPC, no NAT"] -. if RDS .-> DB6["DB6 managed database"]
   DB6 --> DB7
-  DB6 --> DR3["DR3 sizing load test"]
+  DR3["DR3 sizing load test"] --> DB6
   Z --> DR2["DR2 failure drill with part C"]
   Z --> DR4["DR4 federal dress rehearsal"]
   DB7 --> GATE{{"Ready for the next federal election"}}
@@ -101,24 +101,24 @@ flowchart LR
   AD --> AD10["AD10-AD11 retire the VM, imports"]
   JB13 --> AD10
   JB15 --> AD10
-  AD10 --> LS["LS load speed"]
-  LS --> EM["EM moving off Mailgun?"]
+  AD10 -. order .-> LS["LS load speed"]
+  LS -. order .-> EM["EM moving off Mailgun?"]
 ```
 
-Solid arrows are hard dependencies; the dotted one depends on Q1. The order between workstreams is the maintainer's (§3), not a dependency.
+Solid arrows are hard dependencies. Dotted ones are a choice (Q1) or the maintainer's order (§3), not a dependency.
 
 ## 6. Sequence
 
-Relative sizes, at about 3-5 reviews a week (doc 23's pace). Each step starts when the one before it is done.
+Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when the one before it is done.
 
 | Step | Work | Rough size |
 |---|---|---|
 | **0. NSW review week** (the week after polling day) | Post-NSW review (doc 20 M14). The maintainer answers §9. First issue batch created. DB1 inputs sent. | 1 week |
 | **1. Small block (§7.1)** | In its order: guardrails and alarms, clean-up, tests and contracts, site features. SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 9 weeks (about 2 + 1 + 3 + 3) |
-| **2. Zero public reliance (§7.2)** | A2 and A8, then part C in doc 23's order; Z2 before doc 23's C26; then Z3. Doc 23 suggests going live when no election is accepting submissions. | About 15 weeks (doc 23) |
-| **3a. Database hosting (§7.3)** | DB2-DB4, DB5 (EC2 → Pi; Q6 on doing this earlier), DB6 (VP1 first if RDS), DB7, DR3. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
+| **2. Zero public reliance (§7.2)** | A2 and A8, then part C in doc 23's order; Z2 before doc 23's C26; then Z3. Doc 23 suggests going live when no election is accepting submissions. | About 6-9 weeks (doc 23's 26 issues plus A2 and A8, about 28 PRs) |
+| **3a. Database hosting (§7.3)** | DB2-DB4, DB5 (EC2 → Pi; Q6 on doing this earlier), DR3 (sets the size), DB6 (VP1 first if RDS), DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
 | **Gate: ready for the next federal election** | The list below. | |
-| **3b. Django 5.2 (§7.4)** | UP1; UP2 only if needed. | About 2-3 weeks |
+| **3b. Django 5.2 (§7.4)** | UP1. | About 2-3 weeks |
 | **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the outbox), then AD; SM24 once JB2 is in. | About 12-16 weeks |
 | **4. Last** | LS load speed (§7.8); then the EM question (§7.9). | About 4 weeks, then the decision |
 
@@ -167,7 +167,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **SM21 (M):** OpenFreeMap as a fallback base map (round 100, doc 17).
 - **SM22 (M):** offline support: a service worker caching the app shell and the last points file (doc 15 §13).
 - **SM23 (L):** content-hashed card files with stable chunks (rounds 83, 131).
-- **SM24 (M, then L):** the per-election share card, then electorate map images. Both need the Pillow renderer (JB1-JB2); electorate images also need current boundaries (doc 11). Scheduled after JB2.
+- **SM24 (M, then L):** the per-election share card, then electorate map images. Both need the Pillow renderer (JB1-JB2); electorate images also need current boundaries (doc 11). The one small item not in the block: it moves to step 3c, after JB2.
 
 ### 7.2 Z. Zero direct public reliance on the VM
 
@@ -179,7 +179,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 |---|---|---|
 | Stall submit, `POST /api/0.1/stalls/` | `backend.` → Django | Part C's submit function (doc 23 C10, C18) |
 | The edit page loading a stall, `GET /api/0.1/stalls/{id}/` | `backend.` → Django | Token read function (C11, C19) |
-| Edit, `…/update_and_resubmit/` | `backend.` → Django | Edit function (C12) |
+| Edit, `…/update_and_resubmit/` | `backend.` → Django | Edit function and the site's call (C12, C18, C19) |
 | Opt-out links in emails, `backend.`'s `/api/0.1/mail/opt_out/` | Straight to Django | Opt-out function and the `/opt-out/{ulid}` page (C13, C19). Links already sent stop working (doc 23 Q10) |
 | Edit links already emailed | The site's edit page, then the `GET` above | They break when part C lands (doc 15 §6.4, accepted) |
 | Map images and `og:image` (`/api/0.1/map_image/…`, `current_map_image/`) | S3, through the CloudFront Function's keys (A24) | Nothing to do: no request reaches the VM |
@@ -254,7 +254,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - Card-loading refinements only if measured to help (round 133).
 
 ### 7.9 EM. Consider moving off Mailgun (question, last)
-Not a decision: §9 Q9. What depends on it:
+Not a decision: §9 Q9. This reopens doc 15 §6.5 and §13 and round 85, which planned SES after NSW; the maintainer asked (via the coordinating session, 2026-12-06) for it to be a question. Until a round records it, doc 15 still says SES. What depends on it:
 - **The VM's retirement:** Mailgun is IPv4-only, so VPC code can't reach it. JB14's outbox is the stopgap if Mailgun stays; moving to a dual-stack provider (SES) would remove the need for the email half of the outbox.
 - **The `MailgunEvents` replacement:** the webhook, SM7's alarms and SM18's per-stall events are built on it and would be rebuilt (SES publishes events to CloudWatch Logs, doc 15 §6.5).
 - **Part C's notifier:** Django and the functions use one provider (doc 15 §6.5; doc 23 Q11).
