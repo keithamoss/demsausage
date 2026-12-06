@@ -197,16 +197,9 @@ resource "cloudflare_ruleset" "rate_limit" {
       "(http.request.uri.path contains \"update_and_resubmit\")",
       "(http.request.uri.path eq \"/api/0.1/mail/opt_out/\")",
     ])
+    # Free plan: a custom block response (status, body) needs Pro or above,
+    # so blocked requests get Cloudflare's default rate-limit response.
     action = "block"
-    action_parameters = {
-      response = {
-        status_code  = 429
-        content_type = "application/json"
-        content = jsonencode({
-          error = "Too many requests. Please wait a few seconds and try again, or email help@democracysausage.org."
-        })
-      }
-    }
     ratelimit = {
       characteristics     = ["ip.src", "cf.colo.id"]
       period              = 10

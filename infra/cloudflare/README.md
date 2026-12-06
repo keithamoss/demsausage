@@ -10,7 +10,7 @@ The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush
 | `staging-backend.` CNAME to the Pi's tunnel, proxied, no Access | `cloudflare_dns_record.staging_backend` | |
 | Cache rule: use Cache-Control if present, bypass if not | `cloudflare_ruleset.cache` | `staging.`, `preview.` |
 | Secret origin header `X-Origin-Verify` (`random_password`) | `cloudflare_ruleset.transform` | `staging.`, `preview.` |
-| Rate limit: 5 requests per 10 s per IP, then a 10 s block, JSON 429, all year | `cloudflare_ruleset.rate_limit` | Every hostname (Free can't filter by host): path equals `/api/0.1/stalls/`, contains `update_and_resubmit`, or equals `/api/0.1/mail/opt_out/` |
+| Rate limit: 5 requests per 10 s per IP, then a 10 s block with Cloudflare's default response (a custom response needs Pro), all year | `cloudflare_ruleset.rate_limit` | Every hostname (Free can't filter by host): path equals `/api/0.1/stalls/`, contains `update_and_resubmit`, or equals `/api/0.1/mail/opt_out/` |
 | Always Online off | `cloudflare_zone_setting.always_online` | The zone |
 | Access: the allowed-emails group (made by hand); the service token on `staging.` only | `cloudflare_zero_trust_access_application.this`, two account-level policies | `staging.`, `staging-admin.`, `preview.` |
 | Logpush: HTTP requests, every field, gzipped NDJSON | `cloudflare_logpush_ownership_challenge`, `cloudflare_logpush_job` | To `infra/account`'s Logpush bucket, under `http_requests/` |
@@ -49,7 +49,7 @@ What this root needs, for doc 19 §9's two tokens (Read on the plan token, Edit 
 ## After the first apply
 1. **Certificates:** ACM (`us-east-1`) shows both as **Issued**; the apply waits for it.
 2. **Logpush, the second apply:** S3 → `demsausage-logs-logpush-<account id>` → `http_requests/` → the `ownership-challenge-*.txt` file. Download it, copy the token in it into the repository variable `LOGPUSH_OWNERSHIP_CHALLENGE`, then re-run the Terraform workflow's `apply-cloudflare` job (or merge any change to this root). Within a few minutes, gzipped files arrive under `http_requests/{date}/`. The challenge token is valid for a limited time; if the job's creation fails as expired, taint `cloudflare_logpush_ownership_challenge.http_requests` and repeat.
-3. **Rate limit:** Security → WAF → Rate limiting rules shows the rule. A burst of more than 5 POSTs in 10 seconds to `https://staging-backend.democracysausage.org/api/0.1/stalls/` gets the 429 JSON.
+3. **Rate limit:** Security → WAF → Rate limiting rules shows the rule. A burst of more than 5 POSTs in 10 seconds to `https://staging-backend.democracysausage.org/api/0.1/stalls/` gets Cloudflare's default rate-limit block.
 4. **Access:** open `https://staging.democracysausage.org` in a private window: the Access login appears. `staging-backend.` doesn't ask.
 5. **Selenium through Access (round 158; A24 uses this):**
    ```sh
