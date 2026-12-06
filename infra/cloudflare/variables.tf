@@ -22,7 +22,7 @@ variable "pi_tunnel_id" {
 }
 
 variable "access_allowed_emails" {
-  description = "Email addresses let through Access on the staging and preview hostnames."
+  description = "Email addresses let through Access on the staging hostnames."
   type        = list(string)
   sensitive   = true
 }

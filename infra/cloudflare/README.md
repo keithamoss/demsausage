@@ -6,17 +6,16 @@ The shared Cloudflare root (doc 20 D6; doc 15 §7.4): the rules, Access, Logpush
 
 | What | Resource | Scope |
 |---|---|---|
-| ACM certificates (`us-east-1`), validation records, `aws_acm_certificate_validation` | `aws_acm_certificate.staging`, `.production`, `cloudflare_dns_record.acm_validation` | `staging.`; the apex and `preview.` |
+| ACM certificates (`us-east-1`), validation records, `aws_acm_certificate_validation` | `aws_acm_certificate.staging`, `.production`, `cloudflare_dns_record.acm_validation` | `staging.`; the apex and `preview.` (the name stays after D6 PR 5) |
 | `staging-backend.` CNAME to the Pi's tunnel, proxied, no Access | `cloudflare_dns_record.staging_backend` | |
-| `preview.` CNAME to production CloudFront, proxied, behind Access (D6 PR 3; removed by PR 5) | `cloudflare_dns_record.preview` | |
 | `backend.` A record to the production VM, proxied, no Access (D6 PR 3) | `cloudflare_dns_record.backend` | |
 | Apex CNAME to production CloudFront, proxied, no Access (D6 PR 4, the DNS flip) | `cloudflare_dns_record.apex` | |
 | `www` CNAME to the apex, proxied, and a 301 redirect rule to the apex keeping path and query (D6 PR 4) | `cloudflare_dns_record.www`, `cloudflare_ruleset.redirect` | `www.` |
-| Cache rule: use Cache-Control if present, bypass if not | `cloudflare_ruleset.cache` | `staging.`, `preview.`, the apex |
-| Secret origin header `X-Origin-Verify` (`random_password`) | `cloudflare_ruleset.transform` | `staging.`, `preview.`, the apex |
+| Cache rule: use Cache-Control if present, bypass if not | `cloudflare_ruleset.cache` | `staging.`, the apex |
+| Secret origin header `X-Origin-Verify` (`random_password`) | `cloudflare_ruleset.transform` | `staging.`, the apex |
 | Rate limit: 5 requests per 10 s per IP, then a 10 s block, JSON 429, all year | `cloudflare_ruleset.rate_limit` | Every hostname (Free can't filter by host): path equals `/api/0.1/stalls/`, contains `update_and_resubmit`, or equals `/api/0.1/mail/opt_out/` |
 | Always Online off | `cloudflare_zone_setting.always_online` | The zone |
-| Access: email allowlist; the service token on `staging.` only | `cloudflare_zero_trust_access_application.this`, two account-level policies | `staging.`, `staging-admin.`, `preview.` |
+| Access: email allowlist; the service token on `staging.` only | `cloudflare_zero_trust_access_application.this`, two account-level policies | `staging.`, `staging-admin.` |
 | Logpush: HTTP requests, every field, gzipped NDJSON | `cloudflare_logpush_ownership_challenge`, `cloudflare_logpush_job` | To `infra/account`'s Logpush bucket, under `http_requests/` |
 
 **Outputs:** `staging_certificate_arn`, `production_certificate_arn` (D4 PR 2, D8), and `origin_header_name` and `origin_header_value` (sensitive; D5), read by the env roots with `terraform_remote_state`.
@@ -91,6 +90,13 @@ In the window, after step 8's go:
 2. Merge into `staging`; `apply-cloudflare` applies it. The import blocks do nothing once the records are in state, so the variables can stay set; if a record was replaced, clear its variable, since it now names a deleted record.
 3. **Purge Everything** (Caching → Configuration): Cloudflare's cache is keyed by host and path, so static files it cached from the VM under the apex (favicon, `robots.txt`, images) would otherwise outlive the flip.
 4. Check: `https://democracysausage.org` serves the new site without Access, and `curl -sI https://democracysausage.org/` shows CloudFront headers (`x-amz-cf-id`) and `cf-cache-status`; `curl -sI 'https://www.democracysausage.org/some/path?x=1'` gets a 301 to `https://democracysausage.org/some/path?x=1`; the apex's CloudFront name without Cloudflare still gets 403.
+
+## Removing `preview.` (D6 PR 5, the week after the switchover)
+`preview.` was only for the checks inside the window. This PR removes its record and its Access application; the production certificate keeps the name (round 158), and `backend.` stays.
+
+1. Re-run the PR's Terraform plan. It should show exactly 2 to destroy (`cloudflare_dns_record.preview` and `cloudflare_zero_trust_access_application.this["preview"]`) and 2 to change in place (`cloudflare_ruleset.cache` and `cloudflare_ruleset.transform`, with `preview.` dropped from their host list); 0 to add. Anything else destroyed, `backend.` or the apex above all: stop.
+2. Merge into `staging`; `apply-cloudflare` applies it.
+3. Check: `https://preview.democracysausage.org` no longer resolves, and the apex and `backend.` still answer. The `preview.democracysausage.org` alias on production's CloudFront is harmless without a record; it goes with D8's next change.
 
 ## Runbook: the Pi's tunnel route for `staging-backend.`
 Inputs §10 (remote or local tunnel) is unanswered, so Terraform adds only the CNAME.
