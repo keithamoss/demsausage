@@ -77,7 +77,7 @@ Before the window:
 In the window, after step 1's production apply has finished:
 1. Re-run the PR's Terraform plan. It should show only `cloudflare_dns_record.preview` and `cloudflare_dns_record.backend` to add (2 to add, 0 to change, 0 to destroy).
 2. Merge into `staging`; `apply-cloudflare` creates both.
-3. Check: `https://preview.democracysausage.org` shows the Access login, then the new site; `curl -sI https://backend.democracysausage.org/` gets an answer from the VM's nginx (`backend_server.conf`, step 2), not a Cloudflare 52x error or the Access login. Step 7 checks the writes themselves.
+3. Check: `https://preview.democracysausage.org` shows the Access login, then the new site; once step 2 has reloaded nginx with `backend_server.conf` (`nginx -T` lists its `backend.` HTTPS server block), `curl -s -o /dev/null -w '%{http_code}\n' https://backend.democracysausage.org/` prints `404`: that block's answer for everything outside the write routes. A 200 or a redirect means nginx's default server answered, so the block isn't loaded; a 52x means Cloudflare can't reach the VM. After step 6, `https://backend.democracysausage.org/api/0.1/health/` returns `{"ok": true}`; step 7 checks the writes.
 
 ## The switchover window, step 9: the DNS flip (D6 PR 4)
 The apex moves from the VM to production CloudFront; `www` redirects to it; the cache and secret-header rules cover the apex. The rate-limit rule doesn't change (it already matches production's write paths on every host). It's the same move as PR 2's `staging.` flip, so use the rehearsal's notes and timings.
