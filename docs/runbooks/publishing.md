@@ -20,7 +20,7 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
   python manage.py republish_all --force
   ```
   Without `--force`, elections that are already up to date are skipped.
-- **After deleting an election:** run `python manage.py republish_all`. A delete queues no publish, so the election stays in `elections.json` until another election publishes.
+- **After deleting an election:** run `python manage.py republish_all --force`. A delete queues no publish, so the election stays in `elections.json` until another election publishes; without `--force`, up-to-date elections are skipped and `elections.json` isn't rewritten.
 
 ## Settings
 
