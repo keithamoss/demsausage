@@ -30,6 +30,7 @@ from demsausage.app.enums import (
     TaskStatus,
 )
 from demsausage.app.managers import PollingPlacesManager
+from demsausage.app.sausage.ulids import new_ulid
 from demsausage.app.schemas import noms_schema, stall_location_info_schema
 from demsausage.app.validators import JSONSchemaValidator
 from demsausage.util import make_logger
@@ -359,6 +360,10 @@ class Stalls(models.Model):
     "Stalls submitted to us by users."
 
     old_id = models.IntegerField(null=True)
+    # The public stall id used in links (A8); `id` stays internal.
+    ulid = models.CharField(
+        max_length=26, unique=True, default=new_ulid, editable=False
+    )
     election = models.ForeignKey(Elections, on_delete=models.PROTECT)
     name = models.TextField(blank=False)
     description = models.TextField()
