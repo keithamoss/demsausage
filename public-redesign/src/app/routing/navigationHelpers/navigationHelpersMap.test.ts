@@ -26,6 +26,14 @@ const routerParams = (url: string): Params<string> =>
 			.join('/'),
 	)?.params ?? {};
 
+// The map navigations keep the page's query string (B10), so they read `window.location`.
+beforeEach(() => {
+	vi.stubGlobal('window', { location: { search: '' } });
+});
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
 describe('addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace', () => {
 	it("keeps a booth name with a / in one path segment, as A22's emails encode it", () => {
 		const url = "/nsw_2027/polling_places/St_Mary's_P%26C_%2F_Hall/Hall_A_(rear)/NSW/";
@@ -47,14 +55,6 @@ describe('addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace', () => {
 });
 
 describe('navigateToMapViewAfterMove', () => {
-	// The map route keeps the page's query string (B10), so the helpers read `window.location`.
-	beforeEach(() => {
-		vi.stubGlobal('window', { location: { search: '' } });
-	});
-	afterEach(() => {
-		vi.unstubAllGlobals();
-	});
-
 	// The view the map settles on for a URL ending `@-33.86880,151.2093,z12`.
 	const view = { getCenter: () => fromLonLat([151.2093, -33.8688]), getZoom: () => 12 } as unknown as View;
 
