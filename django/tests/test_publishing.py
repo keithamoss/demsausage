@@ -143,6 +143,29 @@ def test_elections_json_lists_other_published_elections_in_id_order(
     ]
 
 
+def test_unlisted_folder_advertises_stats_only_if_its_file_exists(
+    synthetic_small, sink
+):
+    set_versions(NSW, 3)
+    set_versions(FEDERAL, 7)
+    publish_election(FEDERAL, sink=sink, now=NOW)
+    stats_key = "data/2/v7-20270116093012/stats.json"
+    assert sink.get(stats_key) is not None
+
+    # As after a staging refresh: the manifest no longer lists the folder.
+    sink.put("data/elections.json", b"[]", "application/json", CACHE_SHORT)
+    publish_election(NSW, sink=sink, now=datetime(2027, 1, 17, tzinfo=timezone.utc))
+    federal = read_json(sink, "data/elections.json")[1]
+    assert federal["files"]["stats"] == "/" + stats_key
+
+    sink.delete(stats_key)
+    sink.put("data/elections.json", b"[]", "application/json", CACHE_SHORT)
+    set_versions(NSW, 4)
+    publish_election(NSW, sink=sink, now=datetime(2027, 1, 18, tzinfo=timezone.utc))
+    federal = read_json(sink, "data/elections.json")[1]
+    assert federal["files"]["stats"] is None
+
+
 def test_output_is_deterministic(synthetic_small, sink, tmp_path):
     set_versions(NSW, 3)
     publish_election(NSW, sink=sink, now=NOW)
