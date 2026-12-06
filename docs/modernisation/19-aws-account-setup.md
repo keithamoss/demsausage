@@ -5,7 +5,7 @@ Status: for the maintainer to work through **this week** (round 115). It covers 
 Decisions this follows (doc 15):
 - a new account in Sydney (`ap-southeast-2`), with staging and production in the same account as separate, prefixed stacks (rounds 47, 76);
 - Terraform for AWS and Cloudflare (round 76);
-- GitHub OIDC scoped per branch: the staging role trusts only `staging` and the production role only `production` (round 59);
+- GitHub OIDC scoped by GitHub environment: the apply and site-deploy roles trust only their environment (`terraform-staging`, `terraform-production`, `site-staging`, `site-production`), each limited to its branch; the `plan` role trusts PRs plus the `staging` and `production` refs (round 59);
 - no long-lived keys for people or CI;
 - a budget of US$20 a month plus a cost-anomaly alert (round 112);
 - CloudTrail and a region lock (round 76).
