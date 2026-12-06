@@ -93,7 +93,7 @@ flowchart LR
 | Tunnel | Cloudflare Tunnel: reaches the Pi without opening ports |
 | `backend.`, `admin.`, `staging.` | Subdomains of democracysausage.org |
 | compat copies | Copies of published files at the old `/api/0.1` URLs, for third parties |
-| SQS, DynamoDB, API Gateway, Lambda, EventBridge, Fargate | AWS managed services: queue, key-value database, HTTP front door, functions, scheduler/event bus, containers |
+| SQS, Lambda, EventBridge, Fargate | AWS managed services: queue, functions, scheduler/event bus, containers |
 | ULID | A sortable unique ID, planned for stalls after NSW |
 | SES | Amazon Simple Email Service |
 | Glacier IR | S3 Glacier Instant Retrieval: cheaper storage for old logs |
@@ -190,6 +190,7 @@ flowchart TB
   NG -->|"Reads cached responses<br/>[memcached protocol]"| MC
   NG -->|"Proxies misses, writes, admin<br/>[HTTP]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
+  API -.->|"Sends edit-received and approval emails<br/>[HTTPS API]"| MG
   API -.->|"Enqueues jobs<br/>[Redis protocol]"| Q
   Q -.->|"Delivers jobs<br/>[Redis protocol]"| W
   W -.->|"Writes GeoJSON and PNGs<br/>[memcached protocol]"| MC
@@ -533,9 +534,9 @@ Both S3-served Cronitor checks keep passing during a VM outage, and the map imag
 
 ---
 
-## 7. Container diagram for Democracy Sausage, before the federal election (by about August 2027)
+## 7. Container diagram for Democracy Sausage, before the federal election (part C landed)
 
-Scope: inside Democracy Sausage once part C, the serverless write path, lands (if it didn't for NSW). Decided in outline only (doc 15 §13). Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. The election-period database moves to a managed service; between elections it lives on the maintainer's Raspberry Pi. The provider (RDS or DigitalOcean) is still open (doc 15 §10).
+Scope: inside Democracy Sausage once part C, the serverless write path, lands (doc 23, decided 6 Dec 2026). One stalls function sits behind the site's own CloudFront distribution at `/api/stalls/*`. It keeps each stall's current details in a private edit bucket and queues every submit, edit and opt-out for Django to pull. Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. The election-period database moves to a managed service; between elections it lives on the maintainer's Raspberry Pi. The provider (RDS or DigitalOcean) is still open (doc 15 §10).
 
 ```mermaid
 ---
@@ -548,11 +549,10 @@ flowchart TB
 
   subgraph DS[Democracy Sausage]
     WEB("<b>Public site</b><br/>[Container: React SPA]"):::container
-    EDGE("<b>Edge</b><br/>[Container: CloudFront + Function]"):::container
+    EDGE("<b>Edge</b><br/>[Container: CloudFront + Function]<br/><br/>Adds an /api/stalls/* behaviour<br/>(no Function on it)<br/><i>★ changed in this stage</i>"):::changed
     FILES[("<b>Published files</b><br/>[Container: S3]")]:::container
-    GW("<b>Write API</b><br/>[Container: API Gateway]<br/><i>★ changed in this stage</i>"):::changed
-    FN("<b>Write functions</b><br/>[Container: Python Lambdas]<br/><br/>Submit, token read, edit,<br/>opt-out, notifier<br/><i>★ changed in this stage</i>"):::changed
-    DDB[("<b>Stall store</b><br/>[Container: DynamoDB]<br/><br/>Stalls by ULID<br/><i>★ changed in this stage</i>")]:::changed
+    FN("<b>Stalls function</b><br/>[Container: Python Lambda, function URL]<br/><br/>Submit (sends the confirmation email),<br/>read, edit, opt-out<br/><i>★ changed in this stage</i>"):::changed
+    EB[("<b>Edit files</b><br/>[Container: private S3 bucket]<br/><br/>Current details by ULID,<br/>no email or IP; versioned<br/><i>★ changed in this stage</i>")]:::changed
     SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]<br/><i>★ changed in this stage</i>")]:::changed
     ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
     API("<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"):::changed
@@ -560,17 +560,17 @@ flowchart TB
     DB[("<b>Database</b><br/>[Container: managed Postgres in elections,<br/>Pi between]<br/><i>★ changed in this stage</i>")]:::changed
   end
 
-  MG("<b>Mailgun, then SES</b><br/>[Software System]"):::external
+  MG("<b>Mailgun</b><br/>[Software System]"):::external
   MON("<b>Monitoring</b><br/>[Software Systems: Sentry, Cronitor, Discord]<br/><br/>Errors, uptime checks, alerts<br/>to the phone"):::external
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
   WEB -->|"Reads files<br/>[HTTPS via Cloudflare cache]"| EDGE
   EDGE -->|"Reads objects<br/>[S3 API]"| FILES
-  WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare, Turnstile]"| GW
-  GW -->|"Invokes<br/>[AWS integration]"| FN
-  FN -->|"Reads and writes stalls<br/>[DynamoDB API]"| DDB
-  FN -.->|"Queues new and edited stalls<br/>[SQS API]"| SQS
+  WEB -->|"Submits, reads, edits stalls; opts out<br/>[same-origin HTTPS via Cloudflare, Turnstile]"| EDGE
+  EDGE -->|"Forwards /api/stalls/*<br/>[function URL, secret header]"| FN
+  FN -->|"Reads and writes edit files<br/>[S3 API]"| EB
+  FN -.->|"Queues submits, edits, opt-outs<br/>[SQS API]"| SQS
   FN -.->|"Sends confirmation emails<br/>[HTTPS API]"| MG
   API -->|"Pulls stalls to ingest<br/>[SQS API]"| SQS
   ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| API
@@ -578,6 +578,7 @@ flowchart TB
   W -.->|"Publishes election files<br/>[S3 API]"| FILES
   WEB -.->|"Reports errors<br/>[HTTPS]"| MON
   FN -.->|"Reports errors<br/>[HTTPS]"| MON
+  SQS -.->|"Dead letters and backlog alarms<br/>[CloudWatch]"| MON
   MON -.->|"Cronitor checks elections.json and a map image<br/>[HTTPS via Cloudflare]"| EDGE
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
@@ -588,7 +589,7 @@ flowchart TB
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-Django's public stall endpoints and the `backend.` hostname are removed when the site's `VITE_API_BASE_URL` moves to the write API (doc 15 §6.0a).
+No API Gateway, DynamoDB or separate notifier (doc 23). Django's public stall endpoints and `backend.`'s VM origin are removed once the site writes to the function; `backend.` stays only as a Cloudflare redirect for old opt-out links (doc 23 C26).
 
 ---
 
@@ -608,9 +609,9 @@ flowchart TB
   subgraph DS[Democracy Sausage: all in AWS]
     WEB("<b>Public site</b><br/>[Container: SPA on S3 + CloudFront]"):::container
     FILES[("<b>Published files</b><br/>[Container: S3]")]:::container
-    WR("<b>Write API</b><br/>[Container: API Gateway + Lambdas]"):::container
-    DDB[("<b>Stall store</b><br/>[Container: DynamoDB]")]:::container
-    SQS[("<b>Ingest queue</b><br/>[Container: SQS]")]:::container
+    WR("<b>Stalls function</b><br/>[Container: Lambda behind CloudFront]"):::container
+    EB[("<b>Edit files</b><br/>[Container: private S3]")]:::container
+    SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]")]:::container
     ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
     API("<b>Admin API</b><br/>[Container: Django in Lambda]<br/><br/>Dual-stack VPC, no NAT,<br/>IPv6 to Postgres<br/><i>★ changed in this stage</i>"):::changed
     ING("<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
@@ -622,8 +623,8 @@ flowchart TB
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   WEB -->|"Reads published files<br/>[HTTPS via Cloudflare]"| FILES
-  WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare]"| WR
-  WR -->|"Reads and writes stalls<br/>[DynamoDB API]"| DDB
+  WEB -->|"Submits and edits stalls<br/>[same-origin HTTPS via Cloudflare]"| WR
+  WR -->|"Reads and writes edit files<br/>[S3 API]"| EB
   WR -.->|"Queues stalls<br/>[SQS API]"| SQS
   SQS -.->|"Triggers"| ING
   ING -->|"Writes stalls<br/>[SQL]"| DB
@@ -654,7 +655,7 @@ What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashb
 | | Today | Building (production) | NSW | Pre-federal | Target |
 |---|---|---|---|---|---|
 | Public reads | Django, memcached | as today | **S3 via CloudFront** | S3 | S3 |
-| Public writes | Django | as today | **Django via `backend.`** | **Lambdas, DynamoDB, SQS** | Lambdas |
+| Public writes | Django | as today | **Django via `backend.`** | **One Lambda behind CloudFront, edit files in S3, SQS → Django ingest** | same, ingest as a Lambda |
 | Admin | VM | VM | VM | VM | **Lambda + S3** |
 | Publishing | RQ → memcached | as today | **RQ → S3** | RQ → S3 | **SQS + EventBridge** |
 | Map images | Selenium → memcached | as today | **Selenium → S3** | Selenium or Pillow | **Pillow** |
