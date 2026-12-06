@@ -78,6 +78,27 @@ def task_regenerate_cached_election_data(election_id, force=False):
         cache.set(get_default_election_map_png_cache_key(), png_image)
 
 
+@job(
+    "cache_hydration",
+    timeout=90,
+    meta={
+        # Its own name, so the queue's deduplication doesn't fold it into a
+        # normal publish already waiting for the election, which would then
+        # skip as up to date and leave missing files missing.
+        "_custom_job_name": "task_force_publish_election_{election_id}",
+        "_ensure_task_is_unique_in_scheduled_jobs": True,
+    },
+    retry=Retry(max=3, interval=[10, 30, 60]) if settings.PUBLISH_TO_SINK else None,
+)
+def task_force_publish_election(election_id):
+    """
+    Publish an election even if it's up to date (`republish_all --force`, A14).
+
+    Runs the same body as task_regenerate_cached_election_data(force=True).
+    """
+    task_regenerate_cached_election_data(election_id, force=True)
+
+
 # A13: slow jobs run on their own queue and worker, so a publish never waits
 # behind a screenshot (round 135).
 @job(

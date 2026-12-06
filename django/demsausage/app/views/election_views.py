@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.http import HttpResponseBadRequest, HttpResponseNotFound
@@ -217,6 +218,18 @@ class ElectionsViewSet(viewsets.ModelViewSet):
         return Response({"report": report})
 
 
+def _queue_map_screenshot(election_id) -> None:
+    """
+    Queue a map render after a memcached miss, unless the publisher owns them.
+
+    With PUBLISH_TO_SINK on, the render writes only to the sink and each publish
+    queues its own, so a miss here would never be filled: every request would
+    queue another render on the single worker the switchover publishes use (A24).
+    """
+    if not settings.PUBLISH_TO_SINK:
+        task_generate_election_map_screenshot.delay(election_id=election_id)
+
+
 def _default_map_image_response():
     try:
         with open("/app/demsausage/static_maps/federal_2019_australia.png", "rb") as f:
@@ -238,7 +251,7 @@ class ElectionMapStaticImageCurrentDefaultElectionViewSet(APIView):
         primaryElection = get_default_election()
         if primaryElection is not None:
             # So let's fire off a job to cache an image for this election...
-            task_generate_election_map_screenshot.delay(election_id=primaryElection.id)
+            _queue_map_screenshot(primaryElection.id)
 
         # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
         # A24: also when no election is primary, rather than returning nothing.
@@ -269,7 +282,7 @@ class ElectionMapStaticImageViewSet(mixins.ListModelMixin, viewsets.GenericViewS
     def retrieve(self, request, pk=None, format=None):
         # We've gotten past the NGINX caching layer, so we can assume there's nothing in memcached right now
         # So let's fire off a job to cache an image for this election...
-        task_generate_election_map_screenshot.delay(election_id=pk)
+        _queue_map_screenshot(pk)
 
         # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
         return _default_map_image_response()
@@ -281,7 +294,7 @@ class ElectionMapStaticImageViewSet(mixins.ListModelMixin, viewsets.GenericViewS
         primaryElection = get_default_election()
         if primaryElection is not None:
             # So let's fire off a job to cache an image for this election...
-            task_generate_election_map_screenshot.delay(election_id=primaryElection.id)
+            _queue_map_screenshot(primaryElection.id)
 
         # ...and return the pre-generated static image of the 2019 Federal Election (it's better than nothing!)
         # A24: also when no election is primary, rather than returning nothing.

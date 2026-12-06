@@ -302,6 +302,30 @@ def test_map_views_serve_the_default_image_with_no_primary_election(
     task.delay.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("view_class", "method", "args"),
+    [
+        (election_views.ElectionMapStaticImageCurrentDefaultElectionViewSet, "get", ()),
+        (election_views.ElectionMapStaticImageViewSet, "list", ()),
+        (election_views.ElectionMapStaticImageViewSet, "retrieve", (NSW,)),
+    ],
+)
+def test_map_views_queue_no_render_when_publishing_to_the_sink(
+    synthetic_small, settings, view_class, method, args
+):
+    """A24: the publisher renders the images, so a miss mustn't queue one."""
+    settings.PUBLISH_TO_SINK = True
+    with (
+        patch.object(election_views, "task_generate_election_map_screenshot") as task,
+        patch.object(
+            election_views, "_default_map_image_response", return_value="image"
+        ),
+    ):
+        assert getattr(view_class(), method)(None, *args) == "image"
+
+    task.delay.assert_not_called()
+
+
 def test_access_cookie_is_added_to_the_browser(settings):
     settings.CF_ACCESS_CLIENT_ID = "client-id"
     settings.CF_ACCESS_CLIENT_SECRET = "client-secret"
