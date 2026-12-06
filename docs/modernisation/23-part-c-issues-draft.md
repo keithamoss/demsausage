@@ -4,7 +4,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 
 **Scope.** Part C replaces Django's public stall endpoints with Python functions on AWS behind Cloudflare: submit, token read, edit, opt-out and a notifier, writing to a DynamoDB stall store and an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). It's a **stretch for NSW** (built for NSW only if parts A and B finish early, rounds 45, 139) and **must land before the next federal election** (round 95). **There's no date:** NSW is expected to be the only election in 2027 (maintainer, 2026-12-06), which replaces doc 15 §13's "possibly from August 2027". The managed election-period database, which must also land before the federal election, is not part C and isn't covered here.
 
-**Priority and definition of done (maintainer, 2026-12-06):** part C is the **first post-NSW priority**. It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. In practice that's C25 (the site writes to the functions in production) followed by C26 (`backend.` and Django's public stall endpoints removed). The order below is the shortest path to that. Doc 24's plan, written alongside this one, uses the same milestone; keep the two consistent.
+**Priority and definition of done (maintainer, 2026-12-06):** part C is the **first post-NSW priority**. It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. In practice that's C25 (the site writes to the functions in production) followed by C26 (`backend.` and Django's public stall endpoints removed). The order below is the shortest path to that. [Doc 24](24-post-nsw-hosting-plan.md)'s plan, written alongside this one, uses the same milestone; keep the two consistent.
 
 **What still reaches the VM on `claude/nsw-trial`** (audited 2026-12-06):
 - **Through `backend.`:** stall submit, the token-checked stall read for the edit page, edit (`update_and_resubmit`), all via `VITE_API_BASE_URL` in `public-redesign/src/app/services/api.ts` and `stalls.ts`; and the opt-out link in Django's emails (`/api/0.1/mail/opt_out/` on `backend.`, A23). Part C replaces all four (C10-C13, C18, C19), then C26 removes `backend.`.
@@ -654,7 +654,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - CloudWatch alarms: any message in the dead-letter queue; a queue backlog (oldest message age) that means ingest has stopped; any function error; Turnstile failing open (a metric the functions emit when they accept unverified).
-- Route them CloudWatch → SNS → a small non-VPC function → Discord (round 87), with the webhook URL in SSM.
+- Route them CloudWatch → SNS → a small non-VPC function → Discord (round 87), with the webhook URL in SSM. If doc 24's EA5 alarm path has landed, reuse it instead of building another.
 - Scope per question 13.
 
 **Don't:** add the other post-NSW alarms (publish lag, the Sentry 5xx rule, the budget forwarder, bounce and complaint); they're separate post-NSW items.
