@@ -30,7 +30,8 @@ Trial branch: `claude/nsw-trial` (scratch, no PR): all 41 PR branches merged ont
 - **Copilot:** one round per touched PR (14).
   - Handled: #4672 (description updated), #4727 (fixed in 5062ddf8), #4729 (declined: the region-lock change is in D1).
   - #4738: a security finding on another session's A24 commit 9a43d0e7. That session fixed it in 52ba511e; my reply leaves the thread open for you.
-  - See (f) for the reviews that hadn't arrived when this was written.
+  - #4745: two scope comments, declined with the merge order.
+  - The other 10 had no comments.
 
 ## (a) Recommended merge order
 
@@ -140,7 +141,7 @@ Before merging a stacked PR, retarget it to `claude/nsw-build` once its parent h
 - `docs/runbooks/README.md` still says "Index: none yet", but `publishing.md` and `backend-host.md` exist.
 - Byte-identical `synthetic_federal.json.gz`: the regenerated federal fixture is gzipped deterministically (`gzip -n -9`), so its bytes differ from A21's even where the JSON is equal.
 - #4677's last push (c0e1959) came after its one Copilot round (reviewed at e38fee4), so that commit hasn't had a Copilot review.
-- Copilot reviews still pending when this was written: #4734, #4739, #4740, #4741, #4744, #4745. Each has a `review_requested` after my push; I'll handle each once when it arrives.
+- Round 2 Copilot reviews: all 14 arrived. #4734, #4739, #4740, #4741 and #4744 had no comments. #4745's two comments (the merged-in A3/A9 code reads as scope creep) were declined with the merge order and resolved. D1's second commit (5062ddf8) came after its one review round.
 
 ## Addendum: checks 13 and 14
 
