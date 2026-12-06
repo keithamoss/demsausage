@@ -4,17 +4,17 @@ output "oidc_provider_arn" {
 }
 
 output "plan_role_arn" {
-  description = "Read-only role for PR plans (any PR or branch in the repo)."
+  description = "Read-only role for PR plans (PRs, and the staging and production branches)."
   value       = aws_iam_role.plan.arn
 }
 
 output "apply_staging_role_arn" {
-  description = "Apply role for the staging branch and the cloudflare-apply environment."
+  description = "Apply role for jobs in the terraform-staging environment."
   value       = aws_iam_role.apply_staging.arn
 }
 
 output "apply_production_role_arn" {
-  description = "Apply role for the production branch."
+  description = "Apply role for jobs in the terraform-production environment."
   value       = aws_iam_role.apply_production.arn
 }
 

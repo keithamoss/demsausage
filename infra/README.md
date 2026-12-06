@@ -6,10 +6,10 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | Root | What it holds | Applied by |
 |---|---|---|
 | `bootstrap/` | GitHub OIDC provider and the CI roles (D1) | The maintainer, once, from their laptop ([README](bootstrap/README.md)) |
-| `account/` | Account-wide settings and log buckets (D2) | CI, on push to `staging`, with `apply-staging` |
-| `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `cloudflare-apply` environment |
-| `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` |
-| `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` |
+| `account/` | Account-wide settings and log buckets (D2) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
+| `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
+| `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
+| `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` and the `terraform-production` environment, after a reviewer approves |
 | `modules/` | Shared modules, not roots: `static_site` (buckets and CloudFront) and `vm_publisher_user` (the VM's publishing user), D4 | With the roots that use them |
 
 Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstate`), in the state bucket passed at init with `-backend-config="bucket=..."`.
@@ -18,8 +18,8 @@ Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstat
 Only changes under `infra/` (or to the workflow) run it. A root counts as changed when a file in it changes, or a module it uses (`source = "../../modules/<name>"`) changes. A change to the workflow runs every root.
 
 - **Pull request to `staging` or `production`:** `fmt -check` over all of `infra/`, then `validate` and `plan` for each changed root, with the read-only `plan` role. The plan goes in the job summary. A new root is planned without editing the workflow. Skipped, with a notice: the plan on fork PRs (they get no OIDC token), `bootstrap/` (applied by hand), and `cloudflare/` until the `CLOUDFLARE_API_TOKEN_PLAN` secret exists.
-- **Push to `staging`:** apply, in order, **`account/` → `cloudflare/` → `envs/staging/`**, each only if changed. A failure stops the roots after it; once the cause is fixed, use **Re-run failed jobs** on that run, which also runs the skipped roots after it. A later push applies only the roots it changes, so it won't pick them up. `cloudflare/` is the only job that names the `cloudflare-apply` environment, so it is the only one with the Cloudflare edit token; it's skipped, with a notice, until that token exists.
-- **Push to `production`:** apply `envs/production/` if changed.
+- **Push to `staging`:** apply, in order, **`account/` → `cloudflare/` → `envs/staging/`**, each only if changed. A failure stops the roots after it; once the cause is fixed, use **Re-run failed jobs** on that run, which also runs the skipped roots after it. A later push applies only the roots it changes, so it won't pick them up. Every apply job runs under the `terraform-staging` environment; `cloudflare/` is the only one that reads its Cloudflare edit token, and it's skipped, with a notice, until that token exists.
+- **Push to `production`:** apply `envs/production/` if changed. The job runs under the `terraform-production` environment and waits for its required reviewer to approve; that approval is the gate, so the apply itself uses `-auto-approve`.
 
 Each root's applies share a concurrency group, so two applies of one root never overlap. Applies check out the branch's latest commit, not the push's, so a run that waited in the queue can't roll a root back to older code. Plans take the state lock too and wait up to 10 minutes for an apply to finish.
 
@@ -38,8 +38,17 @@ Settings → Secrets and variables → Actions:
 | `APPLY_STAGING_ROLE_ARN` | variable | `apply_staging_role_arn` from `bootstrap/` |
 | `APPLY_PRODUCTION_ROLE_ARN` | variable | `apply_production_role_arn` from `bootstrap/` |
 | `CLOUDFLARE_API_TOKEN_PLAN` | repository secret | The read-only Cloudflare token (doc 19 §9) |
-| `CLOUDFLARE_API_TOKEN` | secret in the `cloudflare-apply` environment | The Cloudflare edit token (doc 19 §9) |
+| `CLOUDFLARE_API_TOKEN` | secret in the `terraform-staging` environment | The Cloudflare edit token (doc 19 §9) |
 
-The `cloudflare-apply` environment must allow deployments from `staging` only (see `bootstrap/README.md`).
+Settings → Environments: create these four. The apply roles trust only the `terraform-*` names (D1), and the site deploy uses the `site-*` ones (D7).
+
+| Environment | Deployment branches | Required reviewer |
+|---|---|---|
+| `terraform-staging` | `staging` only | None |
+| `terraform-production` | `production` only | The maintainer |
+| `site-staging` | `staging` only | None |
+| `site-production` | `production` only | The maintainer |
+
+The required reviewer on `terraform-production` is what stops an unreviewed production apply: the job waits for approval, then applies with `-auto-approve`.
 
 Roots that read another root's state get the bucket as `var.state_bucket` (CI sets `TF_VAR_state_bucket`).
