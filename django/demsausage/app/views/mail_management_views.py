@@ -12,6 +12,7 @@ from demsausage.app.sausage.mailgun import (
     signatures_match,
     verify_webhook,
 )
+from demsausage.app.sausage.ulids import is_ulid
 from demsausage.app.serializers import MailgunEventsSerializer
 from demsausage.util import get_or_none
 
@@ -64,7 +65,11 @@ class MailManagementViewSet(viewsets.ViewSet):
         token = request.query_params.get("token", None)
         signature = request.query_params.get("signature", None)
 
-        stall = get_or_none(Stalls, id=stall_id)
+        # A8: links carry the stall's ULID; links sent before A8 carry its numeric id.
+        if is_ulid(stall_id):
+            stall = get_or_none(Stalls, ulid=stall_id)
+        else:
+            stall = get_or_none(Stalls, id=stall_id)
 
         if stall is None:
             raise APIException("Invalid confirmation key")

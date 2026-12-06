@@ -31,6 +31,7 @@ from demsausage.app.sausage.mailgun import (
     send_stall_edited_email,
     send_stall_submitted_email,
 )
+from demsausage.app.sausage.ulids import is_ulid
 from demsausage.app.serializers import (
     PendingStallsSerializer,
     PollingPlaceNomsAdminSerializer,
@@ -55,6 +56,13 @@ class StallsViewSet(viewsets.ModelViewSet):
     serializer_class = StallsSerializer
     permission_classes = (StallEditingPermissions,)
     schema = None
+
+    def get_object(self):
+        """Find the stall by its ULID or, for links sent before A8, its numeric id."""
+        if is_ulid(self.kwargs.get("pk")):
+            self.lookup_field = "ulid"
+            self.lookup_url_kwarg = "pk"
+        return super().get_object()
 
     def get_serializer_class(self):
         if self.action == "retrieve" or self.action == "update_and_resubmit":

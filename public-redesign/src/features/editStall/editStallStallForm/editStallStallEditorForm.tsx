@@ -20,7 +20,10 @@ import StallTipOffForm from '../../stalls/stallTipOffForm';
 
 function EntrypointLayer1() {
 	const parsed = new URL(window.location.href);
-	const stallId = Number.parseInt(parsed.searchParams.get('stall_id') || '');
+	// A8: a ULID, or the numeric id in links sent before A8. The API accepts either.
+	// Anything else is ignored, so the value can't change the API path.
+	const stallIdParam = parsed.searchParams.get('stall_id') || '';
+	const stallId = /^(\d+|[0-7][0-9A-HJKMNP-TV-Z]{25})$/.test(stallIdParam) ? stallIdParam : null;
 	const token = parsed.searchParams.get('token');
 	const signature = parsed.searchParams.get('signature');
 
@@ -31,7 +34,7 @@ function EntrypointLayer1() {
 		isError: isGetStallErrored,
 		error,
 	} = useGetStallQuery(
-		Number.isNaN(stallId) === false && token !== null && signature !== null ? { stallId, token, signature } : skipToken,
+		stallId !== null && token !== null && signature !== null ? { stallId, token, signature } : skipToken,
 	);
 
 	if (isGetStallLoading === true) {
