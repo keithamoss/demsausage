@@ -7,7 +7,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 **Priority and definition of done (maintainer, 2026-12-06):** after NSW, the small block comes first ([doc 24](24-post-nsw-hosting-plan.md) step 1), then part C as the **first major item** (doc 24 step 2). It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. In practice that's C25 (the site writes to the functions in production) followed by C26 (`backend.` and Django's public stall endpoints removed). The order below is the shortest path to that. [Doc 24](24-post-nsw-hosting-plan.md)'s plan, written alongside this one, uses the same milestone; keep the two consistent.
 
 **What still reaches the VM on `claude/nsw-trial`** (audited 2026-12-06):
-- **Through `backend.`:** stall submit, the token-checked stall read for the edit page, edit (`update_and_resubmit`), all via `VITE_API_BASE_URL` in `public-redesign/src/app/services/api.ts` and `stalls.ts`; and the opt-out link in Django's emails (`/api/0.1/mail/opt_out/` on `backend.`, A23). Part C replaces all four (C10-C13, C18, C19), then C26 removes `backend.`.
+- **Through `backend.`:** stall submit, the token-checked stall read for the edit page, edit (`update_and_resubmit`), all via `VITE_API_BASE_URL` in `public-redesign/src/app/services/api.ts` and `stalls.ts`; and the opt-out link in Django's emails (`/api/0.1/mail/opt_out/` on `backend.`, A23). Part C replaces all four (C10-C13, C18, C19), then C26 takes `backend.` off the VM (it stays only as a Cloudflare redirect for old opt-out links).
 - **Not the VM:** map images and the og:image (`/api/0.1/map_image/{id}/`, `current_map_image/`) are on the public domain and served from S3 through the CloudFront Function's rewrite (A24, D5). Embeds read the same published files (B10). Every other read comes from `/data/...` or the compat copies (part B, A16). No extra issue is needed.
 - **Indirect, not a request:** the VM still writes the published files (the RQ publish chain) and renders map images (Selenium). If the VM is down, the site keeps working on the last published data. Moving those off the VM is doc 15 §13 work (publish trigger off RQ, Pillow map images), not part C.
 
@@ -32,7 +32,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 - **Discord:** one ping per ingest batch from Django, with the pending count from Postgres (rounds 8, 39).
 - Shared package `shared/demsausage_core/` with its own `pyproject.toml` and no Django imports (round 84). Django and the functions on one Python version: A2 lands before or with part C (rounds 78, 116, 155).
 - Secrets in SSM Parameter Store (round 40). Function logs in CloudWatch, no expiry until post-NSW log tiering (rounds 40, 81). Sentry without default PII, stripping `t` and `s` (§6.6).
-- Old edit links, and edit links for stalls submitted before part C, break; no backfill into the store (rounds 8, 37). No rollback to Django's public endpoints (§14). Shadow mode runs in staging only (round 7, §14).
+- Old edit links, and edit links for stalls submitted before part C, break; no backfill into the store (rounds 8, 37). No rollback to Django's public endpoints (§14).
 - **Ingest rules** (maintainer, 6 Dec 2026, confirming §6.3a):
   - ingest rejects a booth that isn't ACTIVE or is in another election; archived booth ids go to the dead-letter queue;
   - no rollback when an email fails: the stall is kept, and the failure is logged and alerted;
@@ -41,6 +41,13 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 - **Front door: Lambda function URLs behind CloudFront** (maintainer, 6 Dec 2026). This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. The browser still talks only to Cloudflare, and Cloudflare to CloudFront with the secret header (round 150).
 - **Function tests: pytest with moto in CI** (maintainer, 6 Dec 2026), settling round 78.
 - **The notifier is invoked asynchronously** by the submit and edit functions (maintainer, 6 Dec 2026).
+- **Secret header on the write API** (maintainer, 6 Dec 2026): Cloudflare adds a secret header on the write paths (round 150's pattern), and the functions reject requests without it. The secret is in SSM. The functions take the visitor's IP from `CF-Connecting-IP`.
+- **Old opt-out links redirect** (maintainer, 6 Dec 2026): a Cloudflare rule sends `backend.`'s old `/api/0.1/mail/opt_out/` path to a public-site page that says the link has expired and how to opt out instead.
+- **Mailgun at launch** (maintainer, 6 Dec 2026), for the functions and Django alike.
+- **Shadow mode and the write load test are dropped** (maintainer, 6 Dec 2026), replacing round 7's staging shadow mode and round 21's extended load test. Provisioned concurrency stays a variable, without load-test sizing.
+- **All four part C alarms** (maintainer, 6 Dec 2026), settling rounds 21 and 81.
+- **ULID stall permalinks are out of scope** (maintainer, 6 Dec 2026). The ULID is used only in edit and opt-out links.
+- **Turnstile gets one line on the privacy page** (maintainer, 6 Dec 2026), in C18.
 - **Unofficial stalls keep today's emails** (maintainer, 6 Dec 2026; `send_stall_submitted_email()`, `get_booth_permalink()` and `get_edited_stall_promotion_html()` in `mailgun.py`). A stall with no booth shows the submitter's own `location_info` name and address, links to the election's map page, and its "edit received" email has no stall promotion. This is a deliberate exception to §6.1's "never from the request body", for stalls without a booth only.
 - Alarms that come with part C (post-NSW, round 155; §13): dead-letter, queue backlog, function errors and Turnstile failing open, to the current Discord channel (rounds 30, 155).
 
@@ -52,13 +59,13 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 5. **Who removes email and IP from the store after ingest?** (Waits on the "Do links need the store?" decision.) §6.3 says the store drops them at ingest, and also that Django pushes nothing back. If Django's ingest does it, the VM's key needs `UpdateItem` on the table, a narrow exception. The answer also decides how the notifier knows whether the "edit received" email is Django's job (Django sends it once a stall is ingested, §6.3).
 6. ~~Notifier trigger~~ **Answered** (maintainer, 6 Dec 2026): invoked asynchronously by the submit and edit functions.
 7. ~~Unofficial stalls' emails~~ **Answered** (maintainer, 6 Dec 2026): today's behaviour; see "Decided".
-8. **Client IP and direct access, narrowed by question 3's answer:** with the functions behind CloudFront, the secret-header check (round 150) can cover the write paths too, and Origin Access Control on the function URLs stops direct calls. The visitor's IP then comes from `CF-Connecting-IP`, forwarded by CloudFront. Confirm both are wanted. One caveat to check: AWS documents that POST bodies sent through Origin Access Control to a function URL need the client to send a SHA-256 hash of the body (`x-amz-content-sha256`). Either the site sends that hash, or the write paths rely on the secret header without OAC.
-9. **Opt-out links already emailed:** NSW-era opt-out links point at `backend.`'s `/api/0.1/mail/opt_out/`. Is it fine that they stop working when that route is removed (as round 157 accepted at the switchover)?
-10. **Email provider at launch:** Mailgun (as for NSW), or SES if the post-NSW move has happened? The functions and Django must use the same one (§6.5). If SES, an extra issue is needed for its event logging (the "basic log pipeline") and the Mailgun webhook's replacement (§6.5, §13).
-11. **Shadow mode and the extended load test:** both are "if useful then" (§13). Keep them (C21, C23), or drop either?
-12. **Alarm scope:** round 81 left the alarm list provisional pending the maintainer's view of the complexity, and round 21 added the Turnstile alarm "if cheap". Confirm the four part C alarms in C20.
-13. **ULID stall permalinks:** §6.4 says the ULID is also used in "new permalinks", but NSW emails link to the booth instead and no stall lookup is published (round 154). Does part C add ULID stall permalinks, or do they stay out of scope? No issue covers them yet.
-14. **Privacy wording:** should the site's privacy page mention Turnstile (Cloudflare checks the browser on submit and edit) when part C lands?
+8. ~~Client IP and direct access~~ **Answered** (maintainer, 6 Dec 2026): a secret header from Cloudflare, checked by the functions; see "Decided".
+9. ~~Opt-out links already emailed~~ **Answered** (maintainer, 6 Dec 2026): redirect them to an "expired" page (C19, C26).
+10. ~~Email provider at launch~~ **Answered** (maintainer, 6 Dec 2026): Mailgun.
+11. ~~Shadow mode and the load test~~ **Answered** (maintainer, 6 Dec 2026): both dropped (C21, C23).
+12. ~~Alarm scope~~ **Answered** (maintainer, 6 Dec 2026): all four.
+13. ~~ULID stall permalinks~~ **Answered** (maintainer, 6 Dec 2026): out of scope.
+14. ~~Privacy wording~~ **Answered** (maintainer, 6 Dec 2026): one line about Turnstile, in C18.
 
 ---
 
@@ -166,17 +173,15 @@ flowchart LR
   C17 --> C22
   C18 --> C22
   C19 --> C22
-  C21[C21 shadow mode, optional] -.-> C22
   C22 --> C24[C24 runbook]
   C20 --> C25[C25 production go-live]
   C22 --> C25
   C24 --> C25
   C25 --> C26[C26 remove backend. and Django public endpoints: done]
-  C22 -.-> C23[C23 load test, optional]
   C5 -.-> C25
 ```
 
-**In words:** A2 and A8 first. The shared package (C1) unlocks the schema, links and email rendering. Terraform (C6, C8, C9) runs in parallel with the function code. The functions (C10-C14) and ingest (C15-C17) can be built side by side once C1-C3 are in. The site (C18, C19) needs the functions on staging. Then the staging switch and runbook, production, and finally removing `backend.` and Django's public endpoints, which is the definition of done. Dotted lines are off the shortest path: C5's wording, and shadow mode (C21) and the load test (C23) if they're kept.
+**In words:** A2 and A8 first. The shared package (C1) unlocks the schema, links and email rendering. Terraform (C6, C8, C9) runs in parallel with the function code. The functions (C10-C14) and ingest (C15-C17) can be built side by side once C1-C3 are in. The site (C18, C19) needs the functions on staging. Then the staging switch and runbook, production, and finally removing `backend.` and Django's public endpoints, which is the definition of done. The dotted line is off the shortest path: C5's wording. C21 (shadow mode) and C23 (load test) are dropped.
 
 ---
 
@@ -196,11 +201,10 @@ Shortest path to the definition of done (no public request reaches the VM), star
 | 8 | C25 production go-live (M) | Yes |
 | 9 | C26 remove `backend.` and Django's public endpoints (M) | Yes: **done** |
 | Alongside | C5 email wording (S): best before C25, but doesn't block it | No |
-| Alongside, if kept (question 11) | C21 shadow mode (M) before C22; C23 load test (M) before the next federal election | No |
 
-**Total:** 26 issues: 5 S, 19 M, 2 L. Taking C5, C21 and C23 off the path leaves 23 issues on it.
+**Total:** 24 issues (C21 and C23 dropped; the numbers are kept): 5 S, 17 M, 2 L. Taking C5 off the path leaves 23 on it.
 
-**Trade-off of the short path:** without shadow mode and the load test before go-live, the evidence for C25 is the contract tests (C2), the staging switch's end-to-end check (C22) and the alarms (C20). If the maintainer wants more evidence first, put C21 back before C22 and C23 before C25.
+**Evidence for go-live** (shadow mode and the load test are dropped): the contract tests (C2), the staging switch's end-to-end check (C22) and the alarms (C20).
 
 **Suggested:** do the production go-live (C25) when no election is accepting submissions, so no live edit links break (§6.4 accepts that they will).
 
@@ -388,7 +392,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Shared helpers in `serverless/`:
   - read SSM parameters at cold start and cache them;
   - Sentry, in Django's existing project, tagged by component, **without** `send_default_pii`, stripping `t` and `s` from URLs (§6.6);
-  - the visitor's IP from the Cloudflare header (question 8);
+  - reject requests without the secret header (from SSM; maintainer, 6 Dec 2026), and take the visitor's IP from `CF-Connecting-IP`;
   - read the published election data (`data/elections.json`, points and cards) from the data bucket, cached briefly.
 - A GitHub Actions workflow: on `serverless/` or `shared/` changes, test; on push to `staging` or `production`, build and push to that environment's ECR repository with its own OIDC role (written here, trusted only from its branch; the maintainer applies the role change in `infra/bootstrap` as for D1).
 - Test setup: pytest with moto, in the CI workflow above.
@@ -413,12 +417,12 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - Five Lambda functions from C7's images, each with its own least-privilege role:
-  - submit and edit: put/update on the table, send to the queue, read the data bucket, read their SSM parameters;
+  - submit and edit: put/update on the table, send to the queue, read the data bucket, read their SSM parameters (the secret header's included);
   - token read: get on the table, read the HMAC key;
   - opt-out: send to the queue, read the HMAC key;
   - submit and edit also get `lambda:InvokeFunction` on the notifier only;
-  - notifier: read the table, the data bucket and the Mailgun key. Its async invocations get a failure destination (an SQS queue or SNS topic) after Lambda's built-in retries, so a lost email is visible (C20's function-error alarm covers it).
-- **Function URLs** for submit, token read, edit and opt-out (not the notifier), as origins of CloudFront behaviours for the write paths, per question 3's remaining part. Origin Access Control, or the secret header alone, per question 8. CORS for the site's origin only (as today, round 13) if the write paths end up on a separate hostname. The behaviours forward the body, `CF-Connecting-IP` and the Turnstile token, and never cache.
+  - notifier: read the table, the data bucket and the Mailgun key (Mailgun at launch). Its async invocations get a failure destination (an SQS queue or SNS topic) after Lambda's built-in retries, so a lost email is visible (C20's function-error alarm covers it).
+- **Function URLs** for submit, token read, edit and opt-out (not the notifier), as origins of CloudFront behaviours for the write paths, per question 3's remaining part. The functions check the secret header (C7), so Origin Access Control isn't needed, which avoids its body-hash requirement for POSTs. CORS for the site's origin only (as today, round 13) if the write paths end up on a separate hostname. The behaviours forward the body, the secret header, `CF-Connecting-IP` and the Turnstile token, and never cache.
 - Provisioned concurrency on submit as a variable, default 0 (rounds 79-80).
 - Reserved concurrency only if it's needed to protect the email provider (say which in the PR).
 - CloudWatch log groups with no expiry (round 81).
@@ -427,7 +431,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** PR plan clean; IAM policies shown in the PR; after the maintainer sets the secrets and the apply runs, each route answers on staging.
 
-**Ready when:** C6 and C7 merged; questions 3 (remaining part) and 8 answered.
+**Ready when:** C6 and C7 merged; question 3's remaining part answered.
 
 **Suggested agent:** Claude.
 
@@ -446,7 +450,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Do:**
 - In `infra/cloudflare`: if question 3 picks a separate hostname, its DNS record (proxied) and certificate (round 158: certificates live in this root). On the site's own hostname, no new record is needed; Turnstile widgets for the staging and production hostnames (managed mode, round 18), the site keys as outputs, the secrets passed to SSM by the maintainer.
 - **The rate-limit rule:** add the functions' submit, edit and opt-out paths, keeping today's `backend.` paths until C26. The rule can match only paths, not hostnames (round 158), so choose the functions' paths so they don't match admin triage paths. 5 per 10 s per IP stays (round 159).
-- Make sure the secret-header check (round 150) covers the write paths, per question 8.
+- **Secret header:** a Cloudflare transform rule adds it on the write paths, generated as round 150's is, with its value written to SSM for the functions (maintainer, 6 Dec 2026).
 - **CloudFront Function:** add `/edit/:` and `/opt-out/:` to the app routes; keep `/edit-stall` until C26. Unit tests.
 - Rule changes roll out by hostname where the rule allows (§7.4).
 
@@ -566,7 +570,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Invoked asynchronously by the submit and edit functions (maintainer, 6 Dec 2026); after Lambda's retries, failures go to C8's failure destination.
 - Booth name, address and state from the **published data by booth id** (points file, then the card), never from the request body.
 - **Stalls with no booth keep today's emails** (maintainer, 6 Dec 2026): the submitter's own `location_info` name and address, a link to the election's map page (as `get_booth_permalink()` does), and no stall promotion in the "edit received" email (as `get_edited_stall_promotion_html()`).
-- Render with C4 (C5's wording once merged), make the edit link with C3, send with the provider per question 10, with an HTTP timeout. On staging, send only to A10's allowlist.
+- Render with C4 (C5's wording once merged), make the edit link with C3, send with Mailgun (maintainer, 6 Dec 2026), with an HTTP timeout. On staging, send only to A10's allowlist.
 - The "edit received" email for a stall not yet ingested (§6.3; question 5).
 - **Email-only pause switch** (§6.6): a flag in a small config file in storage, read with about 30 s caching; a Django management command (`--json`) flips it. Submissions keep being accepted.
 - Failures go to Sentry, without the address.
@@ -575,7 +579,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** golden-file tests of the sent body for an owner and a tip-off; a test that request-body booth fields are ignored; pause switch tests.
 
-**Ready when:** C4 and C10 merged; question 10 answered.
+**Ready when:** C4 and C10 merged.
 
 **Suggested agent:** Claude.
 
@@ -672,6 +676,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - On failure, say to try again, and if it keeps failing, to turn off ad blockers or switch networks (§6.2). Report failures to Sentry.
 - Send C2's payload shape to the functions' routes.
 - Turnstile test keys in dev and CI.
+- Add one line to the privacy page about Turnstile: Cloudflare checks the browser when a stall is submitted or edited (maintainer, 6 Dec 2026).
 
 **Don't:** change the production `VITE_API_BASE_URL` (C25); add retries or saved drafts (§14).
 
@@ -697,6 +702,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - `/edit/{ulid}`: read `t` and `s` from the fragment, load the stall with the token read function, take the election from the stall (not the path), and submit edits through C18. The form no longer shows or edits the email address.
 - `/opt-out/{ulid}`: read the fragment and POST to the opt-out function; show the result.
 - Clear the fragment from the address bar after reading it, and check the site's Sentry events and analytics page views don't carry `t` or `s`.
+- `/opt-out/expired`, or a path of the PR's choosing: a page saying the opt-out link has expired, and how to opt out instead. C26's redirect sends old links here (maintainer, 6 Dec 2026).
 - Keep `/edit-stall/...` until C26.
 
 **Acceptance:** tests for both pages with fixture responses: good link, bad link, finished election, missing stall.
@@ -718,13 +724,13 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Do:**
 - CloudWatch alarms: any message in the dead-letter queue; a queue backlog (oldest message age) that means ingest has stopped; any function error; Turnstile failing open (a metric the functions emit when they accept unverified).
 - Route them CloudWatch → SNS → a small non-VPC function → Discord (round 87), with the webhook URL in SSM. Doc 24's SM5 builds this path in its small block; reuse it rather than building another.
-- Scope per question 12.
+- All four alarms (maintainer, 6 Dec 2026).
 
 **Don't:** add the other post-NSW alarms (publish lag, the Sentry 5xx rule, the budget forwarder, bounce and complaint); they're separate post-NSW items.
 
 **Acceptance:** plan clean; after apply, a test message in the staging dead-letter queue posts to Discord.
 
-**Ready when:** C8 merged; question 12 answered.
+**Ready when:** C8 merged.
 
 **Suggested agent:** Claude.
 
@@ -734,25 +740,9 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 ---
 
-## C21. Staging shadow mode
+## C21. ~~Staging shadow mode~~: dropped
 
-**Goal:** show on staging that the functions and Django's ingest produce the same stalls as today's Django endpoints (doc 15 §6.6; round 7; doc 09 §7 step 4).
-
-**Do:**
-- A script in `serverless/` that sends the same synthetic submissions and edits to `staging-backend.`'s Django endpoints and to the staging functions, waits for ingest, and compares the resulting stalls in staging's Postgres field by field (through an admin-authenticated read or a management command; no personal data in the output).
-- Run it; list each difference and whether it's intended (the stricter noms rules; the new booth checks).
-
-**Don't:** run shadow mode in production (§14).
-
-**Acceptance:** the run's report in the PR, every difference explained.
-
-**Ready when:** C14, C16, C17, C18 and C19 merged and applied on staging; question 11 answered.
-
-**Suggested agent:** Claude (the maintainer runs it against staging).
-
-**Estimate:** M.
-
-**Refs:** doc 15 §6.6, §14; rounds 7, 42.
+Dropped by the maintainer (6 Dec 2026). The number is kept so the other issue numbers don't change.
 
 ---
 
@@ -768,7 +758,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** on staging: submit, receive the confirmation, open the edit link, edit, see the stall in admin, approve, opt out.
 
-**Ready when:** C14 and C16-C19 merged and applied on staging (and C21's report accepted, if shadow mode is kept).
+**Ready when:** C14 and C16-C19 merged and applied on staging.
 
 **Suggested agent:** Claude.
 
@@ -778,25 +768,9 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 ---
 
-## C23. Write load test on staging
+## C23. ~~Write load test on staging~~: dropped
 
-**Goal:** the write path survives a polling-day burst and a Django outage (doc 15 §8a; rounds 21, 81).
-
-**Do:**
-- Extend D10's Locust test: about 200 submissions a minute to the staging functions (round 81).
-- With staging's Django stopped: submit and edit, then start Django and check the backlog drains once, with one Discord ping per batch (doc 09 §7 step 7; round 21).
-- Put a bad message through the dead-letter queue and replay it with C17's command (round 21).
-- Turnstile test keys; synthetic data only.
-
-**Acceptance:** results in the PR: error rate, latency, drain time, every stall ingested exactly once.
-
-**Ready when:** C22 merged; question 11 answered. Not on the shortest path: before the next federal election.
-
-**Suggested agent:** Claude (the maintainer runs it).
-
-**Estimate:** M.
-
-**Refs:** doc 15 §8a, §13; rounds 21, 81, 140.
+Dropped by the maintainer (6 Dec 2026). Provisioned concurrency on submit stays a Terraform variable (C8), without load-test sizing.
 
 ---
 
@@ -839,7 +813,7 @@ Update `ARCHITECTURE.md`'s write path.
 
 **Acceptance:** the checks above on production, recorded in the PR.
 
-**Ready when:** C20, C22 and C24 merged (and C23 run, if the maintainer wants the load test before go-live).
+**Ready when:** C20, C22 and C24 merged.
 
 **Suggested agent:** Claude, with the maintainer applying and releasing.
 
@@ -856,7 +830,8 @@ Update `ARCHITECTURE.md`'s write path.
 **Do:**
 - Remove anonymous `create`, the token-checked `retrieve` and `update_and_resubmit` from `StallsViewSet`, `StallEditingPermissions`' public branches, the public submission and user-edit serializers, and the public `mail/opt_out/` view. Keep the admin actions.
 - Remove `make_confirmation_hash()`'s `SECRET_KEY` signing, `create_stall_edit_url()`'s old format, and the ULID-or-numeric lookup A8 added for old links.
-- Remove `nginx-prod/nginx/backend_server.conf`, the `backend.` and `staging-backend.` records (in `infra/cloudflare`), the old paths in the rate-limit rule, `/edit-stall` in the CloudFront Function and the site's old route.
+- **Redirect old opt-out links** (maintainer, 6 Dec 2026): a Cloudflare redirect rule (in `infra/cloudflare`) sends `/api/0.1/mail/opt_out/` on `backend.` and `staging-backend.` to C19's expired page. Cloudflare runs rules only on proxied records, so keep those two records proxied, pointing nowhere the VM serves; say how in the PR. Nothing reaches the VM.
+- Remove `nginx-prod/nginx/backend_server.conf`, the VM origin behind the `backend.` and `staging-backend.` records, the old paths in the rate-limit rule, `/edit-stall` in the CloudFront Function and the site's old route.
 - The health check moves off `backend.` first (doc 24 Z2, its question 11).
 - Rename `filter_class` to `filterset_class` in the views touched (§6.3a).
 - Delete the tests for what's removed; keep the lasting security tests that still apply to ingest.
