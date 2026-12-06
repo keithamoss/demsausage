@@ -327,8 +327,8 @@ class PollingPlaceNoms(models.Model):
         indexes = [GinIndex(fields=["noms"])]
 
 
-# The fields the points and card files publish (publishing._point_feature() and
-# _card()); a change to any of them republishes the election (A15).
+# The fields the published files read (the points and card files, A15, and the
+# export copy, A16); a change to any of them republishes the election.
 PUBLISHED_NOMS_FIELDS = ("noms", "name", "description", "opening_hours", "website")
 PUBLISHED_BOOTH_FIELDS = (
     "status",
@@ -345,6 +345,10 @@ PUBLISHED_BOOTH_FIELDS = (
     "wheelchair_access_description",
     "chance_of_sausage",
     "ec_id",
+    # A16's export copy also publishes these, and stats read vote counts from extras.
+    "extras",
+    "opening_hours",
+    "facility_type",
 )
 
 
