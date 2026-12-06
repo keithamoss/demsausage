@@ -11,6 +11,16 @@
       day: saturday
       time: "09:30"
       timezone: Australia/Perth
+
+  # D3 pins actions to commit SHAs, so Dependabot keeps them current.
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "09:30"
+      timezone: Australia/Perth
 # Auto-merge is off: every Dependabot PR gets a manual review (round 114).
 version: 2
 updates:
@@ -65,6 +75,16 @@ updates:
       day: saturday
       time: "09:30"
       timezone: Australia/Perth
+
+  # D3 pins actions to commit SHAs, so Dependabot keeps them current.
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "09:30"
+      timezone: Australia/Perth
   - package-ecosystem: github-actions
     directory: "/"
     target-branch: staging
@@ -77,6 +97,16 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+
+  # D3 pins actions to commit SHAs, so Dependabot keeps them current.
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: staging
+    schedule:
+      interval: weekly
+      day: saturday
+      time: "09:30"
+      timezone: Australia/Perth
 
   # D3 pins actions to commit SHAs, so Dependabot keeps them current.
   - package-ecosystem: github-actions
