@@ -10,7 +10,7 @@ psql -h localhost -U postgres -c "create extension if not exists postgis;" >/dev
 psql -h localhost -U postgres -tc "select 1 from pg_database where datname='demsausage'" | grep -q 1 || psql -h localhost -U postgres -c "create database demsausage" >/dev/null
 redis-server --daemonize yes --port 6379 >/dev/null
 memcached -d -u memcache -p 11211 -l 127.0.0.1
-(cd django && UV_PROJECT_ENVIRONMENT=/opt/dsvenv uv sync --frozen --python 3.12 >/dev/null)
+(cd django && UV_PROJECT_ENVIRONMENT=/opt/dsvenv uv sync --frozen --python 3.10 >/dev/null)
 cat > /tmp/test.env <<'ENV'
 export SECRET_KEY=test-not-secret ENVIRONMENT=DEVELOPMENT SITE_BASE_URL=http://localhost:3001 PUBLIC_SITE_URL=http://localhost:3000 PUBLIC_API_BASE_URL=http://localhost:8000/api
 export ALLOWED_HOSTS_AND_WHITELIST=http://localhost:3000,http://localhost:3001 SESSION_COOKIE_DOMAIN=localhost CSRF_COOKIE_DOMAIN=localhost
