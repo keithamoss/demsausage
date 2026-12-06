@@ -40,6 +40,7 @@ resource "aws_acm_certificate" "staging" {
 
   domain_name       = local.staging_host
   validation_method = "DNS"
+  tags              = { env = "staging" }
 
   lifecycle {
     create_before_destroy = true
@@ -52,6 +53,7 @@ resource "aws_acm_certificate" "production" {
   domain_name               = local.domain
   subject_alternative_names = [local.preview_host]
   validation_method         = "DNS"
+  tags                      = { env = "production" }
 
   lifecycle {
     create_before_destroy = true
