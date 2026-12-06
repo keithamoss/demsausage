@@ -130,13 +130,25 @@ data "aws_iam_policy_document" "plan" {
     resources = ["*"]
   }
 
-  # infra/cloudflare's state holds the origin header value. That root is
-  # planned under the terraform-staging environment with apply-staging (D3).
+  # The origin header value is in infra/cloudflare's state, in both env
+  # roots' states (D5 reads it into the CloudFront Function), and in the
+  # function's code. Those roots are planned under their environments (D3).
   statement {
-    sid       = "DenyCloudflareState"
+    sid     = "DenyOriginHeaderState"
+    effect  = "Deny"
+    actions = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = [
+      "arn:aws:s3:::${var.state_bucket}/cloudflare/terraform.tfstate",
+      "arn:aws:s3:::${var.state_bucket}/envs/staging/terraform.tfstate",
+      "arn:aws:s3:::${var.state_bucket}/envs/production/terraform.tfstate",
+    ]
+  }
+
+  statement {
+    sid       = "DenyFunctionCode"
     effect    = "Deny"
-    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
-    resources = ["arn:aws:s3:::${var.state_bucket}/cloudflare/terraform.tfstate"]
+    actions   = ["cloudfront:GetFunction"]
+    resources = ["*"]
   }
 }
 
