@@ -92,6 +92,8 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
             "files": {
                 "points": "/data/1/v3-20270116093012/points.json",
                 "cards": "/data/1/v3-20270116093012/cards/",
+                # The stats view refuses id 1 (production's first election).
+                "stats": None,
             },
             "map_image_url": "/api/0.1/map_image/1/",
         }
@@ -111,10 +113,18 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
     assert election.last_publish_error == ""
     assert record["version"] == 3
     # The points file, 3 card files for 300 booths, the map image's fallback
-    # card and current copy (NSW is primary), and the two lists.
+    # card and current copy (NSW is primary), the two lists, and the map,
+    # export and two election list compat copies.
     assert record["booths"] == 300
-    assert record["files_written"] == 8
-    assert set(record["timings"]) == {"query", "build", "upload", "flip", "prune"}
+    assert record["files_written"] == 12
+    assert set(record["timings"]) == {
+        "query",
+        "build",
+        "upload",
+        "flip",
+        "compat",
+        "prune",
+    }
 
 
 def test_elections_json_lists_other_published_elections_in_id_order(
@@ -131,6 +141,29 @@ def test_elections_json_lists_other_published_elections_in_id_order(
         (NSW, "v3-20270117000000"),
         (FEDERAL, "v7-20270116093012"),
     ]
+
+
+def test_unlisted_folder_advertises_stats_only_if_its_file_exists(
+    synthetic_small, sink
+):
+    set_versions(NSW, 3)
+    set_versions(FEDERAL, 7)
+    publish_election(FEDERAL, sink=sink, now=NOW)
+    stats_key = "data/2/v7-20270116093012/stats.json"
+    assert sink.get(stats_key) is not None
+
+    # As after a staging refresh: the manifest no longer lists the folder.
+    sink.put("data/elections.json", b"[]", "application/json", CACHE_SHORT)
+    publish_election(NSW, sink=sink, now=datetime(2027, 1, 17, tzinfo=timezone.utc))
+    federal = read_json(sink, "data/elections.json")[1]
+    assert federal["files"]["stats"] == "/" + stats_key
+
+    sink.delete(stats_key)
+    sink.put("data/elections.json", b"[]", "application/json", CACHE_SHORT)
+    set_versions(NSW, 4)
+    publish_election(NSW, sink=sink, now=datetime(2027, 1, 18, tzinfo=timezone.utc))
+    federal = read_json(sink, "data/elections.json")[1]
+    assert federal["files"]["stats"] is None
 
 
 def test_output_is_deterministic(synthetic_small, sink, tmp_path):
@@ -223,7 +256,8 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
     publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
 
     # The version folder first, as brotli with the immutable class (round
-    # 125), then the map images (A24), then the lists last (round 128).
+    # 125), then the map images (A24), then the lists (round 128), then the
+    # uncompressed compat copies.
     folder = "data/1/v3-20270116093012/"
     assert puts == [
         (folder + "points.json", "application/json", CACHE_IMMUTABLE, "br"),
@@ -234,6 +268,10 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
         ("api/0.1/current_map_image.png", "image/png", CACHE_SHORT, None),
         ("data/upcoming_elections.json", "application/json", CACHE_SHORT, None),
         ("data/elections.json", "application/json", CACHE_SHORT, None),
+        ("api/0.1/map/1.json", "application/json", CACHE_SHORT, None),
+        ("api/0.1/export/1.json", "application/json", CACHE_SHORT, None),
+        ("api/0.1/elections/public.json", "application/json", CACHE_SHORT, None),
+        ("api/0.1/elections/upcoming.json", "application/json", CACHE_SHORT, None),
     ]
 
 
