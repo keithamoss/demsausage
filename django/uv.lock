@@ -576,7 +576,6 @@ dependencies = [
     { name = "django-cors-headers" },
     { name = "django-filter" },
     { name = "django-model-utils" },
-    { name = "django-pymemcache" },
     { name = "django-rq" },
     { name = "django-simple-history" },
     { name = "djangorestframework" },
@@ -618,7 +617,6 @@ requires-dist = [
     { name = "django-cors-headers", specifier = ">=4.4.0,<5.0.0" },
     { name = "django-filter", specifier = "==21.1" },
     { name = "django-model-utils", specifier = ">=5.0.0,<6.0.0" },
-    { name = "django-pymemcache", specifier = ">=1.0.0,<2.0.0" },
     { name = "django-rq", specifier = ">=2.10.2,<3.0.0" },
     { name = "django-simple-history", specifier = ">=3.7.0,<4.0.0" },
     { name = "djangorestframework", specifier = ">=3.15.2,<4.0.0" },
@@ -702,19 +700,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/81/60/5e232c32a2c977cc1af8c70a38ef436598bc649ad89c2c4568454edde2c9/django_model_utils-5.0.0.tar.gz", hash = "sha256:041cdd6230d2fbf6cd943e1969318bce762272077f4ecd333ab2263924b4e5eb", size = 80559, upload-time = "2024-09-04T11:35:22.858Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fd/13/87a42048700c54bfce35900a34e2031245132775fb24363fc0e33664aa9c/django_model_utils-5.0.0-py3-none-any.whl", hash = "sha256:fec78e6c323d565a221f7c4edc703f4567d7bb1caeafe1acd16a80c5ff82056b", size = 42630, upload-time = "2024-09-04T11:36:23.166Z" },
-]
-
-[[package]]
-name = "django-pymemcache"
-version = "1.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-    { name = "pymemcache" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/04/d0/0504f223bd906b22ac518b50ba6185c40ec27e2752571bde3f136d82b493/django-pymemcache-1.0.0.tar.gz", hash = "sha256:e2a9185dff1fc77c11c462f21cc4d8353683e354b85409639eaf77c9b373ffd8", size = 7514, upload-time = "2020-06-18T03:05:07.424Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/35/94/da921c46683ceeeaccab1275f2b012a8fbf6a017ce44b83116ddae3f5398/django_pymemcache-1.0.0-py3-none-any.whl", hash = "sha256:53734eed5940350569f5cd90644dfe97755bb08f42c97d72bb149ab0c667dbdc", size = 10943, upload-time = "2020-06-18T03:05:06.31Z" },
 ]
 
 [[package]]
@@ -1331,15 +1316,6 @@ wheels = [
 [package.optional-dependencies]
 crypto = [
     { name = "cryptography" },
-]
-
-[[package]]
-name = "pymemcache"
-version = "4.0.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d9/b6/4541b664aeaad025dfb8e851dcddf8e25ab22607e674dd2b562ea3e3586f/pymemcache-4.0.0.tar.gz", hash = "sha256:27bf9bd1bbc1e20f83633208620d56de50f14185055e49504f4f5e94e94aff94", size = 70176, upload-time = "2022-10-17T16:53:07.726Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/ba/2f7b22d8135b51c4fefb041461f8431e1908778e6539ff5af6eeaaee367a/pymemcache-4.0.0-py2.py3-none-any.whl", hash = "sha256:f507bc20e0dc8d562f8df9d872107a278df049fa496805c1431b926f3ddd0eab", size = 60772, upload-time = "2022-10-17T16:53:04.388Z" },
 ]
 
 [[package]]

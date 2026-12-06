@@ -76,9 +76,8 @@ question rather than reviewing a guess.
      shapes are a compatibility surface.
    - Background jobs: Redis + RQ worker (`django/demsausage/rq/`),
      triggered by signals (`app/signals.py`), the loader and some views.
-   - Caching: memcached, read directly by nginx for public routes
-     (`nginx*/nginx/django_memcached.conf`) - being replaced by published
-     static files (doc 15).
+   - Public reads: static files published to storage
+     (`app/sausage/publishing.py`, doc 15); memcached was removed (A25).
    - Map screenshots: Selenium/Firefox (`app/webdriver.py`).
    - Email (Mailgun, `app/sausage/mailgun.py`) and Discord
      (`app/sausage/discord.py`).
