@@ -98,6 +98,123 @@ Doc 15's DynamoDB store and stateless links pre-filled from the published card w
 
 ---
 
+## Alternative: direct edits through a database-connected Lambda (for decision at implementation)
+
+**Status:** an alternative to the decided edit-file design, written up for the maintainer to choose between at implementation time (maintainer, 6 Dec 2026). Nothing above changes unless it's chosen.
+
+**The idea:** read and edit go to a Lambda that reads and writes Postgres directly: Django's own code, running in Lambda. If the database is down, edits fail with a friendly "editing is unavailable right now, please try later" page. Once everything is on Lambdas the database is the only point of failure, and the maintainer accepts that risk for edits. Submits stay on the queue, so they keep working when the database is down.
+
+**Flow:**
+- `GET /api/stalls/{ulid}` and edit `POST`s go to the database-connected Lambda. CloudFront picks an origin per path pattern, so this is a second, more specific behaviour under `/api/stalls/` (for example `/api/stalls/*/edit`). The rate-limit rule and secret-header transform still cover it.
+- The Lambda **checks the HMAC before any database access** (C3, purpose `edit`), then reads the **current** stall from Postgres. That's always accurate: admin changes and booth moves show, so no snapshot is needed.
+- It updates the stall in one transaction, reusing today's `update_and_resubmit` rules and serializer: text fields only, back to Pending, run-out and red-cross refused, finished elections refused. History gets the IP from `CF-Connecting-IP`.
+- The "edit received" email goes the way other VPC code sends email: doc 24's JB14 outbox (its Q8), unless that's decided otherwise. A no-NAT VPC can't reach Mailgun directly (doc 16 §3.1).
+
+**What it removes:**
+- the edit bucket, the sweep and the lifecycle rules (C6, C8, C11);
+- the booth snapshot (C10, C19);
+- the edit message type (C2);
+- edit ingest (C16) and the merge logic (C11);
+- the stale-display caveat.
+
+**What it keeps:** submit through the queue and its ingest (C15), Turnstile, the secret header, and the signed links. Submit no longer writes a file.
+
+**Opt-out:** going direct would be simpler, one less message type, but it would fail while the database is down. **Recommendation: keep it queued.** An opt-out link is clicked whenever someone reads an old email, and a privacy request that fails may never be retried. C13 and C15 already handle it.
+
+**What it needs from doc 24:**
+- **The VPC (VP1)**, with its IPv6 pathfinder (VP2).
+- **A database the Lambda can reach:** the managed election database (DB6), and the Pi between elections. The Pi is reached over IPv6 with TLS, its `pg_hba.conf` and router rule allowing the VPC's IPv6 ranges (doc 24 §2).
+- **Django in Lambda (AD1-AD3)**, so it's Django's own code, not a port.
+- **Database credentials:** a password in SSM. IAM database auth works only for RDS, not for the Pi or DigitalOcean.
+- **A least-privilege database role:**
+  - `SELECT` on elections and polling places;
+  - `SELECT` and `UPDATE` on stalls;
+  - `INSERT` on the stalls history table;
+  - nothing on users, sessions or admin tables.
+
+  Django's ORM may touch a little more; check in the PR.
+- **Reserved concurrency** (about 5) to cap connections: each Lambda container holds at most one connection, so connections never exceed the concurrency.
+- **RDS Proxy:** not needed at this volume. Edits are a fraction of a peak of about 100 submissions a minute (doc 09 §8), a cap of about 5 connections is far below Postgres's default limit even with the admin Lambda's ~10, and a proxy adds cost and wouldn't front the Pi.
+- **Cold starts:** the Django image with GDAL/GEOS is large, so expect a cold start of a few seconds on the edit page. Measure it in AD2. If it's too slow, a slim image or a little provisioned concurrency around polling day helps.
+
+**Risks:**
+- **A public-facing Lambda holds database credentials.** That's a larger blast radius than the S3-only function: a bug in it reaches Postgres. Mitigated by:
+  - the HMAC check before any query;
+  - the least-privilege role;
+  - Django's serializer allow-list.
+- **A flood reaching the database:** limited by Cloudflare's rate-limit rule (5 per 10 s per IP) and the reserved concurrency. Requests over the cap get a 429, which the page shows as "try later".
+- **Edits fail during a database outage:** accepted. Submits still queue.
+
+**Sequencing:** only possible after doc 24's VPC (VP1-VP2), database hosting (DB) and AD steps.
+- **(i) Ship part C with the edit files, switch to direct edits later.**
+  - The definition of done is reached as planned, before the federal election.
+  - The switch costs about two M issues: the direct read and edit routes in the Django Lambda, with the second behaviour; then deleting the edit bucket, the sweep, edit ingest and the snapshot.
+  - Thrown away: C11's read, edit and sweep code, C16, the edit-bucket parts of C6 and C8, the snapshot in C10 and C19, and the edit message in C2. That's about three M issues of work.
+- **(ii) Ship submit and opt-out first, move edits only once AD lands.**
+  - Edits stay on Django through `backend.` until then. AD is the last of doc 24's long chain (step 3c, about 12-16 weeks, not required before the federal election), so **the definition of done slips, possibly past the federal election.**
+  - Issue list: C11 shrinks to the opt-out route, and C16 disappears. C6 and C8 lose the edit bucket and sweep, C10 loses the file and snapshot, C19 loses the snapshot, and C2 loses the edit message.
+  - C26 splits: submit and opt-out endpoints are removed now, while the token-checked `retrieve`, `update_and_resubmit` and `backend.` stay until a new "direct edits" issue after AD.
+
+**Recommendation: (i).** It keeps part C's definition of done ahead of the federal election, which round 95 makes a must, and doesn't tie it to AD, which doc 24 marks not required. The work thrown away later is about three M issues. Choose (ii) only if AD is clearly going to land before the federal election anyway.
+
+**Container diagram (the alternative, once AD has landed):**
+
+```mermaid
+flowchart TB
+  PUB(["Member of the public"])
+  subgraph AWS[Democracy Sausage on AWS, behind Cloudflare]
+    CF["CloudFront: site distribution"]
+    FN["Stalls function (no VPC)<br/>submit, opt-out"]
+    ED["Edit Lambda (Django, in the VPC)<br/>read, edit"]
+    SQS[("SQS + dead-letter queue")]
+    ING["Ingest (Django)"]
+    OUT["Outbox sender (no VPC)<br/>doc 24 JB14"]
+    DB[("Postgres: managed in elections, Pi between")]
+  end
+  MG["Mailgun"]
+  PUB -->|"same-origin HTTPS via Cloudflare<br/>rate limit, secret header"| CF
+  CF -->|"/api/stalls/* (submit, opt-out)"| FN
+  CF -->|"/api/stalls/*/edit and read"| ED
+  FN -->|"queues submits, opt-outs"| SQS
+  FN -->|"confirmation email"| MG
+  SQS --> ING
+  ING -->|"SQL"| DB
+  ED -->|"SQL over IPv6, TLS<br/>least-privilege role"| DB
+  ED -.->|"queues edit-received email"| OUT
+  OUT --> MG
+```
+
+**Edit sequence, including the database-down path:**
+
+```mermaid
+sequenceDiagram
+  participant B as Browser (/edit/{ulid})
+  participant C as Cloudflare + CloudFront
+  participant E as Edit Lambda (Django)
+  participant D as Postgres
+  participant O as Outbox
+  B->>C: GET /api/stalls/{ulid} (signed fields)
+  C->>E: forward with secret header
+  E->>E: check secret header and HMAC (no DB yet)
+  alt bad signature or finished election
+    E-->>B: 403 or 418
+  else database reachable
+    E->>D: SELECT current stall
+    D-->>E: stall
+    E-->>B: current details
+    B->>C: POST edit + Turnstile token
+    C->>E: forward
+    E->>E: check Turnstile, HMAC, rules
+    E->>D: BEGIN; UPDATE stall (text fields, Pending); INSERT history (IP); COMMIT
+    E->>O: queue "edit received" email
+    E-->>B: 200
+  else database down
+    E-->>B: 503: "editing is unavailable right now, please try later"
+  end
+```
+
+---
+
 ## Rules for every part C issue (on top of doc 18's and doc 20 §6's part D rules)
 
 - **Python 3.12** for Django and the function (A2 before C1 in this order). Django stays on 4.2 until its own upgrade (§13).
