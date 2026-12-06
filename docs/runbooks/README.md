@@ -10,6 +10,8 @@ Each PR that changes how something is run updates its runbook here, and `ARCHITE
 - [polling-day.md](polling-day.md): one page for polling day: alerts, publish lag, the consoles, Django or the database down (D14).
 - [uptime-checks.md](uptime-checks.md): the Cronitor checks and how to set them up (D13).
 - [switchover.md](switchover.md): the switchover window (D12).
+- [publishing.md](publishing.md): checking and fixing the static publish, republishing and the switchover backfill (A14).
+- [backend-host.md](backend-host.md): setting up the `backend.` host for the public site's writes (A23).
 
 ## Not yet moved here
 
