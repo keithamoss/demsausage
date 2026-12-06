@@ -61,7 +61,8 @@ export const addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace = (
 				map_lat_lon_zoom: mapViewString,
 			});
 
-			navigate(generatedPath.endsWith('/') === true ? generatedPath : `${generatedPath}/`, {
+			// Keep the query string, such as an embed's `?embed=1` (B10).
+			navigate((generatedPath.endsWith('/') === true ? generatedPath : `${generatedPath}/`) + window.location.search, {
 				state: { updateMapView: true },
 				replace: true,
 			});
