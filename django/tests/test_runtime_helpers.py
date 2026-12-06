@@ -146,7 +146,7 @@ def test_missing_stall_serializer_reports_submitter_type(mocker):
     elections = mocker.patch.object(stall_views, "get_active_elections").return_value
     elections.filter.return_value.count.return_value = 1
     mocker.patch.object(
-        stall_views, "StallsTipOffManagementSerializer", return_value=None
+        stall_views, "StallsTipOffSubmissionSerializer", return_value=None
     )
     request = SimpleNamespace(
         data={"election": 1, "submitter_type": StallSubmitterType.TIPOFF}

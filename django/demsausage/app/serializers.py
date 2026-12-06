@@ -973,15 +973,35 @@ class StallsSerializer(serializers.ModelSerializer):
                             "Stall location information is required when polling places are loaded"
                         )
 
+        # A stall's polling place must be in its own election: the election
+        # decides the deadline, and the stall is shown with the booth.
+        polling_place = data.get("polling_place")
+        election = data.get("election")
+        if (
+            polling_place is not None
+            and election is not None
+            and polling_place.election_id != election.id
+        ):
+            raise serializers.ValidationError(
+                "The polling place isn't part of this election"
+            )
+
         return data
 
 
 class StallsUserEditSerializer(StallsSerializer):
+    """Read a stall for its submitter, and take their edits on resubmit.
+
+    `status` and `submitter_type` are read-only: the view sets the status on
+    resubmit (A5).
+    """
+
     id = serializers.IntegerField(read_only=True)
     location_info = JSONSchemaField(stall_location_info_schema, read_only=True)
     election = serializers.PrimaryKeyRelatedField(read_only=True)
     polling_place = PollingPlacesInfoSerializer(read_only=True)
-    status = serializers.CharField()
+    status = serializers.CharField(read_only=True)
+    submitter_type = serializers.CharField(read_only=True)
 
     class Meta:
         model = Stalls
@@ -1050,11 +1070,37 @@ class StallsManagementSerializer(StallsSerializer):
         )
 
 
-class StallsOwnerManagementSerializer(StallsManagementSerializer):
-    pass
+class StallsOwnerSubmissionSerializer(StallsSerializer):
+    """Create a stall from the public form, for stall owners.
+
+    Only the fields the public form sends are accepted; anything else in the
+    request (status, triage fields) is ignored. The view saves it as Pending (A4).
+    """
+
+    class Meta:
+        model = Stalls
+        fields = (
+            "name",
+            "description",
+            "opening_hours",
+            "website",
+            "noms",
+            "location_info",
+            "email",
+            "election",
+            "polling_place",
+            "submitter_type",
+        )
 
 
-class StallsTipOffManagementSerializer(StallsSerializer):
+class StallsTipOffSubmissionSerializer(StallsSerializer):
+    """Create a tip-off from the public form, for all three tip-off types.
+
+    Only the fields the public tip-off forms send are accepted; anything else in
+    the request (status, triage fields) is ignored. The view saves it as Pending
+    (A4).
+    """
+
     class Meta:
         model = Stalls
         fields = (
@@ -1063,8 +1109,6 @@ class StallsTipOffManagementSerializer(StallsSerializer):
             "email",
             "election",
             "polling_place",
-            "status",
-            "triaged_on",
             "submitter_type",
             "tipoff_source",
             "tipoff_source_other",
