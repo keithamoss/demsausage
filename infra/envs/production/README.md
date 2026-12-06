@@ -36,6 +36,6 @@ In the window (doc 20 §5.2):
 Terraform creates the user but never its key, so the key never sits in state (round 150). Create it in the window, step 2, and again to rotate it.
 
 1. IAM → Users → `demsausage-publisher-production` → Security credentials → **Create access key** → "Application running outside AWS". Don't add a description containing anything personal.
-2. Put the key id and secret in the VM's secrets env file for the Django and RQ containers, with the data bucket `demsausage-data-production` and region `ap-southeast-2` (the setting names come with the publishing code, A11/A14), and `PUBLISH_TO_SINK` still off. Never paste the key into chat, an issue or the repo.
+2. Put the key id and secret in the VM's secrets env file for the Django and RQ containers, with the data bucket `demsausage-data-production` and region `ap-southeast-2` (the setting names come with the publishing code, A11/A14). Never paste the key into chat, an issue or the repo.
 3. The containers pick it up when they're restarted on the new images (step 6); the backfill's one-off container (step 4) reads the same file.
 4. **Rotating:** create the second key, switch the env file to it and restart, check a publish works, then deactivate and delete the old key.
