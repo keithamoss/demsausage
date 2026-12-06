@@ -203,6 +203,24 @@ data "aws_iam_policy_document" "production_guard" {
     resources = ["arn:aws:s3:::${var.state_bucket}/envs/production/*"]
   }
 
+  # The state bucket is made by hand, so no root changes its settings.
+  statement {
+    sid    = "DenyStateBucketSettings"
+    effect = "Deny"
+    actions = [
+      "s3:PutBucketPolicy",
+      "s3:DeleteBucketPolicy",
+      "s3:PutLifecycleConfiguration",
+      "s3:PutBucketVersioning",
+      "s3:PutBucketAcl",
+      "s3:PutBucketOwnershipControls",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutReplicationConfiguration",
+      "s3:DeleteBucket",
+    ]
+    resources = ["arn:aws:s3:::${var.state_bucket}"]
+  }
+
   statement {
     sid       = "DenyProductionDistributions"
     effect    = "Deny"
