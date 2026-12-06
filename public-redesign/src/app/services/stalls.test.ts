@@ -53,7 +53,9 @@ describe('stall endpoints', () => {
 	});
 
 	it('loads a stall for the edit page from backend. without credentials', async () => {
-		await makeStore().dispatch(stallsApi.endpoints.getStall.initiate({ stallId: '01JAAAAAAAAAAAAAAAAAAAAAAA', token: 'tok', signature: 'sig' }));
+		await makeStore().dispatch(
+			stallsApi.endpoints.getStall.initiate({ stallId: '01JAAAAAAAAAAAAAAAAAAAAAAA', token: 'tok', signature: 'sig' }),
+		);
 
 		const request = sentRequest();
 		expect(request.method).toBe('GET');
