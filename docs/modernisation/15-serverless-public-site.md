@@ -574,6 +574,26 @@ Then point the public hostname at CloudFront. **No rollback to Django** for read
 | **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
 | **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time, §12), Postgres `ssl = on` on production and the Pi (§13) |
 
+### 10.1 D9 staging check results (to fill in)
+The maintainer fills this in at the rehearsal (doc 20 D9), running `infra/staging-checks/` on the flipped staging; the raw `--json` output goes in the D9 issue (#4720). The two rows above stay open until these results are in and reviewed. If a result calls for a header change, it's raised as a question.
+
+Run on: _date_, Cloudflare data centre: _the three letters at the end of a result's `cf-ray`_.
+
+| Check | Path | Expected | Status, `cf-cache-status`, `Age` (check 4: `Content-Encoding`, bytes) | Result |
+|---|---|---|---|---|
+| 1. Origin returns 503 | `/_d9/index.html` (`max-age=0, stale-if-error=86400`) | 200 `STALE` | | |
+| 1. Origin returns 503 | `/_d9/short.json` (short class) | 200 `STALE` | | |
+| 2. Origin unreachable (52x) | a new uncached path (`/_d9/nope-...`), before the checks below | 521, 522 or 523; any other code means 52x can't be tested this way | | |
+| 2. Origin unreachable (52x) | `/_d9/index.html` | Unknown: 200 `STALE`, or the 52x code | | |
+| 2. Origin unreachable (52x) | `/_d9/short.json` | As above | | |
+| 2. Origin unreachable (52x) | `/` and `/data/elections.json` | As above | | |
+| 3. `max-age=0` | `/` and `/_d9/index.html`, 2nd and 3rd fetch | 200 `REVALIDATED` (or `EXPIRED`), not `BYPASS` or `DYNAMIC` | | |
+| 4. Brotli, `Accept-Encoding: br` | a points file | 200, `Content-Encoding: br` | | |
+| 4. Brotli, `Accept-Encoding: gzip` | a points file | 200, gzip or plain (either is readable) | | |
+| 4. Brotli, no `Accept-Encoding` | a points file | 200, plain | | |
+
+What it means for the plan: _for example, whether stale-if-error covers 52x, so an unreachable origin still serves the site_.
+
 ## 11. Trade-offs accepted
 - Freshness has a floor of build time plus about 5 s; pending stalls are never public.
 - Everything public is precomputed; anything that isn't needs a function.
