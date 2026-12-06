@@ -129,27 +129,6 @@ data "aws_iam_policy_document" "plan" {
     actions   = ["cloudtrail:LookupEvents"]
     resources = ["*"]
   }
-
-  # The origin header value is in infra/cloudflare's state, in both env
-  # roots' states (D5 reads it into the CloudFront Function), and in the
-  # function's code. Those roots are planned under their environments (D3).
-  statement {
-    sid     = "DenyOriginHeaderState"
-    effect  = "Deny"
-    actions = ["s3:GetObject", "s3:GetObjectVersion"]
-    resources = [
-      "arn:aws:s3:::${var.state_bucket}/cloudflare/terraform.tfstate",
-      "arn:aws:s3:::${var.state_bucket}/envs/staging/terraform.tfstate",
-      "arn:aws:s3:::${var.state_bucket}/envs/production/terraform.tfstate",
-    ]
-  }
-
-  statement {
-    sid       = "DenyFunctionCode"
-    effect    = "Deny"
-    actions   = ["cloudfront:GetFunction"]
-    resources = ["*"]
-  }
 }
 
 resource "aws_iam_role_policy" "plan" {
