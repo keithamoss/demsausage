@@ -9,7 +9,7 @@ vi.mock('../../stalls/stallOwnerForm', () => ({ default: () => null }));
 vi.mock('../../stalls/stallTipOffForm', () => ({ default: () => null }));
 
 // The page reads the stall id, token and signature from the URL, and utils.ts touches `window` when it loads.
-const EDIT_URL = 'https://democracysausage.org/edit-stall/nsw_2027/?stall_id=12&token=tok&signature=sig';
+const EDIT_URL = 'https://democracysausage.org/edit-stall/nsw_2027/?stall_id=01JAAAAAAAAAAAAAAAAAAAAAAA&token=tok&signature=sig';
 vi.stubEnv('VITE_API_BASE_URL', 'https://backend.democracysausage.org/api');
 vi.stubGlobal('window', { location: { href: EDIT_URL, pathname: '/edit-stall/nsw_2027/', search: '' } });
 const { api } = await import('../../../app/services/api');
@@ -33,7 +33,7 @@ async function renderAfterStallResponse(status: number) {
 		reducer: { [api.reducerPath]: api.reducer },
 		middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(api.middleware),
 	});
-	await store.dispatch(stallsApi.endpoints.getStall.initiate({ stallId: 12, token: 'tok', signature: 'sig' }));
+	await store.dispatch(stallsApi.endpoints.getStall.initiate({ stallId: '01JAAAAAAAAAAAAAAAAAAAAAAA', token: 'tok', signature: 'sig' }));
 
 	return renderToString(
 		<Provider store={store}>
