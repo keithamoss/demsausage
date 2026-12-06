@@ -22,7 +22,7 @@ variable "pi_tunnel_id" {
 }
 
 variable "access_allowed_group_id" {
-  description = "Id of the hand-made Access group whose members are let through Access on the staging and preview hostnames (README)."
+  description = "Id of the hand-made Access group whose members are let through Access on the staging hostnames (README)."
   type        = string
 }
 
