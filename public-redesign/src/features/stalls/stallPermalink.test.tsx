@@ -30,7 +30,7 @@ describe('StallPermalinkEntrypoint', () => {
 		},
 	);
 
-	it('keeps the map link on this site when the election name decodes to a path', () => {
-		expect(renderAt('/%2Fattacker.example/stalls/123/')).toContain('href="/%2Fattacker.example/"');
+	it('keeps the map link on this site for names containing slashes', () => {
+		expect(renderAt('/%2Fother.example/stalls/123/')).toContain('href="/%2Fother.example/"');
 	});
 });
