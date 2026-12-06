@@ -38,7 +38,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
   - no rollback when an email fails: the stall is kept, and the failure is logged and alerted;
   - before a polling-place reload, the queue is drained and ingest paused (a runbook step).
 - **No rebuild command** (maintainer, 6 Dec 2026); the edit bucket's versioning is the backup.
-- **Front door: Lambda function URLs behind CloudFront** (maintainer, 6 Dec 2026). This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. The browser still talks only to Cloudflare, and Cloudflare to CloudFront with the secret header (round 150).
+- **Front door: Lambda function URLs behind CloudFront** (maintainer, 6 Dec 2026). This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. The browser still talks only to Cloudflare, and Cloudflare to CloudFront with the secret header (round 150). **The write paths are behaviours on the public site's own CloudFront distribution** (for example `/api/stalls/*`), on the same origin: no CORS, no extra hostname or certificate. Cloudflare's rate-limit rule and the secret-header transform apply to those paths (maintainer, 6 Dec 2026).
 - **Function tests: pytest with moto in CI** (maintainer, 6 Dec 2026), settling round 78.
 - **The notifier is invoked asynchronously** by the submit and edit functions (maintainer, 6 Dec 2026).
 - **Secret header on the write API** (maintainer, 6 Dec 2026): Cloudflare adds a secret header on the write paths (round 150's pattern), and the functions reject requests without it. The secret is in SSM. The functions take the visitor's IP from `CF-Connecting-IP`.
@@ -54,7 +54,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 **Open: questions for the maintainer** (answers go into the issues before they're created):
 1. ~~Ingest rules that change behaviour~~ **Answered** (maintainer, 6 Dec 2026): yes to all three; see "Decided".
 2. ~~Store rebuild command~~ **Answered** (maintainer, 6 Dec 2026): no. With edit files in S3, the bucket's versioning is the backup.
-3. ~~Front door~~ **Answered** (maintainer, 6 Dec 2026): Lambda function URLs behind CloudFront. **Still open:** the site's own distribution with path behaviours (same origin, no CORS preflight), or a separate hostname?
+3. ~~Front door~~ **Answered** (maintainer, 6 Dec 2026): Lambda function URLs, as path behaviours on the public site's own CloudFront distribution (same origin, no CORS).
 4. ~~Function tests~~ **Answered** (maintainer, 6 Dec 2026): pytest with moto in CI.
 5. ~~Who removes email and IP from the store~~ **Moot** (maintainer, 6 Dec 2026): there's no store, and the edit files never hold email or IP.
 6. ~~Notifier trigger~~ **Answered** (maintainer, 6 Dec 2026): invoked asynchronously by the submit and edit functions.
@@ -73,14 +73,14 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 
 Two options were compared: doc 15's DynamoDB store, and stateless links pre-filled from the published card. The maintainer chose a third, **edit files in S3**:
 - **No DynamoDB.** The submit function writes `{ulid}.json` to a **separate private S3 bucket**: the stall's details as the submitter sent them, with no email or IP. Then it queues the message. The file is written first; if queueing fails, the request fails (an orphan file is harmless).
-- **Edits:** the edit function checks its up-front rules, overwrites the file, then queues. Last write wins.
+- **Edits:** the edit function checks its up-front rules, reads the file, merges in only the editable fields from the request, writes it back, then queues. So the read-only fields (election, polling place, `location_info`, `submitter_type`) can't be altered in the file, even by the link holder. Last write wins.
 - **Rule:** an edit link always shows the stall's current details, meaning the latest the submitter sent. Old links show the current file too, because the link carries only the ULID.
 - **A small read function** (replacing doc 15's token read) checks the HMAC signature and returns the file. **Django never writes or syncs the file**, and sends nothing back.
 - **The bucket:**
   - versioning, which is the backup;
   - a lifecycle rule deleting files a few weeks after the election ends;
   - private, with no CloudFront access;
-  - IAM limited to `PutObject` for submit and edit, and `GetObject` for read.
+  - IAM limited to `PutObject` for submit, `GetObject` and `PutObject` for edit, and `GetObject` for read.
 - **Signed into the link:** the ULID, election id, state and `submitter_type`, so the edit function refuses finished elections and run-out or red-cross tip-offs up front. On `claude/nsw-trial`, the edit serializer makes `polling_place`, `election`, `location_info` and `submitter_type` read-only, and `update_and_resubmit` refuses only those two cases. So ingest has no edit-rejection path.
 - **Email:** the notifier gets the address in its async-invoke payload from submit. Edits carry no address (it isn't editable or in the file), so Django sends the "edit received" email when it ingests the edit.
 - **Accepted gap:** changes an admin makes to stall details aren't reflected in the file. admin-redesign has no stall-detail edit today. A "resync edit files for active elections" admin button is a possible later item, not an issue here.
@@ -388,12 +388,12 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - Five Lambda functions from C7's images, each with its own least-privilege role:
-  - submit and edit: `PutObject` on the edit bucket, send to the queue, read the data bucket, read their SSM parameters (the secret header's included);
+  - submit: `PutObject` on the edit bucket; edit: `GetObject` and `PutObject` on it; both: send to the queue, read the data bucket, read their SSM parameters (the secret header's included);
   - read: `GetObject` on the edit bucket, read the HMAC key;
   - opt-out: send to the queue, read the HMAC key;
   - submit and edit also get `lambda:InvokeFunction` on the notifier only;
   - notifier: read the data bucket and the Mailgun key (Mailgun at launch). Its async invocations get a failure destination (an SQS queue or SNS topic) after Lambda's built-in retries, so a lost email is visible (C20's function-error alarm covers it).
-- **Function URLs** for submit, read, edit and opt-out (not the notifier), as origins of CloudFront behaviours for the write paths, per question 3's remaining part. The functions check the secret header (C7), so Origin Access Control isn't needed, which avoids its body-hash requirement for POSTs. CORS for the site's origin only (as today, round 13) if the write paths end up on a separate hostname. The behaviours forward the body, the secret header, `CF-Connecting-IP` and the Turnstile token, and never cache.
+- **Function URLs** for submit, read, edit and opt-out (not the notifier), as origins of **path behaviours on the public site's own CloudFront distribution** (for example `/api/stalls/*`; maintainer, 6 Dec 2026), added to the staging and production env roots. The functions check the secret header (C7), so Origin Access Control isn't needed, which avoids its body-hash requirement for POSTs. Same origin, so no CORS. The CloudFront Function's secret-header check runs on these behaviours too, and its rewrites must leave the write paths untouched. The behaviours forward the body, the secret header, `CF-Connecting-IP` and the Turnstile token, and never cache.
 - Provisioned concurrency on submit as a variable, default 0 (rounds 79-80).
 - Reserved concurrency only if it's needed to protect the email provider (say which in the PR).
 - CloudWatch log groups with no expiry (round 81).
@@ -402,7 +402,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Acceptance:** PR plan clean; IAM policies shown in the PR; after the maintainer sets the secrets and the apply runs, each route answers on staging.
 
-**Ready when:** C6 and C7 merged; question 3's remaining part answered.
+**Ready when:** C6 and C7 merged.
 
 **Suggested agent:** Claude.
 
@@ -419,9 +419,9 @@ Shortest path to the definition of done (no public request reaches the VM), star
 **Where:** `infra/cloudflare/main.tf` (the one rate-limit rule, every record, the certificates); `infra/cloudfront-function/index.js` (`APP_SHAPES`, which has `/edit-stall` routes today).
 
 **Do:**
-- In `infra/cloudflare`: if question 3 picks a separate hostname, its DNS record (proxied) and certificate (round 158: certificates live in this root). On the site's own hostname, no new record is needed; Turnstile widgets for the staging and production hostnames (managed mode, round 18), the site keys as outputs, the secrets passed to SSM by the maintainer.
-- **The rate-limit rule:** add the functions' submit, edit and opt-out paths, keeping today's `backend.` paths until C26. The rule can match only paths, not hostnames (round 158), so choose the functions' paths so they don't match admin triage paths. 5 per 10 s per IP stays (round 159).
-- **Secret header:** a Cloudflare transform rule adds it on the write paths, generated as round 150's is, with its value written to SSM for the functions (maintainer, 6 Dec 2026).
+- In `infra/cloudflare`: no new record or certificate, because the write paths are on the site's own hostname (maintainer, 6 Dec 2026). Turnstile widgets for the staging and production hostnames (managed mode, round 18), the site keys as outputs, the secrets passed to SSM by the maintainer.
+- **The rate-limit rule:** add the functions' submit, edit and opt-out paths under the write prefix (for example `/api/stalls/`), keeping today's `backend.` paths until C26. The rule can match only paths, not hostnames (round 158), so choose the functions' paths so they don't match admin triage paths. 5 per 10 s per IP stays (round 159).
+- **Secret header:** the transform rule adds it on the write paths (the site's existing transform may already cover them; extend it if not), generated as round 150's is, with its value written to SSM for the functions (maintainer, 6 Dec 2026).
 - **CloudFront Function:** add `/edit/:` and `/opt-out/:` to the app routes; keep `/edit-stall` until C26. Unit tests.
 - Rule changes roll out by hostname where the rule allows (§7.4).
 
@@ -495,7 +495,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Check Turnstile (C10's helper) and the signature.
 - Reject edits to run-out and red-cross tip-offs and to finished elections, from the signed `submitter_type`, election and state.
 - Validate the edit against C2's edit schema: text fields only, never email, location or booth.
-- Overwrite `{ulid}.json` with the edited details, then send the edit message (with its timestamp, which becomes `owner_edit_timestamp`) to the queue. Last write wins (maintainer, 6 Dec 2026). The function can't read the file, so the request carries the whole form; fields an edit can't change are only ever shown back to the link holder, and ingest ignores them.
+- Overwrite `{ulid}.json` with the edited details, then send the edit message (with its timestamp, which becomes `owner_edit_timestamp`) to the queue. Last write wins (maintainer, 6 Dec 2026). Read the file first and merge in only the editable fields, so the read-only fields (election, polling place, `location_info`, `submitter_type`) never change (maintainer, 6 Dec 2026). The request carries only the editable fields.
 - No email here: edits carry no address, so Django sends the "edit received" email at ingest (C16).
 
 **Don't:** check versions or handle conflicts (§14).
@@ -638,12 +638,12 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Goal:** the add-stall and edit forms post to the functions with a Turnstile token (doc 15 §6.0a, §6.2).
 
-**Where:** `public-redesign/src/app/services/stalls.ts` (`addStall`, `updateStallWithCredentials`, `getStall`), the forms in C2's list; `site_deploy.yml` sets `VITE_API_BASE_URL` per branch.
+**Where:** `public-redesign/src/app/services/stalls.ts` (`addStall`, `updateStallWithCredentials`, `getStall`), the forms in C2's list; `site_deploy.yml` sets `VITE_API_BASE_URL` per branch (an absolute `backend.` URL today).
 
 **Do:**
 - Load Turnstile in managed mode and fetch the token **when Submit is pressed** (`execution: execute`), on the add and edit forms.
 - On failure, say to try again, and if it keeps failing, to turn off ad blockers or switch networks (§6.2). Report failures to Sentry.
-- Send C2's payload shape to the functions' routes.
+- Send C2's payload shape to the functions' same-origin paths (for example `/api/stalls/...`; maintainer, 6 Dec 2026). No credentials or CORS handling is needed. The edit form sends only the editable fields.
 - Turnstile test keys in dev and CI.
 - Add one line to the privacy page about Turnstile: Cloudflare checks the browser when a stall is submitted or edited (maintainer, 6 Dec 2026).
 
@@ -720,7 +720,7 @@ Dropped by the maintainer (6 Dec 2026). The number is kept so the other issue nu
 **Goal:** staging's site and Django use part C end to end (doc 15 §6.0a).
 
 **Do:**
-- `site_deploy.yml`: staging's `VITE_API_BASE_URL` points at the staging functions; production keeps `backend.` until C25.
+- `site_deploy.yml`: staging's `VITE_API_BASE_URL` points at the same-origin write paths (the staging functions); production keeps `backend.` until C25.
 - Django's emails (approval and Django-sent "edit received") link with C3's new `/edit/` and `/opt-out/` links, using the HMAC key from Django's secrets env file.
 - Tell the maintainer to set the key on staging's Django before merging.
 - Staging switches before production, and Django's code is shared, so production mustn't get the new link format before its functions are live. Either release nothing from `staging` to `production` between C22 and C25, or put the link format behind a per-environment setting that C25 turns on for production. The maintainer chooses; say which in the PR.
