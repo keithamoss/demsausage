@@ -4,8 +4,8 @@ Account-wide guard rails and log buckets (doc 20 D2, doc 19 §7). CI applies it 
 
 | What | Resource |
 |---|---|
-| CloudTrail: management events, every region, log file validation | `aws_cloudtrail.management` into `demsausage-logs-cloudtrail-<account id>` (Block Public Access, versioning, `prevent_destroy`, and a bucket policy denying everyone `s3:DeleteObject*` and `s3:DeleteBucket`) |
-| Cloudflare Logpush access logs, kept forever | `demsausage-logs-logpush-<account id>` (Block Public Access, Glacier Instant Retrieval after 90 days, no expiry, `prevent_destroy`); its bucket policy lets Cloudflare's Logpush user `s3:PutObject` |
+| CloudTrail: management events, every region, log file validation | `aws_cloudtrail.management` into `demsausage-logs-cloudtrail-<account id>` (Block Public Access, versioning, `prevent_destroy`, and a bucket policy denying everyone `s3:DeleteObject*` and `s3:DeleteBucket`, and any request not over TLS) |
+| Cloudflare Logpush access logs, kept forever | `demsausage-logs-logpush-<account id>` (Block Public Access, Glacier Instant Retrieval after 90 days, no expiry, `prevent_destroy`); its bucket policy lets Cloudflare's Logpush user `s3:PutObject` and denies any request not over TLS |
 | Account-level S3 Block Public Access | `aws_s3_account_public_access_block.this` |
 | Default EBS encryption (`ap-southeast-2`) | `aws_ebs_encryption_by_default.this` |
 | IAM Access Analyzer, account zone of trust | `aws_accessanalyzer_analyzer.account` |

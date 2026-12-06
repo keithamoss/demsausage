@@ -72,6 +72,24 @@ resource "aws_s3_bucket_versioning" "cloudtrail" {
 # nobody may delete the logs or the bucket (doc 19 §7 "locked").
 data "aws_iam_policy_document" "cloudtrail_bucket" {
   statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.cloudtrail.arn, "${aws_s3_bucket.cloudtrail.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
     sid       = "DenyDeletes"
     effect    = "Deny"
     actions   = ["s3:DeleteObject*", "s3:DeleteBucket"]
@@ -180,6 +198,24 @@ resource "aws_s3_bucket_lifecycle_configuration" "logpush" {
 # Cloudflare's Logpush user may only put objects (the ownership challenge file
 # and the logs). Access Analyzer flags this cross-account grant; that's intended.
 data "aws_iam_policy_document" "logpush_bucket" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.logpush.arn, "${aws_s3_bucket.logpush.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
   statement {
     sid       = "CloudflareLogpushWrite"
     actions   = ["s3:PutObject"]
