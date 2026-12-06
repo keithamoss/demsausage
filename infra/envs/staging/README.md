@@ -19,7 +19,7 @@ The module is shared: the [production root](../production/README.md) (D8) uses i
 - Both buckets are private, read through Origin Access Control, and every bucket here (site, data, logs) denies requests not made over TLS. CloudFront may `ListBucket`, so a missing file is a 404, served as `/404.html` from the site bucket and cached for 10 seconds.
 - The CloudFront Function runs on every behaviour: without Cloudflare's secret header (from `infra/cloudflare`'s state) every request gets a 403, so the `*.cloudfront.net` name can't be used directly. It also does the `/api/0.1` rewrites, the 410s and the app routes.
 - This root reads `infra/cloudflare`'s outputs, so it can't plan or apply until D6 PR 1 has applied. If the secret header changes in `infra/cloudflare`, staging returns 403 until this root is applied again: apply it by hand (CI applies only the roots a push changes).
-- Until D4 PR 2, there's no alias and CloudFront uses its default certificate.
+- CloudFront answers to `staging.democracysausage.org`, with the certificate `infra/cloudflare` issues (its `staging_certificate_arn` output). The `staging.` record still points at the Pi until D6 PR 2 flips it, so the alias is unused until then.
 
 ## Outputs
 `terraform output` (or the apply log) gives `cloudfront_domain_name` and `cloudfront_distribution_id` (D6), `site_bucket` (D1, D7), `data_bucket` (the Pi) and `publisher_user_name`.
@@ -41,6 +41,13 @@ The module is shared: the [production root](../production/README.md) (D8) uses i
    aws s3 rm s3://demsausage-site-staging/hello.txt
    aws s3 rm s3://demsausage-site-staging/404.html
    ```
+4. **After D4 PR 2's apply,** check CloudFront lists the alias with the issued certificate:
+   ```sh
+   id=$(cd infra/envs/staging && terraform output -raw cloudfront_distribution_id)
+   aws cloudfront get-distribution-config --id "$id" \
+     --query 'DistributionConfig.{aliases:Aliases.Items,cert:ViewerCertificate.ACMCertificateArn}'
+   ```
+   It shows `staging.democracysausage.org` and the ARN from `cd infra/cloudflare && terraform output staging_certificate_arn`.
 
 ## Runbook: the Pi's publisher key
 Terraform creates the user but never its key, so the key never sits in state (round 150). Create it once after the first apply, and again to rotate it (after NSW, or on any suspected leak).
