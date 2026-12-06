@@ -12,16 +12,24 @@ export default defineConfig(({ command, mode }) => {
 	// Set the third parameter to '' to load all env regardless of the `VITE_` prefix.
 	const env = loadEnv(mode, process.cwd(), '');
 
+	// The dev nginx's public site, picked by its Host header. Its certificate is local, so it isn't verified.
+	const devNginxProxy = {
+		target: 'https://nginx',
+		secure: false,
+		headers: { host: 'public.test.democracysausage.org' },
+	};
+
 	return {
 		server: {
 			allowedHosts: ["public.test.democracysausage.org"],
 			// Published data files come from the dev nginx container serving the local sink (doc 15 §4.2, A14).
 			proxy: {
 				'/data': 'http://data_nginx',
-				// The map images are still Django's (B10's embed builder and og:image), for when Vite is reached
-				// without the dev nginx in front.
-				'/api/0.1/map_image': 'http://django:8000',
-				'/api/0.1/current_map_image': 'http://django:8000',
+				// The map images (B10's embed builder and og:image), for when Vite is reached without the dev nginx in
+				// front. They go through that nginx, which serves the rendered images from memcached and only falls
+				// back to Django (whose own answer is the placeholder image) when there's none yet.
+				'/api/0.1/map_image': devNginxProxy,
+				'/api/0.1/current_map_image': devNginxProxy,
 			},
 		},
 		build: {

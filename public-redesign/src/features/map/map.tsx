@@ -140,6 +140,8 @@ function DemSausageMap(props: Props) {
 	// Map Loading
 	// ######################
 	const [isMapDataLoading, setIsMapDataLoading] = useState(false);
+	// Whether the loading Backdrop is on screen, including its fade-out.
+	const [isBackdropShown, setIsBackdropShown] = useState(false);
 
 	const onMapBeginLoading = useMemo(() => () => setIsMapDataLoading(true), []);
 
@@ -266,11 +268,14 @@ function DemSausageMap(props: Props) {
 			)}
 
 			{/* The screenshot service (A24, `webdriver.py`) waits for `div.map-loading` to go before it takes the map
-			    image. The Backdrop stays mounted (hidden) after loading, so the class is only set while loading. */}
+			    image. The Backdrop stays mounted (hidden) after loading, so the class is only set while loading, and
+			    until its fade-out ends, so the screenshot can't catch the fading spinner. */}
 			<Backdrop
-				className={isMapDataLoading ? 'map-loading' : undefined}
+				className={isMapDataLoading || isBackdropShown ? 'map-loading' : undefined}
 				sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.drawer + 1 }}
 				open={isMapDataLoading}
+				onEnter={() => setIsBackdropShown(true)}
+				onExited={() => setIsBackdropShown(false)}
 			>
 				<CircularProgress color="inherit" />
 			</Backdrop>
