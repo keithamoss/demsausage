@@ -286,7 +286,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
   - **on `push`** to `staging`: apply in order **`infra/account` → `infra/cloudflare` → `infra/envs/staging`**, each only if changed (a module change applies its users). The `infra/cloudflare` job names the **`cloudflare-apply` environment** for the edit token and assumes `apply-staging` (its subject is the environment one, D1).
   - **on `push`** to `production`: apply `infra/envs/production` with `apply-production`.
   - Concurrency groups per root, so two applies never overlap.
-- Pin actions by version. No Dependabot for Terraform or Actions (round 152).
+- Pin actions to commit SHAs. Dependabot keeps the Actions current (maintainer, 6 Dec 2026, superseding round 152); no Dependabot for Terraform.
 - `infra/README.md`: the layout, which branch applies which root, the apply order, and the rule that a record needing an env output is added in a PR after that env has applied.
 
 **Acceptance:**
