@@ -215,7 +215,7 @@ export default function PollingPlaceCard(props: Props) {
 						sx={{ paddingBottom: 0, '& .MuiCardHeader-title': { fontWeight: 500, color: 'rgb(0,0,0)' } }}
 					/>
 
-					{isElectionLive(election) === true && pollingPlace.stall === null && (
+					{isElectionLive(election, pollingPlace.state) === true && pollingPlace.stall === null && (
 						<CardContent sx={{ paddingBottom: 0, textWrap: 'pretty' }}>
 							<Button
 								startIcon={<SendIcon />}
@@ -237,7 +237,7 @@ export default function PollingPlaceCard(props: Props) {
 					)}
 
 					<CardContent>
-						{isElectionLive(election) === true && pollingPlace.stall === null && (
+						{isElectionLive(election, pollingPlace.state) === true && pollingPlace.stall === null && (
 							<React.Fragment>
 								<StyledSectionHeadingDivider>
 									<StyledSectionHeadingChip label="OUR PREDICTION" />
@@ -369,7 +369,7 @@ export default function PollingPlaceCard(props: Props) {
 												</StyledListItem>
 											)}
 
-											{isElectionLive(election) === true && (
+											{isElectionLive(election, pollingPlace.state) === true && (
 												<StyledListItem
 													secondaryAction={
 														<IconButton edge="end" onClick={onSendTipOff} sx={{ color: mapaThemePrimaryPurple }}>
