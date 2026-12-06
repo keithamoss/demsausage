@@ -109,7 +109,7 @@ The maintainer asked (6 Dec 2026) whether edit and opt-out links should rely on 
 - Doc 15 §6.1 (token read), §6.3 (the store owns a stall until ingest; the notifier's "edit received" email), §7.1 (DynamoDB in Hybrid 1), and doc 21 §7's diagram.
 - Rounds 9, 19, 20 and 65 (separate key, link paths, fragment tokens) stand.
 
-**Recommendation: (B),** with the booth id, election id and `submitter_type` signed into the link. The store exists only to pre-fill a form. It's a second copy of personal data, a fifth AWS service, and the reason for two open questions (5, part of 6) and a backup decision. The real cost is a blank form for pending stalls, which an outage makes longer, and a pre-fill that shows the booth's published noms rather than the stall's own text. If pre-filling pending stalls matters more than dropping a service, keep (A) with PITR as decided.
+**Recommendation: (B),** with the booth id, election id and `submitter_type` signed into the link. The store exists only to pre-fill a form. It's a second copy of personal data, an extra AWS service, and the reason for two open questions (5, part of 6) and a backup decision. The real cost is a blank form for pending stalls, which an outage makes longer, and a pre-fill that shows the booth's published noms rather than the stall's own text. If pre-filling pending stalls matters more than dropping a service, keep (A) with PITR as decided.
 
 ---
 
