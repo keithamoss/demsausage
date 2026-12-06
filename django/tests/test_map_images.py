@@ -243,28 +243,66 @@ def test_access_cookie_is_added_to_the_browser(settings):
     settings.CF_ACCESS_CLIENT_ID = "client-id"
     settings.CF_ACCESS_CLIENT_SECRET = "client-secret"
     driver = MagicMock()
+    response = webdriver.requests.Response()
+    response.status_code = 200
+    response.cookies.set("CF_Authorization", "token")
 
-    with patch.object(webdriver.requests, "Session") as session_class:
-        session = session_class.return_value
-        session.cookies.get.return_value = "token"
+    with patch.object(webdriver.requests, "get", return_value=response) as get:
         webdriver._add_cloudflare_access_cookie(driver, "https://site.example")
 
-    assert session.get.call_args.kwargs["headers"] == {
+    assert get.call_args.kwargs["headers"] == {
         "CF-Access-Client-Id": "client-id",
         "CF-Access-Client-Secret": "client-secret",
     }
+    # The headers must never follow a redirect to another host.
+    assert get.call_args.kwargs["allow_redirects"] is False
     driver.get.assert_called_once_with("https://site.example/cdn-cgi/trace")
     assert driver.add_cookie.call_args.args[0]["value"] == "token"
+
+
+def test_access_response_without_the_cookie_fails_clearly(settings):
+    settings.CF_ACCESS_CLIENT_ID = "client-id"
+    settings.CF_ACCESS_CLIENT_SECRET = "client-secret"
+    driver = MagicMock()
+    redirect = webdriver.requests.Response()
+    redirect.status_code = 302
+    redirect.headers["Location"] = "https://login.example/"
+
+    with patch.object(webdriver.requests, "get", return_value=redirect):
+        with pytest.raises(RuntimeError, match="no CF_Authorization cookie.*HTTP 302"):
+            webdriver._add_cloudflare_access_cookie(driver, "https://site.example")
+
+    driver.add_cookie.assert_not_called()
+
+
+def test_browser_failure_does_not_keep_the_access_cookie(settings):
+    settings.CF_ACCESS_CLIENT_ID = "client-id"
+    settings.CF_ACCESS_CLIENT_SECRET = "client-secret"
+    response = webdriver.requests.Response()
+    response.status_code = 200
+    response.cookies.set("CF_Authorization", "synthetic-cookie")
+    driver = MagicMock()
+    driver.add_cookie.side_effect = webdriver.WebDriverException("synthetic-cookie")
+
+    with patch.object(webdriver.requests, "get", return_value=response):
+        with pytest.raises(RuntimeError) as raised:
+            webdriver._add_cloudflare_access_cookie(driver, "https://site.example")
+
+    # Sentry records the frames' locals and skips a suppressed context.
+    assert raised.value.__suppress_context__
+    frame = raised.value.__traceback__.tb_next.tb_frame
+    assert "synthetic-cookie" not in repr(frame.f_locals)
 
 
 def test_access_failure_does_not_reveal_the_secret(settings):
     settings.CF_ACCESS_CLIENT_ID = "client-id"
     settings.CF_ACCESS_CLIENT_SECRET = "client-secret"
 
-    with patch.object(webdriver.requests, "Session") as session_class:
-        session_class.return_value.get.side_effect = webdriver.requests.ConnectionError(
-            "client-secret"
-        )
+    with patch.object(
+        webdriver.requests,
+        "get",
+        side_effect=webdriver.requests.ConnectionError("client-secret"),
+    ):
         with pytest.raises(RuntimeError) as raised:
             webdriver._add_cloudflare_access_cookie(MagicMock(), "https://site.example")
 
