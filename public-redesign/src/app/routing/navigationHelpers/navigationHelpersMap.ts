@@ -144,14 +144,19 @@ export const navigateToMap = (
 	// /:election_name/gps/:gps_lon_lat/m/:map_lat_lon_zoom/
 	// /:election_name/place/:search_term/:place_lon_lat/m/:map_lat_lon_zoom/
 	// /:election_name/place/:search_term/m/:map_lat_lon_zoom/
+	// /:election_name/by_ids/:polling_place_ids/m/:map_lat_lon_zoom/
 	// /:election_name/:map_lat_lon_zoom?/
-	const { urlElectionName, urlSearchTerm, urlLonLat, urlGPSLonLat } = getURLParams(params);
+	const { urlElectionName, urlSearchTerm, urlLonLat, urlGPSLonLat, urlPollingPlaceIds } = getURLParams(params);
 
 	if (urlElectionName === undefined) {
 		return;
 	}
 
-	if (urlGPSLonLat !== undefined) {
+	if (urlPollingPlaceIds !== undefined) {
+		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/by_ids/${urlPollingPlaceIds}/`, `m/${mapLatLonZoom}`), {
+			state,
+		});
+	} else if (urlGPSLonLat !== undefined) {
 		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/gps/${urlGPSLonLat}/`, `m/${mapLatLonZoom}`), {
 			state,
 		});

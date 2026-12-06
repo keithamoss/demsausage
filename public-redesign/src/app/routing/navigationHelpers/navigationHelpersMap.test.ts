@@ -63,6 +63,18 @@ describe('navigateToMapViewAfterMove', () => {
 		);
 	});
 
+	it('keeps a by-ids map link on its route as the map settles its view', () => {
+		const route = '/:election_name/by_ids/:polling_place_ids/m/:map_lat_lon_zoom/';
+		const url = '/nsw_2027/by_ids/5001,5002/m/@-33.86880,151.2093,z12/';
+		const navigate = vi.fn();
+
+		navigateToMapViewAfterMove(matchPath(route, url)?.params ?? {}, navigate, url, route, view);
+
+		expect(navigate).toHaveBeenCalledWith('/nsw_2027/by_ids/5001,5002/m/@-33.86880,151.2093,z12.00000/', {
+			state: undefined,
+		});
+	});
+
 	it('goes to the map route when the user moves the map', () => {
 		const route = '/:election_name/m/:map_lat_lon_zoom?/';
 		const url = '/nsw_2027/m/@-33.80000,151.1000,z10.00000/';
