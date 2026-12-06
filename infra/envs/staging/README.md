@@ -15,7 +15,7 @@ The module is shared: D8's production root uses it with `env = "production"`, gi
 
 ## CloudFront
 - Default behaviour → site bucket; `/data/*` and `/api/0.1/*` → data bucket, no origin path. `/data/elections.json` uses the managed `CachingDisabled` policy (round 161); the rest follow the origin's `Cache-Control`, with query strings left out of the cache key.
-- Both buckets are private, read through Origin Access Control. CloudFront may `ListBucket`, so a missing file is a 404, served as `/404.html` from the site bucket and cached for 10 seconds.
+- Both buckets are private, read through Origin Access Control, and every bucket here (site, data, logs) denies requests not made over TLS. CloudFront may `ListBucket`, so a missing file is a 404, served as `/404.html` from the site bucket and cached for 10 seconds.
 - Until D5 attaches the CloudFront Function, the `*.cloudfront.net` name is open to anyone and deep links (`/federal_election_2025`) are 404s. Upload only test files before then.
 - Until D4 PR 2, there's no alias and CloudFront uses its default certificate.
 
