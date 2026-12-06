@@ -2,7 +2,14 @@
 
 Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are created. Once agreed, each becomes a GitHub issue with the label **part-c**, under a milestone for the federal election (the NSW 2027 milestone only if part C is pulled into NSW).
 
-**Scope.** Part C replaces Django's public stall endpoints with Python functions on AWS behind Cloudflare: submit, token read, edit, opt-out and a notifier, writing to a DynamoDB stall store and an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). It's a **stretch for NSW** (built for NSW only if parts A and B finish early, round 139) and **must land before the federal election, possibly from August 2027** (round 95). The managed election-period database, which must also land by then, is not part C and isn't covered here.
+**Scope.** Part C replaces Django's public stall endpoints with Python functions on AWS behind Cloudflare: submit, token read, edit, opt-out and a notifier, writing to a DynamoDB stall store and an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). It's a **stretch for NSW** (built for NSW only if parts A and B finish early, rounds 45, 139) and **must land before the next federal election** (round 95). **There's no date:** NSW is expected to be the only election in 2027 (maintainer, 2026-12-06), which replaces doc 15 §13's "possibly from August 2027". The managed election-period database, which must also land before the federal election, is not part C and isn't covered here.
+
+**Priority and definition of done (maintainer, 2026-12-06):** part C is the **first post-NSW priority**. It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. In practice that's C25 (the site writes to the functions in production) followed by C26 (`backend.` and Django's public stall endpoints removed). The order below is the shortest path to that. Doc 24's plan, written alongside this one, uses the same milestone; keep the two consistent.
+
+**What still reaches the VM on `claude/nsw-trial`** (audited 2026-12-06):
+- **Through `backend.`:** stall submit, the token-checked stall read for the edit page, edit (`update_and_resubmit`), all via `VITE_API_BASE_URL` in `public-redesign/src/app/services/api.ts` and `stalls.ts`; and the opt-out link in Django's emails (`/api/0.1/mail/opt_out/` on `backend.`, A23). Part C replaces all four (C10-C13, C18, C19), then C26 removes `backend.`.
+- **Not the VM:** map images and the og:image (`/api/0.1/map_image/{id}/`, `current_map_image/`) are on the public domain and served from S3 through the CloudFront Function's rewrite (A24, D5). Embeds read the same published files (B10). Every other read comes from `/data/...` or the compat copies (part B, A16). No extra issue is needed.
+- **Indirect, not a request:** the VM still writes the published files (the RQ publish chain) and renders map images (Selenium). If the VM is down, the site keeps working on the last published data. Moving those off the VM is doc 15 §13 work (publish trigger off RQ, Pillow map images), not part C.
 
 **Sources:** doc 15 §6.0a-§6.6 (the design), §7 (platform, reaching Postgres), §13 (post-NSW list) and §14 (dropped ideas); doc 09 (the first write-path plan; superseded where doc 15 differs, §12); doc 16 (advisory, partly superseded); doc 06 (the security findings). Doc 15 wins wherever these differ. Code references are to `claude/nsw-trial` (every NSW branch merged) as of 2026-12-06; re-check them before editing.
 
@@ -42,16 +49,17 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 8. **Client IP and direct access:** the functions sit behind Cloudflare, so the visitor's IP comes from `CF-Connecting-IP` rather than the request context. Should the write API also refuse requests without a secret header from Cloudflare (the round 150 pattern used for CloudFront), so the rate-limit rule can't be bypassed by calling the API directly?
 9. **The `backend.` health check** (round 160) runs through `backend.`, which part C removes. Where should it move (for example the admin host)?
 10. **Opt-out links already emailed:** NSW-era opt-out links point at `backend.`'s `/api/0.1/mail/opt_out/`. Is it fine that they stop working when that route is removed (as round 157 accepted at the switchover)?
-11. **Email provider at launch:** Mailgun (as for NSW), or SES if the post-NSW move has happened? The functions and Django must use the same one (§6.5).
+11. **Email provider at launch:** Mailgun (as for NSW), or SES if the post-NSW move has happened? The functions and Django must use the same one (§6.5). If SES, an extra issue is needed for its event logging (the "basic log pipeline") and the Mailgun webhook's replacement (§6.5, §13).
 12. **Shadow mode and the extended load test:** both are "if useful then" (§13). Keep them (C21, C23), or drop either?
 13. **Alarm scope:** round 81 left the alarm list provisional pending the maintainer's view of the complexity, and round 21 added the Turnstile alarm "if cheap". Confirm the four part C alarms in C20.
-14. **Privacy wording:** should the site's privacy page mention Turnstile (Cloudflare checks the browser on submit and edit) when part C lands?
+14. **ULID stall permalinks:** §6.4 says the ULID is also used in "new permalinks", but NSW emails link to the booth instead and no stall lookup is published (round 154). Does part C add ULID stall permalinks, or do they stay out of scope? No issue covers them yet.
+15. **Privacy wording:** should the site's privacy page mention Turnstile (Cloudflare checks the browser on submit and edit) when part C lands?
 
 ---
 
 ## Rules for every part C issue (on top of doc 18's and doc 20 §6's part D rules)
 
-- **Python 3.12** for Django and the functions (A2 merged first). Django stays on 4.2 until its own upgrade (§13).
+- **Python 3.12** for Django and the functions: A2 lands before or with part C (§6.5), and before C1 in this order. Django stays on 4.2 until its own upgrade (§13).
 - Functions live in **`serverless/`**, the shared package in **`shared/demsausage_core/`**, Terraform in `infra/` (§8a; round 84). The package has no Django imports.
 - **One schema version at a time.** A schema change means draining the queue, then deploying the functions and Django's ingest together (§6.3).
 - No personal data in logs, Sentry events, test fixtures or commits: no emails, IPs, tokens or signatures. Synthetic data only (round 139).
@@ -93,43 +101,50 @@ flowchart LR
   C12 --> C19[C19 site: edit and opt-out pages]
   C13 --> C19
   C8 --> C20[C20 alarms]
-  C14 --> C21[C21 staging shadow mode]
-  C16 --> C21
-  C17 --> C21
-  C18 --> C21
-  C19 --> C21
-  C21 --> C22[C22 staging switch]
-  C22 --> C23[C23 write load test]
+  C14 --> C22[C22 staging switch]
+  C16 --> C22
+  C17 --> C22
+  C18 --> C22
+  C19 --> C22
+  C21[C21 shadow mode, optional] -.-> C22
   C22 --> C24[C24 runbook]
-  C20 --> C25
-  C23 --> C25[C25 production go-live]
+  C20 --> C25[C25 production go-live]
+  C22 --> C25
   C24 --> C25
-  C25 --> C26[C26 remove Django public endpoints]
+  C25 --> C26[C26 remove backend. and Django public endpoints: done]
+  C22 -.-> C23[C23 load test, optional]
+  C5 -.-> C25
 ```
 
-**In words:** A2 and A8 first. The shared package (C1) unlocks the schema, links and email rendering. Terraform (C6, C8, C9) runs in parallel with the function code. The functions (C10-C14) and ingest (C15-C17) can be built side by side once C1-C3 are in. The site (C18, C19) needs the functions on staging. Then shadow mode, the staging switch, the load test and runbook, production, and finally removing Django's public endpoints.
+**In words:** A2 and A8 first. The shared package (C1) unlocks the schema, links and email rendering. Terraform (C6, C8, C9) runs in parallel with the function code. The functions (C10-C14) and ingest (C15-C17) can be built side by side once C1-C3 are in. The site (C18, C19) needs the functions on staging. Then the staging switch and runbook, production, and finally removing `backend.` and Django's public endpoints, which is the definition of done. Dotted lines are off the shortest path: C5's wording, and shadow mode (C21) and the load test (C23) if they're kept.
 
 ---
 
-## Suggested order before August 2027
+## Suggested order
 
-Assumes part C starts after the post-NSW review (early April 2027), at 3-5 reviews a week, with A2 and A8 merged first. About 15 weeks of work, leaving some buffer before a possible August election.
+Shortest path to the definition of done (no public request reaches the VM), starting after the post-NSW review, with A2 and A8 merged first. Steps in the same row can run in parallel. Estimates are per issue.
 
-| Weeks from mid-April | Issues |
-|---|---|
-| 1-2 | A2, A8 (if not already merged); C1; C6 |
-| 3-4 | C2, C3, C4; C7 |
-| 5-6 | C8, C9; C10; C5 |
-| 7-8 | C11, C12, C13, C14 |
-| 9-10 | C15, C16, C17; C20 |
-| 11-12 | C18, C19; C21 on staging |
-| 13 | C22 (staging switch), C23, C24 |
-| 14 | C25 production go-live |
-| 15 | C26; buffer |
+| Step | Issues | On the path? |
+|---|---|---|
+| 1 | A2, A8 (if not already merged); C1 (M); C6 (M) | Yes |
+| 2 | C2 (M), C3 (S), C4 (M); C7 (M) | Yes |
+| 3 | C8 (M), then C9 (M); C10 (L) | Yes |
+| 4 | C11 (S), C12 (M), C13 (S), C14 (M); C15 (L) | Yes |
+| 5 | C16 (M), C17 (M); C20 (M) | Yes |
+| 6 | C18 (M), C19 (M) | Yes |
+| 7 | C22 staging switch (S); C24 runbook (M) | Yes |
+| 8 | C25 production go-live (M) | Yes |
+| 9 | C26 remove `backend.` and Django's public endpoints (M) | Yes: **done** |
+| Alongside | C5 email wording (S): best before C25, but doesn't block it | No |
+| Alongside, if kept (question 12) | C21 shadow mode (M) before C22; C23 load test (M) before the next federal election | No |
+
+**Total:** 26 issues: 5 S, 19 M, 2 L. Taking C5, C21 and C23 off the path leaves 23 issues on it.
+
+**Trade-off of the short path:** without shadow mode and the load test before go-live, the evidence for C25 is the contract tests (C2), the staging switch's end-to-end check (C22) and the alarms (C20). If the maintainer wants more evidence first, put C21 back before C22 and C23 before C25.
 
 **Suggested:** do the production go-live (C25) when no election is accepting submissions, so no live edit links break (§6.4 accepts that they will).
 
-**If part C is pulled into NSW** (only once parts A and B have merged, round 139): A2 comes back into NSW scope with it (round 155), and everything above must fit before submissions open, which this schedule doesn't. The NSW baseline through `backend.` stays the fallback (round 32).
+**If part C is pulled into NSW** (only once parts A and B have merged, rounds 45, 139): A2 comes back into NSW scope with it (round 155), and everything above must fit before submissions open, which is unlikely. The NSW baseline through `backend.` stays the fallback (round 32).
 
 ---
 
@@ -138,7 +153,7 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 **Goal:** one pure-Python package that Django and the functions both install, holding the rules they must agree on (doc 15 §6.5; round 84).
 
 **Where:**
-- Not on `claude/nsw-trial` yet: only `shared/test-vectors/` exists, with `election_open.json` (A26).
+- Not on `claude/nsw-trial` yet: only `shared/test-vectors/` exists (with A26's `election_open.json`).
 - The rules to move: `is_election_open()`, `get_polling_date()`, `get_local_date()`, `is_it_election_day()` and `STATE_TIME_ZONES` in `django/demsausage/app/sausage/elections.py`; the tip-off checks in `StallsViewSet.create()` and `update_and_resubmit()` (`app/views/stall_views.py`); the ULID generator `new_ulid()` and `is_ulid()` in `app/sausage/ulids.py` (A8, on `claude/nsw-a8`).
 
 **Do:**
@@ -158,7 +173,7 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 - Django's suite passes unchanged; the package's tests pass on their own, with Django absent.
 - The shared vectors pass in the package's tests, Django's and the site's Vitest.
 
-**Ready when:** A2 and A8 merged.
+**Ready when:** A8 merged, and A2 (which may land with part C, §6.5; first is simpler).
 
 **Suggested agent:** Claude (packaging across two images).
 
@@ -283,7 +298,7 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 
 **Do:**
 - A module used by both env roots:
-  - **DynamoDB** table keyed by ULID, on-demand, no point-in-time recovery (round 36). An item expiry so non-PII fields go once the election has ended (§6.3; say the mechanism in the PR, for example a TTL attribute).
+  - **DynamoDB** table keyed by ULID (say the capacity mode in the PR), no point-in-time recovery (round 36). An item expiry so non-PII fields go once the election has ended (§6.3; say the mechanism in the PR, for example a TTL attribute).
   - **SQS** standard queue (§6.3a's ordering rules assume it) and a **dead-letter queue**, both with 14 days' retention (round 31), and a redrive policy.
   - An **ECR** repository with a lifecycle rule keeping the last ~10 images (round 79).
   - **SSM** parameter names (SecureString) for the HMAC key, the Mailgun key and the Turnstile secret, with placeholder values that Terraform ignores afterwards; the maintainer sets the real ones (round 40).
@@ -309,7 +324,7 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 **Goal:** a common layout for the five functions, one image build, and a CI workflow that pushes images to ECR (doc 15 §6.6).
 
 **Do:**
-- `serverless/` with one Dockerfile (Python 3.12 Lambda base image) copying in `shared/demsausage_core/`, and one handler module per function.
+- `serverless/` with one Dockerfile (Python 3.12; the base image is open, so choose and justify it in the PR, doc 16 row 14) copying in `shared/demsausage_core/`, and one handler module per function.
 - Shared helpers in `serverless/`:
   - read SSM parameters at cold start and cache them;
   - Sentry, in Django's existing project, tagged by component, **without** `send_default_pii`, stripping `t` and `s` from URLs (§6.6);
@@ -587,7 +602,7 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 
 **Goal:** the add-stall and edit forms post to the functions with a Turnstile token (doc 15 §6.0a, §6.2).
 
-**Where:** `public-redesign/src/app/services/stalls.ts` (`addStall`, `updateAndResubmit`, `getStall`), the forms in C2's list; `site_deploy.yml` sets `VITE_API_BASE_URL` per branch.
+**Where:** `public-redesign/src/app/services/stalls.ts` (`addStall`, `updateStallWithCredentials`, `getStall`), the forms in C2's list; `site_deploy.yml` sets `VITE_API_BASE_URL` per branch.
 
 **Do:**
 - Load Turnstile in managed mode and fetch the token **when Submit is pressed** (`execution: execute`), on the add and edit forms.
@@ -662,7 +677,7 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 
 **Do:**
 - A script in `serverless/` that sends the same synthetic submissions and edits to `staging-backend.`'s Django endpoints and to the staging functions, waits for ingest, and compares the resulting stalls in staging's Postgres field by field (through an admin-authenticated read or a management command; no personal data in the output).
-- Run it; list each difference and whether it's intended (the stricter noms rules, the new booth checks).
+- Run it; list each difference and whether it's intended (the stricter noms rules; the booth checks, if question 1a adopts them).
 
 **Don't:** run shadow mode in production (§14).
 
@@ -686,10 +701,11 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 - `site_deploy.yml`: staging's `VITE_API_BASE_URL` points at the staging functions; production keeps `backend.` until C25.
 - Django's emails (approval and Django-sent "edit received") link with C3's new `/edit/` and `/opt-out/` links, using the HMAC key from Django's secrets env file.
 - Tell the maintainer to set the key on staging's Django before merging.
+- Staging switches before production, and Django's code is shared, so production mustn't get the new link format before its functions are live. Either release nothing from `staging` to `production` between C22 and C25, or put the link format behind a per-environment setting that C25 turns on for production. The maintainer chooses; say which in the PR.
 
 **Acceptance:** on staging: submit, receive the confirmation, open the edit link, edit, see the stall in admin, approve, opt out.
 
-**Ready when:** C21's report accepted.
+**Ready when:** C14 and C16-C19 merged and applied on staging (and C21's report accepted, if shadow mode is kept).
 
 **Suggested agent:** Claude.
 
@@ -711,7 +727,7 @@ Assumes part C starts after the post-NSW review (early April 2027), at 3-5 revie
 
 **Acceptance:** results in the PR: error rate, latency, drain time, every stall ingested exactly once.
 
-**Ready when:** C22 merged; question 12 answered.
+**Ready when:** C22 merged; question 12 answered. Not on the shortest path: before the next federal election.
 
 **Suggested agent:** Claude (the maintainer runs it).
 
@@ -760,7 +776,7 @@ Update `ARCHITECTURE.md`'s write path.
 
 **Acceptance:** the checks above on production, recorded in the PR.
 
-**Ready when:** C20, C23 and C24 merged.
+**Ready when:** C20, C22 and C24 merged (and C23 run, if the maintainer wants the load test before go-live).
 
 **Suggested agent:** Claude, with the maintainer applying and releasing.
 
@@ -779,6 +795,7 @@ Update `ARCHITECTURE.md`'s write path.
 - Remove `make_confirmation_hash()`'s `SECRET_KEY` signing, `create_stall_edit_url()`'s old format, and the ULID-or-numeric lookup A8 added for old links.
 - Remove `nginx-prod/nginx/backend_server.conf`, the `backend.` and `staging-backend.` records (in `infra/cloudflare`), the old paths in the rate-limit rule, `/edit-stall` in the CloudFront Function and the site's old route.
 - Move the health check per question 9.
+- Rename `filter_class` to `filterset_class` in the views touched (§6.3a).
 - Delete the tests for what's removed; keep the lasting security tests that still apply to ingest.
 
 **Don't:** keep a fallback route (§14: fix forward).
