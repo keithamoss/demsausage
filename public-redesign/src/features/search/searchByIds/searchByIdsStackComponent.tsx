@@ -1,4 +1,4 @@
-import { Alert, AlertTitle, Box, LinearProgress, styled } from '@mui/material';
+import { Box, LinearProgress, styled } from '@mui/material';
 import { skipToken } from '@reduxjs/toolkit/query';
 import React, { useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { useGetPollingPlaceByIdsLookupQuery } from '../../../app/services/pollin
 import { getCSVStringsAsFloats } from '../../../app/utils';
 import { selectMapFilterSettings } from '../../app/appSlice';
 import { doesPollingPlaceSatisifyFilterCriteria, hasFilterOptions } from '../../map/mapFilterHelpers';
+import PollingPlaceLoadError from '../../pollingPlaces/pollingPlaceLoadError';
 import type { IPollingPlace } from '../../pollingPlaces/pollingPlacesInterfaces';
 import { onViewOnMap } from '../searchBarHelpers';
 import SearchResultsPollingPlaceCard from '../shared/searchResultsPollingPlaceCard';
@@ -41,6 +42,7 @@ export default function SearchByIdsStackComponent(props: Props) {
 		error: errorFetchingPollingPlacesByIds,
 		isFetching: isFetchingPollingPlacesByIds,
 		isSuccess: isSuccessFetchingPollingPlacesByIds,
+		refetch,
 	} = useGetPollingPlaceByIdsLookupQuery(
 		urlPollingPlaceIds.length >= 1 ? { electionId: election.id, pollingPlaceIds: urlPollingPlaceIds } : skipToken,
 	);
@@ -68,13 +70,14 @@ export default function SearchByIdsStackComponent(props: Props) {
 			{isFetchingPollingPlacesByIds === true && <LinearProgress color="secondary" />}
 
 			<StyledBox>
-				{/* Handles not found and all other types of error */}
-				{errorFetchingPollingPlacesByIds !== undefined && (
-					<Alert severity="error">
-						<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
-						Something went awry when we tried to load your list of polling places.
-					</Alert>
-				)}
+				<PollingPlaceLoadError
+					error={errorFetchingPollingPlacesByIds}
+					isFetching={isFetchingPollingPlacesByIds}
+					onTryAgain={refetch}
+					prunedTitle="There’s newer information about these polling places."
+				>
+					Something went awry when we tried to load your list of polling places.
+				</PollingPlaceLoadError>
 
 				{pollingPlaceNearbyResultsFiltered !== undefined && (
 					<SearchByIdsResultsContainer
