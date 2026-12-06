@@ -14,6 +14,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | `cloudfront-function/` | The CloudFront Function's code, route table and unit tests (D5, [README](cloudfront-function/README.md)); built by `modules/cloudfront_function` | With the roots that use that module |
 | `loadtest-clone/` | A short-lived production-sized clone for the sizing load test (D11) | By hand: the **Load test clone** workflow applies it and destroys it in the same run ([README](loadtest-clone/README.md)) |
 | `loadtest/` | Locust scripts for the load tests, not Terraform (D10, D11; [README](loadtest/README.md)) | Run by hand on staging, or by the **Load test clone** workflow |
+| `staging-checks/` | Not Terraform: D9's Cloudflare caching checks, run by hand at the rehearsal ([README](staging-checks/README.md)) | The maintainer |
 
 Each root's state key is its path under `infra/` (`envs/staging/terraform.tfstate`), in the state bucket passed at init with `-backend-config="bucket=..."`.
 
