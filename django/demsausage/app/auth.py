@@ -155,11 +155,16 @@ def migrate_azuread_uid(
         raise AuthAlreadyAssociated(backend)
 
     # Claim the row only if it still has the old id, so two logins at the same
-    # moment can't both move it; the one that loses carries on as a new login.
+    # moment can't both move it. If another login moved it first, use the row
+    # by this login's id: it's ours if the other login was this same account,
+    # and None (carry on as a new login) if it was a different one.
     moved = type(social).objects.filter(pk=social.pk, uid=email).update(uid=uid)
-    if not moved:
-        return
-    social.uid = uid
+    if moved:
+        social.uid = uid
+    else:
+        social = backend.strategy.storage.user.get_social_auth(backend.name, uid)
+        if social is None:
+            return
     return {
         "social": social,
         "user": social.user,
