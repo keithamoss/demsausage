@@ -56,4 +56,16 @@ describe('navigateToElectionAndReplace', () => {
 			expect.objectContaining({ replace: true }),
 		);
 	});
+
+	it("keeps an embed's query string as the map moves", async () => {
+		vi.stubGlobal('window', { location: { search: '?embed=1' } });
+		const { navigateToMapWithoutUpdatingTheView } = await import(
+			'../../app/routing/navigationHelpers/navigationHelpersMap'
+		);
+		const navigate = vi.fn();
+
+		navigateToMapWithoutUpdatingTheView({ election_name: 'nsw_2027' }, navigate, '@-33.86880,151.2093,z12.00000');
+
+		expect(navigate).toHaveBeenCalledWith('/nsw_2027/m/@-33.86880,151.2093,z12.00000/?embed=1', { state: undefined });
+	});
 });
