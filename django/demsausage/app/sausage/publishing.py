@@ -25,10 +25,7 @@ from demsausage.app.models import Elections, PollingPlaces, Stalls
 from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.elections import PERTH, get_polling_date
 from demsausage.app.sausage.polling_places import get_active_polling_place_queryset
-from demsausage.app.sausage.sausagelytics import (
-    ELECTIONS_WITHOUT_STATS,
-    get_sausagelytics,
-)
+from demsausage.app.sausage.sausagelytics import get_sausagelytics
 from demsausage.app.serializers import (
     ElectionsSerializer,
     NomsBooleanJSONField,
@@ -638,7 +635,8 @@ def _listed_stats(sink: Sink) -> dict[tuple[int, str], bool]:
     Whether a folder holds `stats.json` is a fact about that folder: a stats
     failure (`_build_stats`) or a folder from before A16 has none. Rebuilding
     another election's entry from Postgres can't tell, so it's carried over
-    from the entry that listed the same folder.
+    from the entry that listed the same folder, or checked in the sink when
+    no entry lists it.
 
     Example:
         >>> _listed_stats(sink)
@@ -897,12 +895,13 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         listed_stats = _listed_stats(sink)
         entries = []
         for e in listed:
-            folder = "v{version}-{timestamp}".format(
-                **_folder_parts(e.id, e.published_version, e.published_at)
-            )
-            has_stats = listed_stats.get(
-                (e.id, folder), e.id not in ELECTIONS_WITHOUT_STATS
-            )
+            e_parts = _folder_parts(e.id, e.published_version, e.published_at)
+            folder = "v{version}-{timestamp}".format(**e_parts)
+            # A folder the manifest doesn't list (after a staging refresh, or a
+            # crash before Postgres recorded the flip): look for its file.
+            has_stats = listed_stats.get((e.id, folder))
+            if has_stats is None:
+                has_stats = sink.get(publish_keys.STATS.format(**e_parts)) is not None
             entries.append(
                 _elections_json_entry(
                     e, e.published_version, e.published_at, has_stats=has_stats
