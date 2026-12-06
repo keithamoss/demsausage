@@ -22,7 +22,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 From doc 15 (with rounds) and the maintainer's answers (6 Dec 2026, including the architect review's decisions). Where they differ, the maintainer's newer answer wins and the round it replaces is named.
 
 **Shape**
-- **One function** (maintainer, 6 Dec 2026, replacing doc 15 §6.1's five functions). It routes on method and path: submit, read, edit and opt-out, with the confirmation email sent inline from submit. One container image in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 around polling day is a Terraform variable flipped by PR (rounds 79-80), without load-test sizing. There's **no separate notifier**, no async invoke, and no failure destination.
+- **One function** (maintainer, 6 Dec 2026, replacing doc 15 §6.1's five functions). It routes on method and path: submit, read, edit and opt-out, plus a daily "sweep" event that deletes closed elections' edit files, with the confirmation email sent inline from submit. One container image in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 around polling day is a Terraform variable flipped by PR (rounds 79-80), without load-test sizing. There's **no separate notifier**, no async invoke, and no failure destination.
 - **Front door:** one Lambda function URL as one **path behaviour on the public site's own CloudFront distribution** (for example `/api/stalls/*`). It's same-origin, so there's no CORS, no extra hostname and no certificate. This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. **The CloudFront Function isn't attached** to that behaviour.
 - **Secret header:** Cloudflare adds a secret header on the write paths (round 150's pattern), and the function rejects requests without it. The secret is in SSM. The visitor's IP comes from `CF-Connecting-IP`, which the header makes trustworthy. Cloudflare's rate-limit rule covers the write paths, 5 per 10 s per IP, all year (round 159).
 - **No DynamoDB: edit files in S3** (see the decision record below).
@@ -74,15 +74,19 @@ From doc 15 (with rounds) and the maintainer's answers (6 Dec 2026, including th
 ## Edit files in S3 (decision record, maintainer, 6 Dec 2026)
 
 Doc 15's DynamoDB store and stateless links pre-filled from the published card were compared. The maintainer chose **edit files in S3**:
-- **Submit** writes `{ulid}.json` to a **separate private S3 bucket**, then queues. The file holds the stall's details as sent, with no email or IP, plus a display snapshot of the booth's name and address. If queueing fails, the request fails (an orphan file is harmless).
+- **Submit** writes `{election_id}/{ulid}.json` to a **separate private S3 bucket**, then queues. The file holds the stall's details as sent, with no email or IP, plus a display snapshot of the booth's name and address. If queueing fails, the request fails (an orphan file is harmless).
 - **Edit** checks its rules up front, reads the file, merges in only the editable fields, writes it back, then queues. The read-only fields (election, polling place, `location_info`, `submitter_type`) can't change in the file, even by the link holder. Last write wins.
 - **Read** checks the signature and returns the file. An edit link always shows the latest details the submitter sent; old links show the current file too.
 - **Django never writes or syncs the file.** On `claude/nsw-trial`, the edit serializer makes `polling_place`, `election`, `location_info` and `submitter_type` read-only, and `update_and_resubmit` refuses only run-out and red-cross tip-offs. So the function's up-front checks cover every edit rejection, and ingest has no edit-rejection path.
 - **The bucket:**
   - versioning, which is the backup;
-  - **one lifecycle rule**: each file, noncurrent versions included, is deleted **N days after its last write**. Suggested N = 180, longer than the longest gap from a submission to the end of polling day. There are no per-election tags or prefixes, because read and edit already refuse finished elections;
+  - **deletion by a daily sweep** (maintainer, 6 Dec 2026, replacing "N days after the last write", which could delete a file someone submitted months earlier and comes back to edit):
+    - keys are `{election_id}/{ulid}.json`;
+    - a daily EventBridge schedule invokes the same function with a "sweep" event. The sweep reads the published `elections.json`, and for each election that closed for submissions more than a grace period ago (suggested 7 days), it deletes that election's prefix;
+    - it uses the election-level open rule from the shared package, not state by state: the 3-hour spread is covered by the grace period;
+  - **lifecycle rules:** noncurrent versions expire 30 days after they're replaced or deleted, and expired delete markers are cleaned up. One backstop rule deletes current versions 2 years after the last write, in case the sweep stops;
   - private, with no CloudFront access;
-  - the function's role has `GetObject` and `PutObject` on it.
+  - the function's role has `GetObject`, `PutObject`, `DeleteObject` and `ListBucket` on it (the last two for the sweep).
 - **Booth snapshot:** Postgres can move a stall to another booth without touching the file, in three ways: an admin matching an unofficial stall (`MatchUnofficialStallView`), the loader's `migrate_unofficial_pending_stalls`, and a reload remapping stalls (`loader.py`). The edit page shows the snapshot as "where you submitted it". That staleness is accepted: the snapshot is display only.
 - **Accepted gap:** changes an admin makes to stall details aren't reflected in the file. admin-redesign has no stall-detail edit today. A "resync edit files for active elections" admin button is a possible later item, not an issue here.
 - **This changes:**
@@ -123,7 +127,7 @@ flowchart LR
   C3 --> C10
   C4 --> C10
   C7 --> C10
-  C10 --> C11[C11 read and edit]
+  C10 --> C11[C11 read, edit, sweep]
   C3 --> C13[C13 opt-out]
   C7 --> C13
   C2 --> C15[C15 ingest: submits, opt-outs]
@@ -159,7 +163,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 | 1 | A2, A8 (if not already merged); C1 (M); C6 (M) |
 | 2 | C2 (M), C3 (S), C4 (M); C7 (M) |
 | 3 | C8 (M), then C9 (M); C10 (L) |
-| 4 | C11 (M), C13 (S); C15 (L) |
+| 4 | C11 (M, with the sweep), C13 (S); C15 (L) |
 | 5 | C16 (M), C17 (M); C20 (S) |
 | 6 | C18 (M), C19 (M) |
 | 7 | C22 staging switch (S) |
@@ -326,7 +330,10 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - A module used by both env roots:
-  - **the edit bucket:** private, Block Public Access, no CloudFront access, versioning, and **one lifecycle rule** deleting each file, noncurrent versions included, **N days after its last write** (suggested N = 180; say the final value in the PR);
+  - **the edit bucket:** private, Block Public Access, no CloudFront access, versioning, keys `{election_id}/{ulid}.json`, and lifecycle rules (maintainer, 6 Dec 2026):
+    - noncurrent versions expire 30 days after they're replaced or deleted;
+    - expired delete markers are cleaned up;
+    - a backstop deletes current versions 2 years after the last write, in case the sweep (C11) stops;
   - **SQS** standard queue and **dead-letter queue**: 14 days' retention, a redrive policy with `maxReceiveCount` 5, SQS-managed encryption on both;
   - **ECR** repository keeping the last ~10 images (round 79);
   - **SSM** parameters (SecureString) for:
@@ -363,7 +370,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - `serverless/` with one Dockerfile (Python 3.12; choose and justify the base image in the PR, doc 16 row 14) that copies in the package.
-- A handler that **routes on method and path** to submit, read, edit and opt-out, returning 404 or 405 otherwise. Each route is its own module, so later PRs stay small.
+- A handler that **routes on method and path** to submit, read, edit and opt-out, plus the scheduled "sweep" event (C11), returning 404 or 405 otherwise. Each route is its own module, so later PRs stay small.
 - Shared helpers:
   - reject requests without the secret header (read from SSM);
   - the visitor's IP from `CF-Connecting-IP`;
@@ -394,7 +401,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 **Do:**
 - **One Lambda function** from C7's image, with **one role**:
-  - `GetObject` and `PutObject` on the edit bucket;
+  - `GetObject`, `PutObject`, `DeleteObject` and `ListBucket` on the edit bucket (the last two for C11's sweep);
   - `SendMessage` on the queue;
   - read on its SSM parameters;
   - `GetObject` on the data bucket, for the published election data and booth snapshots.
@@ -402,6 +409,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
   - No Origin Access Control: the function checks the secret header, which also avoids OAC's body-hash requirement for POSTs.
   - **No CloudFront Function on this behaviour.**
   - It forwards the body, the secret header, `CF-Connecting-IP` and the Turnstile token, and never caches.
+- **A daily EventBridge schedule** that invokes the function with a "sweep" event (C11), with permission to invoke it.
 - Provisioned concurrency as a variable, default 0 (rounds 79-80). CloudWatch logs with no expiry (round 81).
 - **Runbook:** flipping provisioned concurrency the week before polling day and off the day after (round 80).
 
@@ -454,7 +462,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - **Turnstile:** verify with `siteverify`. Reject a missing or invalid token. If Cloudflare is unreachable or times out (about 2 s), accept, flag it, and report to Sentry (doc 09 §10.3). Put this in a helper the edit route reuses.
 - Validate against C2's submit schema. Reject a hidden or finished election (the open rule, C1, on the published data), and run-out or red-cross tip-offs outside polling day. `TIPOFF_RUN_OUT` forces `noms.run_out`.
 - Assign a ULID. Fetch the booth snapshot (name and address) from the published data once.
-- Write `{ulid}.json` to the edit bucket: the details, plus the booth snapshot next to the `polling_place` id. No email or IP.
+- Write `{election_id}/{ulid}.json` to the edit bucket: the details, plus the booth snapshot next to the `polling_place` id. No email or IP.
 - Send the queue message: the details, the email and the visitor's IP. **If that fails, return an error** (the orphan file is harmless).
 - **Then send the confirmation email inline**, in a `try`/`except`:
   - render it with C4 from the submission and the booth snapshot already fetched (or the stall's own `location_info`), with C3's edit link;
@@ -483,7 +491,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 
 ---
 
-## C11. Read and edit routes
+## C11. Read and edit routes, and the edit-file sweep
 
 **Goal:** a submitter sees their stall's current details and edits them, during an outage too (doc 15 §6.1; round 8; maintainer, 6 Dec 2026).
 
@@ -491,7 +499,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - **Both routes:**
   - check the `edit` signature (C3);
   - refuse a finished election from the signed election and state, with today's message and status (418 today).
-- **Read:** return `{ulid}.json` (the latest details sent; old links get it too). A missing file returns a clear not-found.
+- **Read:** return `{election_id}/{ulid}.json` (the election id is signed into the link) (the latest details sent; old links get it too). A missing file returns a clear not-found.
 - **Edit:**
   - check Turnstile (C10's helper);
   - refuse run-out and red-cross tip-offs from the signed `submitter_type`;
@@ -500,12 +508,20 @@ Shortest path to the definition of done (no public request reaches the VM), star
   - then queue **exactly** the envelope, the ULID, the editable fields, the edit timestamp (which becomes `owner_edit_timestamp`) and the visitor's IP. Never the booth, location, election or email; the IP never goes in the file;
   - send no email: Django sends "edit received" at ingest (C16).
 
+- **Sweep** (the daily scheduled event; maintainer, 6 Dec 2026):
+  - read the published `elections.json`;
+  - for each election that closed for submissions more than 7 days ago (the grace period; say the final value in the PR), delete its `{election_id}/` prefix;
+  - use the election-level open rule from the shared package (no state: for a federal election that's Perth, the latest time zone), not state by state;
+  - log a count per election, with no stall details.
+- **Runbook:** the sweep, the grace period, and the 2-year backstop.
+
 **Don't:** check versions or handle conflicts (§14).
 
 **Acceptance:**
 - Tests for a good link, a bad signature, an opt-out link used to read or edit, a finished election, a missing file, and each tip-off refusal.
 - A read-only field in the request is rejected, and the file's read-only fields stay unchanged.
 - The edit message's exact shape.
+- The sweep deletes a closed election's prefix only after the grace period, leaves open elections alone, and is safe to run twice.
 
 **Ready when:** C10 merged.
 
