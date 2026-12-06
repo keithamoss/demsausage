@@ -16,7 +16,7 @@ The module is shared: D8's production root uses it with `env = "production"`, gi
 
 ## CloudFront
 - Default behaviour → site bucket; `/data/*` and `/api/0.1/*` → data bucket, no origin path. `/data/elections.json` uses the managed `CachingDisabled` policy (round 161); the rest follow the origin's `Cache-Control`, with query strings left out of the cache key.
-- Both buckets are private, read through Origin Access Control. CloudFront may `ListBucket`, so a missing file is a 404, served as `/404.html` from the site bucket and cached for 10 seconds.
+- Both buckets are private, read through Origin Access Control, and every bucket here (site, data, logs) denies requests not made over TLS. CloudFront may `ListBucket`, so a missing file is a 404, served as `/404.html` from the site bucket and cached for 10 seconds.
 - The CloudFront Function runs on every behaviour: without Cloudflare's secret header (from `infra/cloudflare`'s state) every request gets a 403, so the `*.cloudfront.net` name can't be used directly. It also does the `/api/0.1` rewrites, the 410s and the app routes.
 - This root reads `infra/cloudflare`'s outputs, so it can't plan or apply until D6 PR 1 has applied. If the secret header changes in `infra/cloudflare`, staging returns 403 until this root is applied again: apply it by hand (CI applies only the roots a push changes).
 - Until D4 PR 2, there's no alias and CloudFront uses its default certificate.
