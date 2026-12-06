@@ -946,7 +946,8 @@ def publish_map_screenshot(election_id: int, sink: Sink | None = None) -> None:
     message (round 65), and the error is re-raised for Sentry.
 
     Hidden and test elections are skipped: their files are deleted when they're
-    hidden (round 161), and a render would write the image back.
+    hidden (round 161), and a render would write the image back. An election
+    hidden during the render has what this wrote deleted again.
 
     Args:
         election_id: the election to render.
@@ -976,11 +977,34 @@ def publish_map_screenshot(election_id: int, sink: Sink | None = None) -> None:
         raise
 
     key = publish_keys.MAP_IMAGE.format(election_id=election_id)
-    sink.put(key, image, PNG_CONTENT_TYPE, CACHE_SHORT)
-    # Re-read: the primary may have changed during the render, and the old
-    # primary's image mustn't overwrite the new primary's current copy.
-    if Elections.objects.filter(id=election_id, is_primary=True).exists():
-        sink.put(publish_keys.CURRENT_MAP_IMAGE, image, PNG_CONTENT_TYPE, CACHE_SHORT)
+    wrote_current = False
+    try:
+        sink.put(key, image, PNG_CONTENT_TYPE, CACHE_SHORT)
+        # Re-read: the primary may have changed during the render, and the old
+        # primary's image mustn't overwrite the new primary's current copy.
+        wrote_current = Elections.objects.filter(
+            id=election_id, is_primary=True
+        ).exists()
+        if wrote_current:
+            sink.put(
+                publish_keys.CURRENT_MAP_IMAGE, image, PNG_CONTENT_TYPE, CACHE_SHORT
+            )
+    finally:
+        # A13: this job runs on its own worker, so the election may have been
+        # hidden during the render and its files deleted already. Check after
+        # writing, even a failed one, and undo: if it's hidden after this
+        # check, that publish runs later and deletes these files itself. Like
+        # the hide, the current copy goes only while it's still primary:
+        # otherwise it's the new primary's.
+        election.refresh_from_db(fields=["is_hidden", "is_test", "is_primary"])
+        hidden = election.is_hidden or election.is_test
+        if hidden:
+            sink.delete(key)
+            if wrote_current and election.is_primary:
+                sink.delete(publish_keys.CURRENT_MAP_IMAGE)
+    if hidden:
+        return
+
     Elections.objects.filter(id=election_id).update(
         map_image_key=key, map_image_failures=0
     )
