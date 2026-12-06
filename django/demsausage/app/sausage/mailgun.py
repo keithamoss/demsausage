@@ -474,4 +474,9 @@ def verify_webhook(token, timestamp, signature):
 
 
 def make_confirmation_hash(stall_id, token):
-    return generate_signature(get_env("SECRET_KEY"), "{}{}".format(stall_id, token))
+    """
+    Return the HMAC that signs a stall's emailed link: over "<stall id>:<token>".
+
+    The separator keeps each (stall id, token) pair's message distinct.
+    """
+    return generate_signature(get_env("SECRET_KEY"), f"{stall_id}:{token}")

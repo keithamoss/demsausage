@@ -191,3 +191,12 @@ def test_stall_edit_links_need_a_valid_signature(stall, action):
     assert allowed("0" * 64) is False
     assert allowed(None) is False
     assert allowed(["not", "a", "string"]) is False
+
+
+def test_confirmation_hash_separates_the_stall_id_from_the_token(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "test-not-secret")
+
+    assert make_confirmation_hash(1, "23") != make_confirmation_hash(12, "3")
+    assert make_confirmation_hash(12, "3") == generate_signature(
+        "test-not-secret", "12:3"
+    )
