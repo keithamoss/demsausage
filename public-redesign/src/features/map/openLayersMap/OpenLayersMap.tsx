@@ -31,7 +31,6 @@ import type { IMapFilterSettings } from '../../pollingPlaces/pollingPlacesInterf
 import type { IMapPollingPlaceFeature } from '../mapHelpers';
 import { olStyleFunction } from '../mapStyleHelpers';
 import './OpenLayersMap.css';
-// import { getAPIBaseURL } from '../../redux/modules/app'
 // import { IElection } from '../../redux/modules/elections'
 // import { IGeoJSONFeatureCollection } from '../../redux/modules/interfaces'
 // import { IMapPollingPlaceFeature } from '../../redux/modules/polling_places'
