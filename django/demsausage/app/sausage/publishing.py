@@ -7,6 +7,7 @@ import os
 import re
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -309,6 +310,10 @@ def version_folder(election_id: int, version: int, published_at: datetime) -> st
 def _to_json_bytes(data) -> bytes:
     # Deterministic output (doc 15 §4.1): sorted keys, no whitespace.
     return json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+# Threads that compress a publish's points and card files.
+COMPRESS_WORKERS = 4
 
 
 def _brotli_json_bytes(data) -> bytes:
@@ -720,12 +725,20 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         version_files = {}
         if is_public:
             points, cards = build_points_and_cards(booths)
-            version_files[publish_keys.POINTS.format(**parts)] = _brotli_json_bytes(
-                points
-            )
+            uncompressed = {publish_keys.POINTS.format(**parts): points}
             for cf, file_cards in cards.items():
-                key = publish_keys.CARDS.format(**parts, cf=cf)
-                version_files[key] = _brotli_json_bytes(file_cards)
+                uncompressed[publish_keys.CARDS.format(**parts, cf=cf)] = file_cards
+
+            # Brotli-11 is most of the build time and releases the GIL, so the
+            # files are compressed in parallel. map() keeps the order, so the
+            # files and the upload order are the same as compressing one by one.
+            with ThreadPoolExecutor(max_workers=COMPRESS_WORKERS) as pool:
+                version_files = dict(
+                    zip(
+                        uncompressed,
+                        pool.map(_brotli_json_bytes, uncompressed.values()),
+                    )
+                )
 
         entries = [
             _elections_json_entry(e, e.published_version, e.published_at)
