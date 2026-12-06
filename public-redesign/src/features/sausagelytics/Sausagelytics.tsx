@@ -119,12 +119,10 @@ function Sausagelytics(props: Props) {
 		isSuccess: isSuccessFetchingElectionStats,
 	} = useGetElectionStatsQuery(election.files.stats ?? skipToken);
 
-	// An election without a stats file (A16) gets the "no stats" message, without a request.
-	const hasNoStats =
-		election.files.stats === null ||
-		(errorFetchingElectionStats !== undefined &&
-			'status' in errorFetchingElectionStats &&
-			errorFetchingElectionStats.status === 404);
+	const isStatsFileNotFound =
+		errorFetchingElectionStats !== undefined &&
+		'status' in errorFetchingElectionStats &&
+		errorFetchingElectionStats.status === 404;
 
 	return (
 		<StyledInteractableBoxFullHeight>
@@ -180,12 +178,19 @@ function Sausagelytics(props: Props) {
 						</React.Fragment>
 					)}
 
-				{hasNoStats === true ? (
-					// No stats is an expected state, not an error: an open election has none until after polling day.
+				{/* An election without a stats file (A16) is expected, not an error, and makes no request: an open
+				    election has none until after polling day. */}
+				{election.files.stats === null ? (
 					<Alert severity="info">
 						{isElectionLive(election) === true
 							? 'Stats will be available after polling day.'
 							: 'No stats are available for this election.'}
+					</Alert>
+				) : isStatsFileNotFound === true ? (
+					// Handles not found
+					<Alert severity="error" icon={'😢'}>
+						<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
+						No stats are available for this election
 					</Alert>
 				) : (
 					errorFetchingElectionStats !== undefined && (
