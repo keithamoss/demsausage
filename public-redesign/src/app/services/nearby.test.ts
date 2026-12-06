@@ -5,7 +5,7 @@ import { api } from './api';
 import { isCardFileVersionPruned } from './cardFiles';
 import { electionsApi } from './elections';
 import { findNearbyFeatures } from './nearby';
-import { pollingPlacesApi } from './pollingPlaces';
+import { pollingPlacesApi, toPointsFileError } from './pollingPlaces';
 import type { PublishedPointFeature } from './publishedDataTypes';
 
 vi.mock('@sentry/browser', () => ({ captureMessage: vi.fn() }));
@@ -153,5 +153,12 @@ describe('getPollingPlaceByLatLonLookup', () => {
 		);
 
 		expect(isCardFileVersionPruned(error)).toBe(true);
+	});
+});
+
+describe('toPointsFileError', () => {
+	it('asks for a reload for a missing points file, and leaves other errors as they are', () => {
+		expect(isCardFileVersionPruned(toPointsFileError({ status: 404, data: '' }))).toBe(true);
+		expect(toPointsFileError({ status: 500, data: '' })).toEqual({ status: 500, data: '' });
 	});
 });
