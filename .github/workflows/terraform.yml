@@ -28,6 +28,8 @@ env:
   TF_VAR_access_allowed_group_id: ${{ vars.ACCESS_ALLOWED_GROUP_ID }}
   TF_VAR_logpush_ownership_challenge: ${{ vars.LOGPUSH_OWNERSHIP_CHALLENGE }}
   TF_VAR_existing_ratelimit_ruleset_id: ${{ vars.CLOUDFLARE_RATELIMIT_RULESET_ID }}
+  TF_VAR_apex_record_id: ${{ vars.CLOUDFLARE_APEX_RECORD_ID }}
+  TF_VAR_www_record_id: ${{ vars.CLOUDFLARE_WWW_RECORD_ID }}
 
 jobs:
   # Which roots this PR or push touches, as names under infra/ ("account",

@@ -40,6 +40,7 @@ Settings → Secrets and variables → Actions:
 | `APPLY_PRODUCTION_ROLE_ARN` | variable | `apply_production_role_arn` from `bootstrap/` |
 | `CLOUDFLARE_API_TOKEN_PLAN` | repository secret | The read-only Cloudflare token (doc 19 §9) |
 | `CLOUDFLARE_API_TOKEN` | secret in the `terraform-staging` environment | The Cloudflare edit token (doc 19 §9) |
+| `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `PI_TUNNEL_ID`, `ACCESS_SERVICE_TOKEN_ID`, `LOGPUSH_OWNERSHIP_CHALLENGE`, `CLOUDFLARE_RATELIMIT_RULESET_ID`, `CLOUDFLARE_APEX_RECORD_ID`, `CLOUDFLARE_WWW_RECORD_ID` | variables | `cloudflare/`'s inputs ([README](cloudflare/README.md)) |
 | `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `PI_TUNNEL_ID`, `ACCESS_SERVICE_TOKEN_ID`, `LOGPUSH_OWNERSHIP_CHALLENGE`, `CLOUDFLARE_RATELIMIT_RULESET_ID` | variables | `cloudflare/`'s inputs ([README](cloudflare/README.md)) |
 | `BACKEND_VM_IP` | repository secret | The production VM's IPv4 address, for `cloudflare/`'s `backend.` record |
 | `ACCESS_ALLOWED_GROUP_ID` | repository variable | The id of the hand-made Access group of allowed emails (`infra/cloudflare/README.md`); the emails stay out of Terraform |
