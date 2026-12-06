@@ -267,7 +267,8 @@ def _weighted(rng: random.Random, weights: dict):
 def _text(rng: random.Random, lengths: list, phrases: list[str]) -> str:
     """
     Made-up text whose length follows `lengths` (percentile points), built
-    from `phrases` and cut at the drawn length, e.g. "Lemonade Plant st".
+    from `phrases` and cut at the word boundary nearest the drawn length (never
+    past the documented maximum), e.g. "Lemonade Plant stall".
     """
     share = rng.random()
     for (share1, length1), (share2, length2) in zip(lengths, lengths[1:]):
@@ -280,7 +281,16 @@ def _text(rng: random.Random, lengths: list, phrases: list[str]) -> str:
     text = ""
     while len(text) < target:
         text = f"{text} {rng.choice(phrases)}".strip()
-    return text[:target].strip()
+
+    # Word ends: before each space, and the end of the text. The nearest one
+    # keeps the lengths close to the percentiles; ties go to the shorter.
+    longest = lengths[-1][1]
+    ends = [i for i, ch in enumerate(text) if ch == " "] + [len(text)]
+    ends = [i for i in ends if 0 < i <= longest]
+    if not ends:
+        return text[:target].strip()
+    end = min(ends, key=lambda i: (abs(i - target), i))
+    return text[:end].rstrip(" ,;:-")
 
 
 def _date(day: datetime, days_before: int, minutes: int = 0) -> datetime:
