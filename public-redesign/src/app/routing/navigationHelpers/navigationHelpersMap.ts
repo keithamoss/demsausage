@@ -116,23 +116,27 @@ export const navigateToMap = (
 		return;
 	}
 
+	// Keep the query string, such as an embed's `?embed=1`, as the map moves (B10).
+	const { search } = window.location;
+
 	if (urlGPSLonLat !== undefined) {
-		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/gps/${urlGPSLonLat}/`, `m/${mapLatLonZoom}`), {
+		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/gps/${urlGPSLonLat}/`, `m/${mapLatLonZoom}`) + search, {
 			state,
 		});
 	} else if (urlSearchTerm !== undefined && urlLonLat !== undefined) {
 		navigate(
-			addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/${urlLonLat}/`, `m/${mapLatLonZoom}`),
+			addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/${urlLonLat}/`, `m/${mapLatLonZoom}`) +
+				search,
 			{
 				state,
 			},
 		);
 	} else if (urlSearchTerm !== undefined) {
-		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/`, `m/${mapLatLonZoom}`), {
+		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/`, `m/${mapLatLonZoom}`) + search, {
 			state,
 		});
 	} else {
-		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/`, `m/${mapLatLonZoom}`), {
+		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/`, `m/${mapLatLonZoom}`) + search, {
 			state,
 		});
 	}
