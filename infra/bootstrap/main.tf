@@ -314,6 +314,8 @@ data "aws_iam_policy_document" "production_guard" {
       "arn:aws:iam::*:user/demsausage-publisher-production",
       "arn:aws:iam::*:role/apply-production",
       "arn:aws:iam::*:role/site-deploy-production",
+      "arn:aws:iam::*:role/site-deploy-staging",
+      "arn:aws:iam::*:role/plan",
       "arn:aws:iam::*:role/apply-staging",
     ]
   }
