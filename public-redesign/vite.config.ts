@@ -18,6 +18,10 @@ export default defineConfig(({ command, mode }) => {
 			// Published data files come from the dev nginx container serving the local sink (doc 15 §4.2, A14).
 			proxy: {
 				'/data': 'http://data_nginx',
+				// The map images are still Django's (B10's embed builder and og:image), for when Vite is reached
+				// without the dev nginx in front.
+				'/api/0.1/map_image': 'http://django:8000',
+				'/api/0.1/current_map_image': 'http://django:8000',
 			},
 		},
 		build: {
