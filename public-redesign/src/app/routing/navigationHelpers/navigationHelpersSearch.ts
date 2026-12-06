@@ -178,7 +178,10 @@ export const navigateToSearchPollingPlacesByIds = (
 		return;
 	}
 
-	navigate(addComponentToEndOfURLPath(`/${urlElectionName}/search/by_ids/${ids.join(',')}/`, `m/${urlMapLatLonZoom}`), {
-		state: { cameFromInternalNavigation: false },
-	});
+	// Keep the query string, such as an embed's `?embed=1` (B10).
+	navigate(
+		addComponentToEndOfURLPath(`/${urlElectionName}/search/by_ids/${ids.join(',')}/`, `m/${urlMapLatLonZoom}`) +
+			window.location.search,
+		{ state: { cameFromInternalNavigation: false } },
+	);
 };
