@@ -6,7 +6,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | Root | What it holds | Applied by |
 |---|---|---|
 | `bootstrap/` | GitHub OIDC provider and the CI roles (D1) | The maintainer, once, from their laptop ([README](bootstrap/README.md)) |
-| `account/` | Account-wide settings and log buckets (D2) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
+| `account/` | CloudTrail, the Logpush log bucket and account-wide settings (D2, [README](account/README.md)) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` and the `terraform-production` environment, after a reviewer approves |
