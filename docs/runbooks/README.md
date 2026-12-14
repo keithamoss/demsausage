@@ -6,7 +6,10 @@ Each PR that changes how something is run updates its runbook here, and `ARCHITE
 
 ## Index
 
-None yet: later part A and D issues add them here (the election runbook, the one-page polling-day runbook and the switchover runbook; doc 20 D12 and D14).
+- [Switchover](switchover.md): the January 2027 switchover window, its staging rehearsal and the go/no-go lists (doc 20 D12).
+- [Staging refresh](staging-refresh.md): copy production's database to staging, migrate and republish.
+
+Still to come: the election runbook and the one-page polling-day runbook (doc 20 D14).
 
 ## Not yet moved here
 
