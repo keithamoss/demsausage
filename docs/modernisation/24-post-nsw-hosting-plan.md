@@ -51,7 +51,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 | Alarms | After NSW (round 155): publish lag, a Sentry rule on write-route 5xx spikes, a budget-to-Discord forwarder, part C's alarms (doc 23 C20), and email bounce and complaint alarms (round 65). |
 | Small items | Doc 15 §13 lists each item in §7.1, with its round. |
 
-**Open (§9):** the health check's new home (Q11) and the freeze (Q10). **Answered 2026-12-20:** email to SES at the start of step 1 and Discord through EventBridge (Q8-Q9).
+**All of §9 is answered** (Q8-Q9 on 2026-12-20: email to SES at the start of step 1, Discord through EventBridge; Q10-Q11 on 2026-12-23: the freeze from the day the election is called, and the health check on the admin host).
 
 ## 5. Workstreams and dependencies
 
@@ -125,7 +125,7 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 
 **In all,** steps 1-3c are roughly 32-41 weeks of reviews after the review week (about 9 + 6-9 + 3-4 + 2-3 + 12-16).
 
-**When the next federal election is called:** a code freeze (Q10), DB8 (the move to the managed database before the loader runs), and the polling-day change freeze as for NSW (round 37). After it: DB9 (back to the Pi once stats are final; destroy the managed database). If it's called before the gate, the NSW baseline (Django through `backend.`) still works, Z and DB jump the queue, and the VM chain pauses at a stable point: the admin host doesn't move during the campaign, so the VM serves that election.
+**When the next federal election is called:** a code freeze from that day, fixes only, with loading and publishing fixes exempt (Q10), DB8 (the move to the managed database before the loader runs), and the polling-day change freeze as for NSW (round 37). After it: DB9 (back to the Pi once stats are final; destroy the managed database). If it's called before the gate, the NSW baseline (Django through `backend.`) still works, Z and DB jump the queue, and the VM chain pauses at a stable point: the admin host doesn't move during the campaign, so the VM serves that election.
 
 **Gate: ready for the next federal election:**
 - zero public reliance done: part C live on production per doc 23's go-live, with its alarms, and Z3's check passed;
@@ -195,7 +195,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 
 **Items:**
 - **Z1:** A2 (Python 3.12, M) and A8 (stall ULIDs), then part C, all in doc 23's order (C1-C26).
-- **Z2 (S):** move the health check off `backend.` before doc 23's C26 removes it: serve `/api/0.1/health/` on the admin host and repoint the Cronitor check (Q11).
+- **Z2 (S):** move the health check off `backend.` before doc 23's C26 removes it: serve `/api/0.1/health/` on the admin host and repoint the Cronitor check (Q11, decided).
 - **Z3 (S):** the zero-reliance check: the production build references no `backend.` URL; a staging run with the VM stopped passes every public flow (map, cards, permalinks, embed, submit, edit, opt-out); a week of the VM's nginx logs shows no public-site requests.
 
 ### 7.3 DB. Database hosting
@@ -306,8 +306,8 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
    - **F. SES for email,** dual-stack and direct from the VPC: brings Q9 forward; Discord still needs A, C or D.
    - **G. A NAT gateway** (about US$47 a month): ruled out (doc 15 §14).
 9. **Consider moving off Mailgun?** (last, §7.9) **Answered with Q8 (maintainer, 2026-12-20): yes, to SES, at the start of step 1 (EM1-EM4, §7.9),** with Virtual Deliverability Manager on and SES events kept forever in our own table. The earlier text, for the record: decide after the VM work, when JB14's sender shows what the stopgap costs to run. **Trade-off:** staying on Mailgun keeps `MailgunEvents`, the webhook and SM7/SM18 as built, but keeps JB14's sender for email; moving (for example to SES) removes the email half of it and gives a dual-stack provider, but rebuilds the event log and changes the notifier.
-10. **The federal freeze.** **Recommendation:** fixes only from the day the next federal election is called, with loading and publishing fixes exempt (as round 121 did for NSW), plus the polling-day change freeze (round 37). NSW froze 4 weeks before polling day (round 102), but a federal election can be called with only about five weeks' notice. **Trade-off:** a longer freeze if the campaign is long.
-11. **Where does the health check go when `backend.` is removed?** **Recommendation:** the admin host (Z2), behind the same nginx and Cloudflare. **Trade-off:** it still checks only the VM and database, which is what it's for; once admin is a Lambda (AD), it moves again.
+10. **The federal freeze.** **Answered (maintainer, 2026-12-23): as recommended.** fixes only from the day the next federal election is called, with loading and publishing fixes exempt (as round 121 did for NSW), plus the polling-day change freeze (round 37). NSW froze 4 weeks before polling day (round 102), but a federal election can be called with only about five weeks' notice. **Trade-off:** a longer freeze if the campaign is long.
+11. **Where does the health check go when `backend.` is removed?** **Answered (maintainer, 2026-12-23): as recommended.** the admin host (Z2), behind the same nginx and Cloudflare. **Trade-off:** it still checks only the VM and database, which is what it's for; once admin is a Lambda (AD), it moves again.
 
 ## 10. Not in this plan
 
