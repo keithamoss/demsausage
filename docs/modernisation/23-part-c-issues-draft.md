@@ -71,6 +71,146 @@ From doc 15 (with rounds) and the maintainer's answers (6 Dec 2026, including th
 
 ---
 
+## Diagrams (C4 style)
+
+The decisions above as diagrams, updated 2026-12-23 for doc 24's answers: email through SES (doc 24 Q8-Q9, from the start of step 1, so before part C) and alarms through EventBridge to Discord (doc 24 SM5). Dashed lines are asynchronous. Doc 21 §7 shows the same stage among the rest of the system.
+
+**System context:**
+
+```mermaid
+flowchart LR
+  sub(["Submitter<br/>member of the public"])
+  adm(["Maintainer and admins"])
+  ds["<b>Democracy Sausage</b><br/>public site, write API,<br/>Django admin and publishing"]
+  cf["Cloudflare<br/>DNS, WAF, rate limit,<br/>Turnstile"]
+  ses["Amazon SES<br/>email"]
+  dc["Discord<br/>pings and alarms"]
+  se["Sentry<br/>errors, no personal data"]
+  sub -- "views the map, submits and edits stalls,<br/>opts out" --> cf --> ds
+  adm -- "triages stalls (admin host)" --> ds
+  ds -- "confirmation, approval,<br/>decline, edit received" --> ses --> sub
+  ds -- "per-batch ping, alarms" --> dc --> adm
+  ds -. "errors" .-> se
+```
+
+**Containers:** one stalls function handles submit, read, edit and opt-out, routing on path, and sends the confirmation email itself. The site and the write API share one hostname, so the site never reaches the VM.
+
+```mermaid
+flowchart LR
+  br(["Browser<br/>public-redesign SPA"])
+  edge["Cloudflare edge<br/>rate limit, WAF, Turnstile,<br/>adds the secret header"]
+  cfd["CloudFront<br/>site distribution"]
+  site[("Site bucket<br/>SPA and published data")]
+  fn["Stalls function<br/>submit, read, edit, opt-out,<br/>confirmation email, daily sweep"]
+  eb[("Edit bucket, private<br/>{election_id}/{ulid}.json, no email or IP<br/>swept 7 days after the election closes")]
+  q[["SQS ingest queue<br/>and dead-letter queue<br/>5 receives, encrypted"]]
+  ebr["EventBridge<br/>daily sweep schedule,<br/>alarm rule to Discord"]
+  subgraph VM["VM, until retired (doc 24 step 3c)"]
+    direction TB
+    ing["Django ingest<br/>long-polls SQS"]
+    dj["Django admin<br/>and publishing"]
+  end
+  pg[("Postgres<br/>RDS in elections, Pi between")]
+  ses["Amazon SES"]
+  dc["Discord"]
+
+  br --> edge --> cfd
+  cfd -- "/ and /data" --> site
+  cfd -- "/api/stalls/*" --> fn
+  fn -- "read and write" --> eb
+  fn -- "send" --> q
+  fn -- "confirmation" --> ses
+  fn -. "booth snapshot" .-> site
+  ebr -. "sweep event" .-> fn
+  q -- "pull" --> ing --> pg
+  dj --> pg
+  dj -- "publish" --> site
+  dj -- "approve, decline,<br/>edit received" --> ses
+  dj -- "batch ping" --> dc
+  q -. "dead letters, backlog<br/>(CloudWatch alarms)" .-> ebr
+  ebr -. "API destination" .-> dc
+```
+
+- **SSM Parameter Store** holds the link key, the secret header, the Turnstile secret and the email pause switch. SES needs no key: the function's role may send from the site's identity.
+- **ECR** holds the function image. The CloudFront Function isn't attached to `/api/stalls/*`.
+- **Alarms:** two CloudWatch alarms (the dead-letter queue isn't empty, the oldest ingest message is too old) reach Discord through SM5's EventBridge rule and API destination, with no Lambda. Function errors and Turnstile failing open are Sentry alert rules.
+- Cloudflare redirects **old opt-out links** on `backend.` to a "link expired" page.
+
+**Submit:**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant C as Cloudflare
+  participant F as Stalls function
+  participant E as Edit bucket
+  participant Q as SQS
+  participant M as SES
+  participant D as Django ingest
+  participant P as Postgres
+  B->>C: POST /api/stalls/ with a Turnstile token
+  C->>F: adds CF-Connecting-IP and the secret header
+  F->>F: check the secret header, pause switch, Turnstile,<br/>schema, open rule and tip-off rules, assign a ULID
+  F->>E: PutObject {election_id}/{ulid}.json (details and booth snapshot)
+  F->>Q: SendMessage (stall, email, IP)
+  alt the queue write fails
+    F-->>B: error (the orphan file is harmless)
+  end
+  F->>M: confirmation email (the submission and a signed edit link)
+  Note over F,M: an email failure goes to Sentry and never fails the request
+  F-->>B: 201
+  D->>Q: long-poll
+  D->>D: a non-ACTIVE or other-election booth goes to the DLQ<br/>(the submitter keeps their 201, accepted)
+  D->>P: insert the stall (Pending), the history row gets the IP
+  D->>D: one Discord ping per batch
+```
+
+**Edit:**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser (/edit/{ulid})
+  participant F as Stalls function
+  participant E as Edit bucket
+  participant Q as SQS
+  participant D as Django ingest
+  participant P as Postgres
+  B->>F: GET with the ULID, signed fields and signature
+  F->>F: verify the HMAC (ULID, election, state, type, purpose edit)
+  F->>E: GetObject {election_id}/{ulid}.json
+  F-->>B: latest details and "where you submitted it"
+  B->>F: POST the editable fields only, with a Turnstile token
+  F->>F: verify the signature and Turnstile,<br/>refuse a finished election, run-out or red-cross
+  F->>E: GetObject, merge the editable fields, PutObject
+  F->>Q: SendMessage (ULID, editable fields, timestamp, IP)
+  F-->>B: 200
+  D->>Q: long-poll
+  D->>P: update text fields only (never booth, location,<br/>status or email), back to Pending, history gets the IP
+  D-->>B: "edit received" email through SES (Django has the address)
+```
+
+**Opt-out:**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser (/opt-out/{ulid})
+  participant F as Stalls function
+  participant Q as SQS
+  participant D as Django ingest
+  participant P as Postgres
+  B->>F: POST the ULID, signed fields and signature
+  F->>F: verify the HMAC (purpose opt-out, no expiry)
+  F->>Q: SendMessage (opt-out)
+  F-->>B: done
+  D->>Q: long-poll
+  D->>D: stall not ingested yet? fail the message and retry later
+  D->>P: set mail_confirmed=False on the stall (used by the Mailchimp exports)
+  Note over B,P: old NSW-era opt-out links on backend. redirect to a "link expired" page
+```
+
 ## Edit files in S3 (decision record, maintainer, 6 Dec 2026)
 
 Doc 15's DynamoDB store and stateless links pre-filled from the published card were compared. The maintainer chose **edit files in S3**:
@@ -198,7 +338,7 @@ sequenceDiagram
   participant C as Cloudflare + CloudFront
   participant E as Edit Lambda (Django)
   participant D as Postgres
-  participant O as Outbox
+  participant S as SES
   B->>C: GET /api/stalls/{ulid} (signed fields)
   C->>E: forward with secret header
   E->>E: check secret header and HMAC (no DB yet)
@@ -212,7 +352,7 @@ sequenceDiagram
     C->>E: forward
     E->>E: check Turnstile, HMAC, rules
     E->>D: one transaction: UPDATE stall (text fields, Pending), INSERT history (IP)
-    E->>O: queue "edit received" email
+    E->>S: "edit received" email over IPv6
     E-->>B: 200
   else database down
     E-->>B: 503: "editing is unavailable right now, please try later"
