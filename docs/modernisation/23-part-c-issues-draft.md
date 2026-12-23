@@ -104,7 +104,7 @@ flowchart LR
   fn["Stalls function<br/>submit, read, edit, opt-out,<br/>confirmation email, daily sweep"]
   eb[("Edit bucket, private<br/>{election_id}/{ulid}.json, no email or IP<br/>swept 7 days after the election closes")]
   q[["SQS ingest queue<br/>and dead-letter queue<br/>5 receives, encrypted"]]
-  ebr["EventBridge<br/>daily sweep schedule,<br/>alarm rule to Discord"]
+  ebr["EventBridge<br/>daily sweep schedule, alarm rule<br/>to Discord, SES events to Django"]
   subgraph VM["VM, until retired (doc 24 step 3c)"]
     direction TB
     ing["Django ingest<br/>long-polls SQS"]
@@ -129,6 +129,8 @@ flowchart LR
   dj -- "batch ping" --> dc
   q -. "dead letters, backlog<br/>(CloudWatch alarms)" .-> ebr
   ebr -. "API destination" .-> dc
+  ses -. "email events" .-> ebr
+  ebr -. "SES events (webhook)" .-> dj
 ```
 
 - **SSM Parameter Store** holds the link key, the secret header, the Turnstile secret and the email pause switch. SES needs no key: the function's role may send from the site's identity.

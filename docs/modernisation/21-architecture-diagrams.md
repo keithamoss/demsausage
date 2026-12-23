@@ -558,7 +558,7 @@ flowchart TB
     API("<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"):::changed
     W("<b>Worker</b><br/>[Container: RQ on the VM]<br/><br/>Publish, screenshots, loader"):::container
     DB[("<b>Database</b><br/>[Container: Postgres on the Pi between elections;<br/>EC2, then RDS from step 3a, in elections]<br/><i>★ changed in this stage</i>")]:::changed
-    EVB("<b>Alarm rules</b><br/>[Container: EventBridge + API destination]<br/><br/>CloudWatch alarms to Discord;<br/>SES events to Django's webhook<br/><i>★ changed in this stage</i>"):::changed
+    EVB("<b>EventBridge rules</b><br/>[Container: EventBridge + API destination]<br/><br/>CloudWatch alarms to Discord;<br/>SES events to Django's webhook<br/><i>★ changed in this stage</i>"):::changed
   end
 
   MG("<b>Amazon SES</b><br/>[Software System]<br/><br/>Email, from step 1"):::external
@@ -620,7 +620,7 @@ flowchart TB
     SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]")]:::container
     ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
     IMG("<b>Map images</b><br/>[Container: Pillow, no Selenium]<br/><i>★ changed in this stage</i>"):::changed
-    EVB("<b>Discord rules</b><br/>[Container: EventBridge + API destination]<br/><br/>Alarms, Django's pings,<br/>SES events to Django"):::container
+    EVB("<b>EventBridge rules</b><br/>[Container: EventBridge + API destination]<br/><br/>Alarms, Django's pings,<br/>SES events to Django"):::container
     subgraph VPC[Dual-stack VPC, no NAT]
       API("<b>Admin API</b><br/>[Container: Django 5.2 in Lambda,<br/>function URL behind CloudFront]<br/><i>★ changed in this stage</i>"):::changed
       ING("<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
@@ -658,6 +658,8 @@ flowchart TB
   ING -.->|"Per-batch ping<br/>[PutEvents over IPv6]"| EVB
   EVB -.->|"Posts to Discord<br/>[HTTPS]"| MON
   SES -.->|"Email events<br/>[EventBridge]"| EVB
+  API -.->|"Reports errors<br/>[HTTPS over IPv6]"| MON
+  WR -.->|"Reports errors<br/>[HTTPS]"| MON
   EVB -.->|"Posts SES events<br/>[HTTPS, admin webhook]"| API
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
