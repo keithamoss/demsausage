@@ -536,7 +536,7 @@ Both S3-served Cronitor checks keep passing during a VM outage, and the map imag
 
 ## 7. Container diagram for Democracy Sausage, part C landed (the VM still running)
 
-Scope: inside Democracy Sausage once part C, the serverless write path, lands (doc 23, decided 6 Dec 2026). One stalls function sits behind the site's own CloudFront distribution at `/api/stalls/*`. It keeps each stall's current details in a private edit bucket and queues every submit, edit and opt-out for Django to pull. Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. Between elections the database lives on the maintainer's Raspberry Pi (doc 24 step 0b); RDS for election periods comes later, in doc 24's step 3a (DB6), so an election before then still uses the EC2 database. Email has already moved from Mailgun to SES at the start of doc 24's step 1 (Q8-Q9), and alarms reach Discord through EventBridge with no Lambda (doc 24 SM5). The health check has moved from `backend.` to the admin host (doc 24 Q11).
+Scope: inside Democracy Sausage once part C, the serverless write path, lands (doc 23, decided 6 Dec 2026). One stalls function sits behind the site's own CloudFront distribution at `/api/stalls/*`. It keeps each stall's current details in a private edit bucket and queues every submit, edit and opt-out for Django to pull. Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. Between elections the database lives on the maintainer's Raspberry Pi (doc 24 step 0b); RDS for election periods comes later, in doc 24's step 3a (DB6), so an election before then still uses the EC2 database. Email has already moved from Mailgun to SES at the start of doc 24's step 1 (Q8-Q9), and alarms reach Discord through EventBridge with no Lambda (doc 24 SM5); SES events reach Django's webhook the same way (EM3). The health check has moved from `backend.` to the admin host (doc 24 Q11).
 
 ```mermaid
 ---
@@ -558,7 +558,7 @@ flowchart TB
     API("<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"):::changed
     W("<b>Worker</b><br/>[Container: RQ on the VM]<br/><br/>Publish, screenshots, loader"):::container
     DB[("<b>Database</b><br/>[Container: Postgres on the Pi between elections;<br/>EC2, then RDS from step 3a, in elections]<br/><i>★ changed in this stage</i>")]:::changed
-    EVB("<b>Alarm rules</b><br/>[Container: EventBridge + API destination]<br/><br/>CloudWatch alarms and cost<br/>anomalies to Discord<br/><i>★ changed in this stage</i>"):::changed
+    EVB("<b>Alarm rules</b><br/>[Container: EventBridge + API destination]<br/><br/>CloudWatch alarms to Discord;<br/>SES events to Django's webhook<br/><i>★ changed in this stage</i>"):::changed
   end
 
   MG("<b>Amazon SES</b><br/>[Software System]<br/><br/>Email, from step 1"):::external
@@ -582,6 +582,8 @@ flowchart TB
   FN -.->|"Reports errors<br/>[HTTPS]"| MON
   SQS -.->|"Dead letters and backlog<br/>[CloudWatch alarms]"| EVB
   EVB -.->|"Posts alarms<br/>[HTTPS, to Discord]"| MON
+  MG -.->|"Email events<br/>[EventBridge]"| EVB
+  EVB -.->|"Posts SES events<br/>[HTTPS, admin host webhook]"| API
   MON -.->|"Cronitor checks elections.json and a map image<br/>[HTTPS via Cloudflare]"| EDGE
   MON -.->|"Cronitor checks the health route<br/>[HTTPS, admin host]"| API
 
@@ -618,7 +620,7 @@ flowchart TB
     SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]")]:::container
     ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
     IMG("<b>Map images</b><br/>[Container: Pillow, no Selenium]<br/><i>★ changed in this stage</i>"):::changed
-    EVB("<b>Discord rules</b><br/>[Container: EventBridge + API destination]<br/><br/>Alarms, cost anomalies,<br/>Django's pings"):::container
+    EVB("<b>Discord rules</b><br/>[Container: EventBridge + API destination]<br/><br/>Alarms, Django's pings,<br/>SES events to Django"):::container
     subgraph VPC[Dual-stack VPC, no NAT]
       API("<b>Admin API</b><br/>[Container: Django 5.2 in Lambda,<br/>function URL behind CloudFront]<br/><i>★ changed in this stage</i>"):::changed
       ING("<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
@@ -655,6 +657,8 @@ flowchart TB
   ING -.->|"Edit-received emails<br/>[SES API over IPv6]"| SES
   ING -.->|"Per-batch ping<br/>[PutEvents over IPv6]"| EVB
   EVB -.->|"Posts to Discord<br/>[HTTPS]"| MON
+  SES -.->|"Email events<br/>[EventBridge]"| EVB
+  EVB -.->|"Posts SES events<br/>[HTTPS, admin webhook]"| API
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
   classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
