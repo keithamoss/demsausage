@@ -25,7 +25,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 1. **The small post-NSW items first,** as one block, smallest and most useful first, finished before the next step starts.
 2. **Major item 1: the public site has zero direct reliance on the VM.** No request from the public site, an embed or a link in a public email reaches Django or the VM. Part C (doc 23) is most of it (§7.2).
 3. **The other major items:** database hosting, Django 5.2, then retiring the VM.
-4. **At the very end:** map and points load speed (round 99), and the question of moving off Mailgun.
+4. **At the very end:** map and points load speed (round 99).
 
 **No dated deadline.** NSW is expected to be the only election in 2027 (the maintainer, 2026-12-06). Doc 15 §13 and round 95 assumed a possible federal election from August 2027; that date no longer drives the plan. What stays is a dependency: **part C, the managed election database and retiring the VM must all land before the next federal election** (round 95 for the first two; the VM (maintainer, 2026-12-06; Q2), reversing round 95's "can wait"). The admin host never moves during a campaign.
 
@@ -44,14 +44,14 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 | Map images | Doc 14's Pillow render replaces Selenium, reading the published points file, outside the VPC with Mapbox access (round 86). Apply to Mapbox's non-profit programme (doc 14 §4). |
 | Loader | **Lambda** (maintainer, 2026-12-06; Q3). JB7 still times a federal load; if it nears the 15-minute cap, the load is split rather than moved to Fargate. The `Import` model (doc 13 §4.6) is on the post-NSW list. |
 | Commands and schedules | Management commands underneath; a GitHub Actions "Run command" workflow as break-glass when admin is down; EventBridge through a management Lambda for scheduled ones (rounds 85, 87). |
-| Egress | Mailgun, Discord and Mapbox are IPv4-only (doc 16 §3.1). No NAT gateway (§14). Email was to move to SES (round 85), now reopened as a question (§7.9). Urgent alarms go CloudWatch → SNS → a non-VPC Lambda → Discord (round 87). |
+| Egress | Mailgun, Discord and Mapbox are IPv4-only (doc 16 §3.1). No NAT gateway (§14). Email moves to SES at the start of step 1 (Q8-Q9, §7.9); Discord goes through EventBridge API destinations (Q8). Urgent alarms go CloudWatch → SNS → a non-VPC Lambda → Discord (round 87). |
 | Admin | Fully serverless on Mapa's pattern, then retire the VM (doc 15 §13), **before the next federal election** (maintainer, 2026-12-06; Q2). The admin Lambda (maintainer, 2026-12-06; Q4): a function URL behind CloudFront with the Cloudflare secret header and no OAC, the same front door as part C (doc 23); one image for admin and the management Lambda; reserved concurrency about 10; database-backed sessions, OAuth callbacks on the admin hosts. |
 | Terraform | Import only Cloudflare's remaining settings; the managed database is built in Terraform from the start; the VM and the database EC2 aren't imported (maintainer, 2026-12-06; Q7), narrowing round 77. |
 | Python and Django | A2 (Python 3.12) and A8 (ULIDs) deferred to after NSW (round 116); A2 lands before or with part C (doc 15 §6.5). Django 5.2 LTS after NSW (rounds 34, 80), at step 3b, before the VM chain (maintainer, 2026-12-06; Q5). |
 | Alarms | After NSW (round 155): publish lag, a Sentry rule on write-route 5xx spikes, a budget-to-Discord forwarder, part C's alarms (doc 23 C20), and email bounce and complaint alarms (round 65). |
 | Small items | Doc 15 §13 lists each item in §7.1, with its round. |
 
-**Open (§9):** email and Discord from the VPC (Q8); the health check's new home; the freeze; and, last, moving off Mailgun.
+**Open (§9):** the health check's new home (Q11) and the freeze (Q10). **Answered 2026-12-20:** email to SES at the start of step 1 and Discord through EventBridge (Q8-Q9).
 
 ## 5. Workstreams and dependencies
 
@@ -65,7 +65,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 | JB | Jobs off the VM: map images, publish trigger, ingest, loader, cron, the email and Discord sender | VP; Z (ingest) | **Must** (Q2) |
 | AD | Admin to Lambda, retire the VM, Terraform imports | Z, JB, VP | **Must** (Q2) |
 | LS | Map and points load speed (round 99) | SM's Playwright and contract help | No; last |
-| EM | Moving off Mailgun (question) | none; JB14's sender is the stopgap | No; last |
+| EM | Mailgun to SES (Q8-Q9) | none | Yes; first in step 1 |
 | DR | Rehearsals and drills (§8) | DB, Z | DR1-DR4, **must** |
 
 ```mermaid
@@ -86,7 +86,7 @@ flowchart LR
   VP1 --> VP2["VP2 IPv6 pathfinder"]
   VP2 --> JB10["JB10-JB12 management Lambda,<br/>Run command, schedules"]
   VP2 --> JB5["JB5 publish trigger on SQS + sweep"]
-  VP2 --> JB14["JB14 email and Discord sender (Q8)"]
+  VP2 --> JB14["JB14 Discord through EventBridge (Q8)"]
   Z --> JB15["JB15 ingest Lambda"]
   VP2 --> JB15
   JB1["JB1-JB2 Pillow renderer"] --> JB4["JB4 Pillow live, Selenium gone"]
@@ -103,7 +103,6 @@ flowchart LR
   JB13 --> AD10
   JB15 --> AD10
   AD10 -. order .-> LS["LS load speed"]
-  LS -. order .-> EM["EM moving off Mailgun?"]
 ```
 
 Solid arrows are hard dependencies. Dotted ones are the maintainer's order (§3), not a dependency.
@@ -116,13 +115,13 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 |---|---|---|
 | **0. NSW review week** (the week after polling day) | Post-NSW review (doc 20 M14). The maintainer answers §9. First issue batch created. DB1 inputs sent. | 1 week |
 | **0b. First Pi move** (right after NSW, once stats are final; alongside step 1, mostly the maintainer's time) | DB2, DB3 (the runbook, one PR), DB5: production EC2 → Pi, timed, as the first rehearsal (Q6). | 1 PR plus the maintainer's console time |
-| **1. Small block (§7.1)** | In its order: guardrails and alarms, clean-up, tests and contracts, site features. SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 9 weeks (about 2 + 1 + 3 + 3) |
+| **1. Small block (§7.1)** | First EM1-EM4, Mailgun to SES (§7.9; production access requested in step 0). Then, in its order: guardrails and alarms, clean-up, tests and contracts, site features. SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 9 weeks (about 2 + 1 + 3 + 3) |
 | **2. Zero public reliance (§7.2)** | A2 and A8, then part C in doc 23's order; Z2 before doc 23's C26; then Z3. Doc 23 suggests going live when no election is accepting submissions. | About 6-9 weeks (doc 23's 24 issues plus A2 and A8, about 26 PRs) |
 | **3a. Database hosting (§7.3)** | DB4, DR3 (sets the size), VP1, DB6, DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
 | **3b. Django 5.2 (§7.4)** | UP1. | About 2-3 weeks |
 | **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD; SM24 once JB2 is in. The admin host never moves during a campaign. | About 12-16 weeks |
 | **Gate: ready for the next federal election** | The list below. | |
-| **4. Last** | LS load speed (§7.8); then the EM question (§7.9). | About 4 weeks, then the decision |
+| **4. Last** | LS load speed (§7.8). | About 4 weeks |
 
 **In all,** steps 1-3c are roughly 32-41 weeks of reviews after the review week (about 9 + 6-9 + 3-4 + 2-3 + 12-16).
 
@@ -149,7 +148,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **SM4 (S):** the "pause submissions" switch: a pre-made, disabled Cloudflare rule in `infra/cloudflare` that blocks the write routes with a friendly message (round 110). Also used to pause writes for a database move (DB4); part C's same-origin write paths are added with doc 23's C9.
 - **SM5 (S):** the alarm path CloudWatch → SNS → a non-VPC Lambda → Discord (round 87), with the budget-to-Discord forwarder on it (round 155). Doc 23's C20 then reuses it for part C's alarms.
 - **SM6 (S):** the scheduled stale sweep with a publish-lag alert (rounds 21, 155): a VM cron command every minute re-queues any election whose `published_version` has lagged `data_version` for over 2 minutes and posts to Discord. Recommended as the interim; JB5's EventBridge sweep replaces it.
-- **SM7 (S):** bounce and complaint alarms (round 65), counted from `MailgunEvents` by a scheduled command (recommended; mechanism in the issue).
+- **SM7 (S):** bounce and complaint alarms (round 65), counted from EM3's SES event table by a scheduled command (recommended; mechanism in the issue).
 - **SM8 (S):** rotate and compress the VM's nginx logs (round 61), copying rotated files to the log bucket (they're kept forever, doc 15 §7.5).
 - **SM9 (S):** security headers at the CDN for the public site: Content-Security-Policy report-only (allowing Google Analytics, Cloudflare Web Analytics, Mapbox and Sentry; part C's writes are same-origin, doc 23), HSTS and the rest (doc 15 §13). Recommended in the static-site module, so admin gets it later.
 - **SM10 (M):** the failure drill on staging (round 103) on the NSW baseline: stop staging's Django, then its database, then the Pi; check reads and embeds keep working, the health check alerts, and the polling-day runbook's "Django or the database down" steps work. Repeated with part C as DR2.
@@ -164,7 +163,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **SM15 (M):** Playwright automation for the read path (round 112), run against staging after each deploy.
 - **SM16 (M):** the accessibility check (round 82), with fixes as separate small PRs.
 - **SM17 (M):** the generated file-shape contract (round 127): Python models (for example pydantic) generating the site's TypeScript types for the published files.
-- **SM18 (M):** email events per stall in admin (doc 15 §13), from `MailgunEvents`. Rebuilt if the provider changes (EM).
+- **SM18 (M):** email events per stall in admin (doc 15 §13), from EM3's SES event table.
 
 **Site features**
 - **SM19 (M):** the documented open-data feed (doc 15 §13): document the published files and the compat routes as a supported feed.
@@ -233,7 +232,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **JB11 (S):** the "Run command" workflow: manual dispatch by the maintainer from the allowlist (rounds 85, 87).
 - **JB12 (S):** EventBridge schedules for JB9's command and JB5's sweep; remove crond and SM6's cron entry.
 - **JB13 (M):** remove Redis, the RQ workers, rq-dashboard, `django-rq`, their env vars, containers, CI services and entrypoint waits (doc 13 §5 step 6), once JB4, JB5 and JB8 are live.
-- **JB14 (M):** the email and Discord sender for code in the VPC, by the option chosen in Q8 (open; option A, an async-invoked non-VPC sender Lambda, is the coordinator's recommendation). It's what lets the VM retire while Mailgun stays. [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) would depend on it for email and Discord.
+- **JB14 (S):** Discord for code in the VPC (Q8): Django's `discord.py` calls `PutEvents` over EventBridge's dual-stack endpoint, and a rule posts the event's `detail` unchanged to the Discord webhook through an API destination (a connection with a dummy key; the webhook URL in Secrets Manager), with a DLQ. Terraform plus a small change to the helper. Email needs nothing here: it already goes to SES (EM).
 - **JB15 (M):** ingest as a VPC Lambda on an SQS event source (doc 16 §2 and row 8: the same `process_batch` core), replacing the VM's long-poll from doc 23's C17.
 
 ### 7.7 AD. Admin and retiring the VM
@@ -243,7 +242,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **AD4 (M):** the admin SPA on S3 and CloudFront through the static-site module, with `/api/*` on the same host so cookies and CSRF are unchanged (doc 16 §2).
 - **AD5 (S):** check the federal CSV export against Lambda's limits (AWS Lambda quotas: 6 MB each for a buffered request and response, about 4.5 MB effective for base64 binaries; streamed responses up to 200 MB, the first 6 MB uncapped, then 2 MB/s); for big files, write to S3 and redirect to a signed link (Q4).
 - **AD6 (S):** migrations through the management Lambda in the deploy workflow.
-- **AD7 (S):** login callbacks (Google, and Microsoft if A19 kept it) and the Mailgun webhook on the new admin origin, checked on staging.
+- **AD7 (S):** login callbacks (Google, and Microsoft if A19 kept it) on the new admin origin, checked on staging.
 - **AD8 (M):** staging admin on Lambda against staging's database on the Pi; the admin-host flip rehearsed and timed on staging (DR5).
 - **AD9 (S):** flip the production admin host, never during a campaign (Q2); the VM stays up a week as the fallback.
 - **AD10 (M):** retire the VM: copy its remaining nginx logs to the log bucket; remove its nginx config, deploy workflows and IAM user; destroy the droplet.
@@ -258,13 +257,12 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **LS6 (S):** a performance budget in CI.
 - Card-loading refinements only if measured to help (round 133).
 
-### 7.9 EM. Consider moving off Mailgun (question, last)
-Not a decision: §9 Q9. This reopens doc 15 §6.5 and §13 and round 85, which planned SES after NSW; the maintainer asked (via the coordinating session, 2026-12-06) for it to be a question. Until a round records it, doc 15 still says SES. What depends on it:
-- **The VM's retirement:** Mailgun is IPv4-only, so VPC code can't reach it. JB14's sender is the stopgap if Mailgun stays; moving to a dual-stack provider (SES) would remove the need for its email half.
-- **The `MailgunEvents` replacement:** the webhook, SM7's alarms and SM18's per-stall events are built on it and would be rebuilt (SES publishes events to CloudWatch Logs, doc 15 §6.5).
-- **Part C's notifier:** Django and the functions use one provider (doc 15 §6.5; doc 23 Q11).
-
-Items if the answer is to move: **EM1 (S)** the provider's identity, DKIM, SPF and DMARC records in Terraform; **EM2 (M)** sending through the one `send()` function (keeping the staging allowlist and timeouts, round 85) and the notifier; **EM3 (M)** the event log, replacing `MailgunEvents`, with SM7 and SM18 moved onto it; **EM4 (S)** retire the Mailgun webhook. Re-check Cloudflare Email Service when deciding (doc 15 §13).
+### 7.9 EM. Mailgun to SES (first in step 1)
+**Decided (maintainer, 2026-12-20; §9 Q8-Q9):** email moves to SES at the start of step 1, so SM7, SM18 and part C are built on it and nothing is built twice. This restores doc 15 §6.5 and round 85's plan. SES is dual-stack, so VPC code calls it directly. Request SES production access in step 0 (the NSW review week), since approval takes a few days.
+- **EM1 (S):** the SES identity, DKIM, SPF and DMARC records and a configuration set in Terraform, with **Virtual Deliverability Manager on** (per-message search over the last 30 days with each message's events and the receiving server's response; US$0.07 per 1,000 emails). It replaces Mailgun's log screen; it isn't a permanent record.
+- **EM2 (M):** sending through the one `send()` function, keeping the staging allowlist and timeouts (round 85), and the notifier.
+- **EM3 (M):** the event log replacing `MailgunEvents`: the configuration set publishes every event type (send, delivery, bounce, complaint, open, click, reject, delivery delay, subscription) to EventBridge, and they land in our own table, **kept forever, as `MailgunEvents` is today** (maintainer, 2026-12-20). The route into the database is the issue's to settle (while the VM runs, and after). Old `MailgunEvents` rows stay.
+- **EM4 (S):** retire the Mailgun webhook and the Mailgun key, once EM2 has run through a submission cycle on staging.
 
 ## 8. Risks, rehearsals and drills
 
@@ -307,7 +305,7 @@ Items if the answer is to move: **EM1 (S)** the provider's identity, DKIM, SPF a
    - **E. A Cloudflare Worker relay:** works over IPv6, but it's another platform and another secret. Not recommended.
    - **F. SES for email,** dual-stack and direct from the VPC: brings Q9 forward; Discord still needs A, C or D.
    - **G. A NAT gateway** (about US$47 a month): ruled out (doc 15 §14).
-9. **Consider moving off Mailgun?** (last, §7.9) **Answered by Q8 (maintainer, 2026-12-20): yes, to SES.** When and how are being settled; §7.9 is updated to match. The earlier text: decide after the VM work, when JB14's sender shows what the stopgap costs to run. **Trade-off:** staying on Mailgun keeps `MailgunEvents`, the webhook and SM7/SM18 as built, but keeps JB14's sender for email; moving (for example to SES) removes the email half of it and gives a dual-stack provider, but rebuilds the event log and changes the notifier.
+9. **Consider moving off Mailgun?** (last, §7.9) **Answered with Q8 (maintainer, 2026-12-20): yes, to SES, at the start of step 1 (EM1-EM4, §7.9),** with Virtual Deliverability Manager on and SES events kept forever in our own table. The earlier text, for the record: decide after the VM work, when JB14's sender shows what the stopgap costs to run. **Trade-off:** staying on Mailgun keeps `MailgunEvents`, the webhook and SM7/SM18 as built, but keeps JB14's sender for email; moving (for example to SES) removes the email half of it and gives a dual-stack provider, but rebuilds the event log and changes the notifier.
 10. **The federal freeze.** **Recommendation:** fixes only from the day the next federal election is called, with loading and publishing fixes exempt (as round 121 did for NSW), plus the polling-day change freeze (round 37). NSW froze 4 weeks before polling day (round 102), but a federal election can be called with only about five weeks' notice. **Trade-off:** a longer freeze if the campaign is long.
 11. **Where does the health check go when `backend.` is removed?** **Recommendation:** the admin host (Z2), behind the same nginx and Cloudflare. **Trade-off:** it still checks only the VM and database, which is what it's for; once admin is a Lambda (AD), it moves again.
 

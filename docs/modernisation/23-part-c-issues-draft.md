@@ -52,7 +52,7 @@ From doc 15 (with rounds) and the maintainer's answers (6 Dec 2026, including th
 - **Opt-out stays as designed:** it sets `mail_confirmed = False` on the stall, as today. No code reads the flag, but it's used downstream in the Mailchimp exports (maintainer confirmed).
 
 **Email and alerts**
-- **The confirmation email is sent inline by submit** (maintainer, 6 Dec 2026). Failures go to Sentry, and the request never fails after the queue send has succeeded, so a user's retry can't create a duplicate stall. It uses Mailgun, as Django does (round 32). **Unofficial stalls keep today's emails:** the submitter's own `location_info` name and address, and a link to the election's map page.
+- **The confirmation email is sent inline by submit** (maintainer, 6 Dec 2026). Failures go to Sentry, and the request never fails after the queue send has succeeded, so a user's retry can't create a duplicate stall. It uses SES, as Django does by then: email moves from Mailgun to SES at the start of doc 24's step 1, before part C (doc 24 Q8-Q9, maintainer, 2026-12-20). **Unofficial stalls keep today's emails:** the submitter's own `location_info` name and address, and a link to the election's map page.
 - **Django sends the "edit received" email at ingest**, plus approval emails as today (round 20).
 - **The email pause switch** is an SSM parameter the function reads (round 18's switch; maintainer, 6 Dec 2026).
 - **Alarms:**
@@ -108,7 +108,7 @@ Doc 15's DynamoDB store and stateless links pre-filled from the published card w
 - `GET /api/stalls/{ulid}` and edit `POST`s go to the database-connected Lambda. CloudFront picks an origin per path pattern, so this is a second, more specific behaviour under `/api/stalls/` (for example `/api/stalls/*/edit`). The rate-limit rule and secret-header transform still cover it.
 - The Lambda **checks the HMAC before any database access** (C3, purpose `edit`), then reads the **current** stall from Postgres. That's always accurate: admin changes and booth moves show, so no snapshot is needed.
 - It updates the stall in one transaction, reusing today's `update_and_resubmit` rules and serializer: text fields only, back to Pending, run-out and red-cross refused, finished elections refused. History gets the IP from `CF-Connecting-IP`.
-- The "edit received" email goes the way other VPC code sends email: doc 24's JB14 outbox (its Q8), unless that's decided otherwise. A no-NAT VPC can't reach Mailgun directly (doc 16 §3.1).
+- The "edit received" email is sent straight to SES over its dual-stack endpoint, which a no-NAT VPC can reach (doc 24 Q8).
 
 **What it removes:**
 - the edit bucket, the sweep and the lifecycle rules (C6, C8, C11);
@@ -176,10 +176,9 @@ flowchart TB
     ED["Edit Lambda (Django, in the VPC)<br/>read, edit"]
     SQS[("SQS + dead-letter queue")]
     ING["Ingest (Django)"]
-    OUT["Outbox sender (no VPC)<br/>doc 24 JB14"]
     DB[("Postgres: managed in elections, Pi between")]
   end
-  MG["Mailgun"]
+  MG["SES"]
   PUB -->|"same-origin HTTPS via Cloudflare<br/>rate limit, secret header"| CF
   CF -->|"/api/stalls/* (submit, opt-out)"| FN
   CF -->|"/api/stalls/*/edit and read"| ED
@@ -188,8 +187,7 @@ flowchart TB
   SQS --> ING
   ING -->|"SQL"| DB
   ED -->|"SQL over IPv6, TLS<br/>least-privilege role"| DB
-  ED -.->|"queues edit-received email"| OUT
-  OUT --> MG
+  ED -->|"edit-received email over IPv6"| MG
 ```
 
 **Edit sequence, including the database-down path:**
@@ -463,7 +461,6 @@ Shortest path to the definition of done (no public request reaches the VM), star
   - **ECR** repository keeping the last ~10 images (round 79);
   - **SSM** parameters (SecureString) for:
     - the link key;
-    - the Mailgun key;
     - the Turnstile secret;
     - the secret header (written by C9);
     - the email pause switch (a plain String, default off).
@@ -528,6 +525,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - **One Lambda function** from C7's image, with **one role**:
   - `GetObject`, `PutObject`, `DeleteObject` and `ListBucket` on the edit bucket (the last two for C11's sweep);
   - `SendMessage` on the queue;
+  - `ses:SendEmail` from the site's SES identity, with its configuration set (no key to store);
   - read on its SSM parameters;
   - `GetObject` on the data bucket, for the published election data and booth snapshots.
 - **One function URL**, the origin of **one path behaviour** (for example `/api/stalls/*`) on the site's own CloudFront distribution, in the staging and production env roots.
@@ -591,7 +589,7 @@ Shortest path to the definition of done (no public request reaches the VM), star
 - Send the queue message: the details, the email and the visitor's IP. **If that fails, return an error** (the orphan file is harmless).
 - **Then send the confirmation email inline**, in a `try`/`except`:
   - render it with C4 from the submission and the booth snapshot already fetched (or the stall's own `location_info`), with C3's edit link;
-  - send it through Mailgun with a timeout, only to A10's allowlist on staging;
+  - send it through SES with a timeout, only to A10's allowlist on staging;
   - skip it when the SSM pause switch is on (cached about 30 s);
   - **failures go to Sentry and never fail the request:** the stall is already queued, so a retry would duplicate it.
 - Return today's shapes: 201 with an empty body; 400 with the error.
