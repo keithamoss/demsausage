@@ -536,7 +536,7 @@ Both S3-served Cronitor checks keep passing during a VM outage, and the map imag
 
 ## 7. Container diagram for Democracy Sausage, part C landed (the VM still running)
 
-Scope: inside Democracy Sausage once part C, the serverless write path, lands (doc 23, decided 6 Dec 2026). One stalls function sits behind the site's own CloudFront distribution at `/api/stalls/*`. It keeps each stall's current details in a private edit bucket and queues every submit, edit and opt-out for Django to pull. Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. The election-period database moves to RDS (doc 24 Q1); between elections it lives on the maintainer's Raspberry Pi. Email has already moved from Mailgun to SES at the start of doc 24's step 1 (Q8-Q9), and alarms reach Discord through EventBridge with no Lambda (doc 24 SM5). The health check has moved from `backend.` to the admin host (doc 24 Q11).
+Scope: inside Democracy Sausage once part C, the serverless write path, lands (doc 23, decided 6 Dec 2026). One stalls function sits behind the site's own CloudFront distribution at `/api/stalls/*`. It keeps each stall's current details in a private edit bucket and queues every submit, edit and opt-out for Django to pull. Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. Between elections the database lives on the maintainer's Raspberry Pi (doc 24 step 0b); RDS for election periods comes later, in doc 24's step 3a (DB6), so an election before then still uses the EC2 database. Email has already moved from Mailgun to SES at the start of doc 24's step 1 (Q8-Q9), and alarms reach Discord through EventBridge with no Lambda (doc 24 SM5). The health check has moved from `backend.` to the admin host (doc 24 Q11).
 
 ```mermaid
 ---
@@ -557,7 +557,7 @@ flowchart TB
     ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
     API("<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"):::changed
     W("<b>Worker</b><br/>[Container: RQ on the VM]<br/><br/>Publish, screenshots, loader"):::container
-    DB[("<b>Database</b><br/>[Container: RDS Postgres in elections,<br/>Pi between]<br/><i>★ changed in this stage</i>")]:::changed
+    DB[("<b>Database</b><br/>[Container: Postgres on the Pi between elections;<br/>EC2, then RDS from step 3a, in elections]<br/><i>★ changed in this stage</i>")]:::changed
     EVB("<b>Alarm rules</b><br/>[Container: EventBridge + API destination]<br/><br/>CloudWatch alarms and cost<br/>anomalies to Discord<br/><i>★ changed in this stage</i>"):::changed
   end
 
@@ -599,7 +599,7 @@ No API Gateway, DynamoDB or separate notifier (doc 23). Django's public stall en
 
 ## 8. Container diagram for Democracy Sausage, target with the VM retired (before the next federal election)
 
-Scope: doc 24 as decided (all of its §9 answered by 2026-12-23), following Mapa's pattern. The VM is retired before the next federal election, as part of the gate (Q2). Only code that connects to the database is in the VPC (ingest, the admin API and the loader); it's dual-stack with no NAT gateway, so it reaches only IPv6 hosts: SES and EventBridge directly, and Postgres over IPv6. Discord is IPv4-only, so VPC code posts to it through EventBridge (Q8). The step order is in doc 24 §6.
+Scope: doc 24 as decided (all of its §9 answered by 2026-12-23), following Mapa's pattern. The VM is retired before the next federal election, as part of the gate (Q2). Only code that connects to the database is in the VPC (the admin API, the management Lambda, ingest, the publisher and the loader); it's dual-stack with no NAT gateway, so it reaches only IPv6 hosts: SES and EventBridge directly, and Postgres over IPv6. Discord is IPv4-only, so VPC code posts to it through EventBridge (Q8). The step order is in doc 24 §6.
 
 ```mermaid
 ---
@@ -617,13 +617,14 @@ flowchart TB
     EB[("<b>Edit files</b><br/>[Container: private S3]")]:::container
     SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]")]:::container
     ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
-    PUBL("<b>Publisher</b><br/>[Container: SQS on commit +<br/>EventBridge sweep]<br/><i>★ changed in this stage</i>"):::changed
     IMG("<b>Map images</b><br/>[Container: Pillow, no Selenium]<br/><i>★ changed in this stage</i>"):::changed
     EVB("<b>Discord rules</b><br/>[Container: EventBridge + API destination]<br/><br/>Alarms, cost anomalies,<br/>Django's pings"):::container
     subgraph VPC[Dual-stack VPC, no NAT]
       API("<b>Admin API</b><br/>[Container: Django 5.2 in Lambda,<br/>function URL behind CloudFront]<br/><i>★ changed in this stage</i>"):::changed
       ING("<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
       LOAD("<b>Loader</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
+      PUBL("<b>Publisher</b><br/>[Container: Lambda on SQS +<br/>EventBridge sweep]<br/><i>★ changed in this stage</i>"):::changed
+      MGMT("<b>Management</b><br/>[Container: Lambda, Django image]<br/><br/>Commands, schedules<br/><i>★ changed in this stage</i>"):::changed
       DB[("<b>Database</b><br/>[Container: RDS Postgres]<br/><br/>In elections. Between them,<br/>the Pi over IPv6")]:::container
     end
   end
@@ -643,7 +644,9 @@ flowchart TB
   ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
   API -.->|"Queues a publish on commit<br/>[SQS API]"| PUBL
+  PUBL -->|"Reads elections<br/>[SQL]"| DB
   PUBL -.->|"Writes election files<br/>[S3 API]"| FILES
+  MGMT -->|"Runs commands<br/>[SQL]"| DB
   PUBL -.->|"Requests map images"| IMG
   IMG -.->|"Writes PNGs<br/>[S3 API]"| FILES
   API -.->|"Starts a load"| LOAD
@@ -674,8 +677,8 @@ What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashb
 | Public writes | Django | as today | **Django via `backend.`** | **One Lambda behind CloudFront, edit files in S3, SQS → Django ingest** | same, ingest as a Lambda |
 | Admin | VM | VM | VM | VM | **Django 5.2 in Lambda + S3** |
 | Publishing | RQ → memcached | as today | **RQ → S3** | RQ → S3 | **SQS + EventBridge** |
-| Map images | Selenium → memcached | as today | **Selenium → S3** | Selenium or Pillow | **Pillow** |
-| Database | EC2 | EC2 | EC2 | **RDS in elections, Pi between** | same |
+| Map images | Selenium → memcached | as today | **Selenium → S3** | Selenium → S3 | **Pillow** |
+| Database | EC2 | EC2 | EC2 | **Pi between elections** (RDS in elections from doc 24 step 3a) | RDS in elections, Pi between |
 | Email | Mailgun | Mailgun | Mailgun | **SES** (from doc 24 step 1) | SES |
 | Alarms to Discord | Map image alarm on the VM | as today | as today | **CloudWatch → EventBridge → Discord** | same, plus Django's pings |
 | Access logs | nginx on the VM | nginx | **Cloudflare Logpush → S3** | Logpush | Logpush |

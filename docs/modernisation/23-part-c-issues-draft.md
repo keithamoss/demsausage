@@ -299,11 +299,11 @@ Doc 15's DynamoDB store and stateless links pre-filled from the published card w
   - The switch costs about two M issues: the direct read and edit routes in the Django Lambda, with the second behaviour; then deleting the edit bucket, the sweep, edit ingest and the snapshot.
   - Thrown away: C11's read, edit and sweep code, C16, the edit-bucket parts of C6 and C8, the snapshot in C10 and C19, and the edit message in C2. That's about three M issues of work.
 - **(ii) Ship submit and opt-out first, move edits only once AD lands.**
-  - Edits stay on Django through `backend.` until then. AD is the last of doc 24's long chain (step 3c, about 12-16 weeks, not required before the federal election), so **the definition of done slips, possibly past the federal election.**
+  - Edits stay on Django through `backend.` until then. AD is the last of doc 24's long chain (step 3c, about 12-16 weeks). Doc 24 Q2 now requires it before the federal election, so this no longer risks the federal election, but **the definition of done waits for all of step 3, and `backend.` stays until then.**
   - Issue list: C11 shrinks to the opt-out route, and C16 disappears. C6 and C8 lose the edit bucket and sweep, C10 loses the file and snapshot, C19 loses the snapshot, and C2 loses the edit message.
   - C26 splits: submit and opt-out endpoints are removed now, while the token-checked `retrieve`, `update_and_resubmit` and `backend.` stay until a new "direct edits" issue after AD.
 
-**Recommendation: (i).** It keeps part C's definition of done ahead of the federal election, which round 95 makes a must, and doesn't tie it to AD, which doc 24 marks not required. The work thrown away later is about three M issues. **If the direct design is chosen later, decide first whether the Pi's Postgres may face the internet between elections** (the first risk above). If not, direct edits work only during elections. Choose (ii) only if AD is clearly going to land before the federal election anyway.
+**Recommendation: (i).** It reaches part C's definition of done in step 2, months before AD, and removes `backend.` then rather than at the end of step 3. The work thrown away later is about three M issues. **If the direct design is chosen later, decide first whether the Pi's Postgres may face the internet between elections** (the first risk above). If not, direct edits work only during elections. Choose (ii) to avoid the throwaway work, accepting that `backend.` and Django's public edit routes stay until AD.
 
 **Container diagram (the alternative, once AD has landed):**
 

@@ -16,7 +16,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 - **The DigitalOcean VM** runs Django 4.2 on Python 3.10: admin, the public write routes and the health route on `backend.` (A23), RQ with two queues and workers (publishing; screenshots and the loader, A13), Redis, rq-dashboard, Selenium and Firefox for the map image, and crond for the daily heartbeat and pending-stall emails (`app/sausage/cron/`).
 - **Postgres** is on the AWS EC2 instance shared with Mapa, behind an IP allowlist. TLS is set by `DB_SSLMODE` (A18), `require` once both databases serve TLS (inputs §13).
 - **Email** is Mailgun; its webhook is on the admin host and stores events in `MailgunEvents`.
-- **Alerts** are the Cronitor checks (`elections.json`, `current_map_image/`, and the health route through `backend.`, round 160), the map image's three-failures alarm, and the AWS budget emails, all to the Discord channel (round 155).
+- **Alerts** are the Cronitor checks (`elections.json`, `current_map_image/`, and the health route through `backend.`, round 160), the map image's three-failures alarm, all to the Discord channel, and the AWS budget emails (round 155; the budget stays email only after NSW, SM5).
 - **Terraform** manages only what the project added (round 77). **Staging** runs on the Raspberry Pi through Cloudflare Tunnel, behind Access.
 
 ## 3. Order and scope
@@ -84,11 +84,12 @@ flowchart LR
   DR4 --> GATE
   Z --> GATE
   VP1 --> VP2["VP2 IPv6 pathfinder"]
-  VP2 --> JB10["JB10-JB12 management Lambda,<br/>Run command, schedules"]
-  VP2 --> JB5["JB5 publish trigger on SQS + sweep"]
+  DB6 --> VP2
   VP2 --> JB14["JB14 Discord through EventBridge (Q8)"]
+  JB14 --> JB10["JB10-JB12 management Lambda,<br/>Run command, schedules"]
+  JB14 --> JB5["JB5 publish trigger on SQS + sweep"]
   Z --> JB15["JB15 ingest Lambda"]
-  VP2 --> JB15
+  JB14 --> JB15
   JB1["JB1-JB2 Pillow renderer"] --> JB4["JB4 Pillow live, Selenium gone"]
   JB1 --> SM24["SM24 share card, electorate images"]
   JB7["JB7 measure a federal load"] --> JB8["JB8 loader on Lambda or Fargate"]
@@ -97,7 +98,6 @@ flowchart LR
   JB5 --> JB13
   JB8 --> JB13
   JB10 --> AD["AD1-AD9 admin in Lambda"]
-  JB14 --> AD
   AD --> AD10["AD10-AD11 retire the VM, imports"]
   AD10 --> GATE
   JB13 --> AD10
@@ -146,7 +146,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **SM2 (S, maintainer):** a Sentry alert rule on write-route 5xx spikes (round 155).
 - **SM3 (S, maintainer):** rotate the VM's IAM keys (round 150).
 - **SM4 (S):** the "pause submissions" switch: a pre-made, disabled Cloudflare rule in `infra/cloudflare` that blocks the write routes with a friendly message (round 110). Also used to pause writes for a database move (DB4); part C's same-origin write paths are added with doc 23's C9.
-- **SM5 (S):** the alarm path to Discord, with **no Lambda** (maintainer, 2026-12-23; replaces round 87's SNS → Lambda). It builds the **Discord API destination** (an EventBridge connection with a dummy key, the webhook URL in Secrets Manager, a DLQ) that JB14 later reuses (Q8). Then:
+- **SM5 (S):** the alarm path to Discord, with **no Lambda** (maintainer, 2026-12-23; replaces round 87's SNS → Lambda). It builds the **Discord API destination** (an EventBridge connection whose dummy key EventBridge keeps in Secrets Manager; the webhook URL is the destination's endpoint, in plain text in its settings and in Terraform state, so the state is treated as secret) that JB14 later reuses (Q8). One destination posts to one URL: if the stall pings (`DISCORD_WEBHOOK_URL_PENDING_STALLS_BOT`) and the alarms use different channels, JB14 adds a second destination. Then:
   - **CloudWatch alarms:** an EventBridge rule matches "CloudWatch Alarm State Change" into `ALARM` and posts a short message through an input transformer (alarm name, reason, time). Doc 23's C20 alarms use it with no extra wiring.
   - **Cost anomalies:** Cost Anomaly Detection sends "Anomaly Detected" events to EventBridge directly, in its home region (us-east-1), so a us-east-1 rule forwards them to the Sydney bus, and a rule there posts them.
   - **The budget stays email only** (maintainer, 2026-12-23; drops round 155's budget-to-Discord forwarder). AWS Budgets can't publish to EventBridge (only email and SNS; its only EventBridge events are CloudTrail API calls), and the cost anomaly alert already brings cost into Discord.
@@ -204,11 +204,11 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 
 ### 7.3 DB. Database hosting
 - **DB1 (S, maintainer):** send inputs §7 (Federal 2025 peak CPU, credits, connections, database size) and §13 (`ssl` on production and the Pi); confirm the VM has a stable IPv6 address (round 93 assumes it).
-- **DB2 (S, maintainer):** prepare the Pi's Postgres: the same or newer Postgres and PostGIS major versions as production, `ssl = on`, the router rule and `pg_hba.conf` allowing only the VM's IPv6 address and the laptop ops dashboard (which reads Postgres, round 160), backups confirmed. Any later rule for the VPC's range (VP2, or doc 23's direct-edits alternative) exposes the home Postgres to the internet: allow only the VPC's IPv6 `/56`, TLS required, `scram-sha-256`, least-privilege roles, Postgres kept patched.
+- **DB2 (S, maintainer):** prepare the Pi's Postgres: the same or newer Postgres and PostGIS major versions as production, `ssl = on`, the router rule and `pg_hba.conf` allowing only the VM's IPv6 address and the laptop ops dashboard (which reads Postgres, round 160), backups confirmed. **IPv6 through Docker:** Docker containers have no IPv6 by default and no compose file enables it, so turn on IPv6 for the VM's Django containers (or the VM can't reach the Pi); and on the Pi, run Postgres so it sees the caller's real address (on the host, or in Docker with host networking), since Docker's port forwarding shows Postgres the Docker gateway and `pg_hba.conf`'s allowlist would match nothing. Any later rule for the VPC's range (VP2, or doc 23's direct-edits alternative) exposes the home Postgres to the internet: allow only the VPC's IPv6 `/56`, TLS required, `scram-sha-256`, least-privilege roles, Postgres kept patched.
 - **DB3 (M):** `docs/runbooks/database-move.md`, both directions: pause writes, dump, restore, check row counts and `publish_status`, switch `DB_HOST`, resume; timings recorded; the rollback is pointing `DB_HOST` back at the untouched source.
 - **DB4 (S):** pausing writes for a move: SM4's rule plus a note to admins; with part C, stop ingest and let SQS hold submissions (14-day retention, doc 15 §6.6).
-- **DB5 (M, maintainer):** rehearsal 1, production EC2 → Pi, right after NSW once stats are final (Q6), timed; fix the runbook.
-- **DB6 (M):** the RDS instance in Terraform (`db.t4g.small` to start; Q1): PostGIS, TLS enforced, an allowlist (the VM, the Pi for moves, the ops dashboard, later the VPC's `/64`s), automated backups, created and destroyed by PR around each election.
+- **DB5 (M, maintainer):** rehearsal 1, production EC2 → Pi (after DB2's IPv6 checks pass from inside the VM's containers), right after NSW once stats are final (Q6), timed; fix the runbook.
+- **DB6 (M):** the RDS instance in Terraform (`db.t4g.small` to start; Q1): PostGIS, TLS enforced, a security group allowing the VM, the Pi for moves and the ops dashboard by IPv6 address, and later the VPC Lambdas by their security group, automated backups, created and destroyed by PR around each election.
 - **DB7 (M, maintainer):** rehearsal 2, Pi → the managed database, timed, then destroyed.
 - **DB8 (S, maintainer):** the federal move, Pi → managed, before the federal loader runs.
 - **DB9 (S, maintainer):** the move back a few weeks after polling day, once stats are final; destroy the managed database.
@@ -219,8 +219,8 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **UP2 (M, only if needed):** a faster GeoJSON build (doc 15 §13), if NSW's publish timings project a federal build over the 5-15 s target (doc 13 §6: SQL or incremental). Before the next federal election if needed.
 
 ### 7.5 VP. VPC foundation (Mapa's pattern)
-- **VP1 (M):** a dual-stack VPC with no NAT gateway, IPv6 subnets and a free gateway endpoint for S3, in Terraform (doc 15 §7.2). Required before DB6: the RDS instance lives in it (Q1).
-- **VP2 (S):** a pathfinder Lambda in the VPC that reaches the Pi's and the managed database over IPv6 with TLS, and the AWS dual-stack endpoints, before anything depends on it (doc 16 §3.1 checked AAAA records, not working paths). If [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) is chosen, it depends on this.
+- **VP1 (M):** a dual-stack VPC with no NAT gateway, IPv6 subnets, an **egress-only internet gateway** (free; without it nothing in the VPC reaches SES, EventBridge or the Pi) with a `::/0` route, and a free gateway endpoint for S3, in Terraform (doc 15 §7.2). VPC Lambdas set **IPv6 outbound on** (`ipv6_allowed_for_dual_stack`). The database's access is a security group inside the VPC. Required before DB6: the RDS instance lives in it (Q1).
+- **VP2 (S):** a pathfinder Lambda in the VPC that reaches the Pi's and the managed database over IPv6 with TLS, and the AWS dual-stack endpoints, before anything depends on it (doc 16 §3.1 checked AAAA records, not working paths). It tests with the real SDK clients and Django's timeouts (Python can try IPv4 addresses first and hang until a timeout), and also checks **Sentry's ingest host and the Google and Microsoft token endpoints (AD7)** for IPv6. If either is IPv4-only, admin, ingest and the loader would lose error reports or logins, and that has to be solved before JB and AD. Needs a managed database to test against: DB6, or DR3's throwaway copy. If [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) is chosen, it depends on this.
 
 ### 7.6 JB. Jobs off the VM
 - **JB1 (M):** port `getIconForNoms()` and `getDetailedIconsForNoms()` to Python, with a shared fixture test against the TypeScript (doc 14 §5).
@@ -236,7 +236,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **JB11 (S):** the "Run command" workflow: manual dispatch by the maintainer from the allowlist (rounds 85, 87).
 - **JB12 (S):** EventBridge schedules for JB9's command and JB5's sweep; remove crond and SM6's cron entry.
 - **JB13 (M):** remove Redis, the RQ workers, rq-dashboard, `django-rq`, their env vars, containers, CI services and entrypoint waits (doc 13 §5 step 6), once JB4, JB5 and JB8 are live.
-- **JB14 (S):** Discord for code in the VPC (Q8): Django's `discord.py` calls `PutEvents` over EventBridge's dual-stack endpoint, and a rule posts the event's `detail` unchanged through SM5's Discord API destination. Terraform plus a small change to the helper. Email needs nothing here: it already goes to SES (EM).
+- **JB14 (S):** Discord for code in the VPC (Q8), first of the JB items, since every VPC job pings or alerts through it: Django's `discord.py` calls `PutEvents` over EventBridge's dual-stack endpoint, and a rule posts the event's `detail` unchanged through SM5's Discord API destination. Terraform plus a small change to the helper. Email needs nothing here: it already goes to SES (EM).
 - **JB15 (M):** ingest as a VPC Lambda on an SQS event source (doc 16 §2 and row 8: the same `process_batch` core), replacing the VM's long-poll from doc 23's C17.
 
 ### 7.7 AD. Admin and retiring the VM
@@ -264,7 +264,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 ### 7.9 EM. Mailgun to SES (first in step 1)
 **Decided (maintainer, 2026-12-20; §9 Q8-Q9):** email moves to SES at the start of step 1, so SM7, SM18 and part C are built on it and nothing is built twice. This restores doc 15 §6.5 and round 85's plan. SES is dual-stack, so VPC code calls it directly. Request SES production access in step 0 (the NSW review week), since approval takes a few days.
 - **EM1 (S):** the SES identity, DKIM, SPF and DMARC records and a configuration set in Terraform, with **Virtual Deliverability Manager on** (per-message search over the last 30 days with each message's events and the receiving server's response; US$0.07 per 1,000 emails). It replaces Mailgun's log screen; it isn't a permanent record.
-- **EM2 (M):** sending through the one `send()` function, keeping the staging allowlist and timeouts (round 85), and the notifier.
+- **EM2 (M):** sending through the one `send()` function, with `ses:SendEmail` granted to the VM's IAM user (and staging's), keeping the staging allowlist and timeouts (round 85), and the notifier.
 - **EM3 (M):** the event log replacing `MailgunEvents`: the configuration set publishes every event type (send, delivery, bounce, complaint, open, click, reject, delivery delay, subscription) to EventBridge, and they land in our own table, **kept forever, as `MailgunEvents` is today** (maintainer, 2026-12-20). The route into the database is the issue's to settle (while the VM runs, and after). Old `MailgunEvents` rows stay.
 - **EM4 (S):** retire the Mailgun webhook and the Mailgun key, once EM2 has run through a submission cycle on staging.
 
