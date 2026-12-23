@@ -288,7 +288,7 @@ Doc 15's DynamoDB store and stateless links pre-filled from the published card w
     - `scram-sha-256` passwords;
     - the least-privilege role;
     - keep Postgres patched.
-  - **Or avoid it:** edits fail between elections and the Lambda reaches only the managed database, during elections.
+  - **Accepted (maintainer, 2026-12-23) for the VM's retirement anyway** (doc 24 Q2, §4 "Reaching the Pi"): admin, ingest and the other jobs in the VPC need the same rule, so this alternative adds no new exposure, only a public-facing caller of it.
 - **Database credentials in a public-facing Lambda: no worse than today.** Today Django on the VM faces the internet through `backend.` with the app's full database credentials, serving public routes alongside admin and sessions. The alternative exposes only the read and edit routes, under a narrower role, with no server to patch. The signature check before any query is the same as today's `StallEditingPermissions`. The blast radius is larger only compared with the decided S3 design, where public code holds no database credentials at all.
 - **A flood reaching the database:** limited by Cloudflare's rate-limit rule (5 per 10 s per IP) and the reserved concurrency. Requests over the cap get a 429, which the page shows as "try later".
 - **Edits fail during a database outage:** accepted. Submits still queue.
@@ -303,7 +303,7 @@ Doc 15's DynamoDB store and stateless links pre-filled from the published card w
   - Issue list: C11 shrinks to the opt-out route, and C16 disappears. C6 and C8 lose the edit bucket and sweep, C10 loses the file and snapshot, C19 loses the snapshot, and C2 loses the edit message.
   - C26 splits: submit and opt-out endpoints are removed now, while the token-checked `retrieve`, `update_and_resubmit` and `backend.` stay until a new "direct edits" issue after AD.
 
-**Recommendation: (i).** It reaches part C's definition of done in step 2, months before AD, and removes `backend.` then rather than at the end of step 3. The work thrown away later is about three M issues. **If the direct design is chosen later, decide first whether the Pi's Postgres may face the internet between elections** (the first risk above). If not, direct edits work only during elections. Choose (ii) to avoid the throwaway work, accepting that `backend.` and Django's public edit routes stay until AD.
+**Recommendation: (i).** It reaches part C's definition of done in step 2, months before AD, and removes `backend.` then rather than at the end of step 3. The work thrown away later is about three M issues. The Pi's Postgres facing the VPC between elections is already accepted for the VM's retirement (doc 24 §4). Choose (ii) to avoid the throwaway work, accepting that `backend.` and Django's public edit routes stay until AD.
 
 **Container diagram (the alternative, once AD has landed):**
 
