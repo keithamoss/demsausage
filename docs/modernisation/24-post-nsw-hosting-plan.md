@@ -57,20 +57,20 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 
 | # | Workstream | Needs | Before the next federal election? |
 |---|---|---|---|
-| SM | Small post-NSW items (§7.1) | none (SM24 waits for the Pillow renderer) | Not required; done first by agreement |
-| Z | Zero direct public reliance on the VM: A2, A8, part C (doc 23), Z items | SM finished | **Must** (round 95) |
+| SM | Small post-NSW items (§7.1) | none (SM24 waits for the Pillow renderer) | SM1-SM15 first, by agreement; SM16-SM23 are optional and come last (maintainer, 2026-12-24) |
+| Z | Zero direct public reliance on the VM: A2, A8, part C (doc 23), Z items | SM1-SM15 finished | **Must** (round 95) |
 | DB | Database hosting and the move runbook | Inputs; VP1 before DB6 | **Must** (round 95) |
 | UP | Django 5.2; a faster GeoJSON build if needed | none | **Must** in sequence (step 3b, Q5) |
 | VP | VPC foundation and the IPv6 pathfinder | none | VP1 **must** (RDS lives in it) |
 | JB | Jobs off the VM: map images, publish trigger, ingest, loader, cron, the email and Discord sender | VP; Z (ingest) | **Must** (Q2) |
 | AD | Admin to Lambda, retire the VM, Terraform imports | Z, JB, VP | **Must** (Q2) |
-| LS | Map and points load speed (round 99) | SM's Playwright and contract help | No; last |
+| LS | Map and points load speed (round 99) | SM15 (Playwright) and SM17 (contract) help | No; last |
 | EM | Mailgun to SES (Q8-Q9) | none | Yes; first in step 1 |
 | DR | Rehearsals and drills (§8) | DB, Z | DR1-DR4, **must** |
 
 ```mermaid
 flowchart LR
-  SM["SM small items"] --> Z["Z zero public reliance, except edits and opt-outs:<br/>A2, A8, part C stage 1 (doc 23), Z1-Z3"]
+  SM["SM1-SM15 small items"] --> Z["Z zero public reliance, except edits and opt-outs:<br/>A2, A8, part C stage 1 (doc 23), Z1-Z3"]
   DB1["DB1-DB4 inputs, Pi, runbook"] --> DB5["DB5 rehearsal: EC2 to Pi"]
   DB5 --> DB7["DB7 rehearsal: Pi to managed"]
   VP1["VP1 dual-stack VPC, no NAT"] --> DB6["DB6 managed database"]
@@ -103,7 +103,8 @@ flowchart LR
   AD10 --> GATE
   JB13 --> AD10
   JB15 --> AD10
-  AD10 -. order .-> LS["LS load speed"]
+  AD10 -. order .-> LATER["SM16-SM23 optional items"]
+  LATER -. order .-> LS["LS load speed"]
 ```
 
 Solid arrows are hard dependencies. Dotted ones are the maintainer's order (§3), not a dependency.
@@ -116,15 +117,15 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 |---|---|---|
 | **0. NSW review week** (the week after polling day) | Post-NSW review (doc 20 M14). The maintainer answers §9. First issue batch created. DB1 inputs sent. | 1 week |
 | **0b. First Pi move** (right after NSW, once stats are final; alongside step 1, mostly the maintainer's time) | DB2, DB3 (the runbook, one PR), DB5: production EC2 → Pi, timed, as the first rehearsal (Q6). | 1 PR plus the maintainer's console time |
-| **1. Small block (§7.1)** | First EM1-EM4, Mailgun to SES (§7.9; production access requested in step 0). Then, in its order: guardrails and alarms, clean-up, tests and contracts, site features. SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 9 weeks (about 2 + 1 + 3 + 3) |
+| **1. Small block (§7.1)** | First EM1-EM4, Mailgun to SES (§7.9; production access requested in step 0). Then SM1-SM15: guardrails and alarms, clean-up, and the Playwright tests. The optional items (SM16-SM23) wait for step 4, so they don't delay the must-dos (maintainer, 2026-12-24). SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 4 weeks (about 2 + 1 + 1) |
 | **2. Zero public reliance (§7.2)** | A2 and A8, then stage 1 of part C in doc 23's order (to C26); Z2; then Z3. Editing a stall and opting out stay on `backend.` until step 3c. Doc 23 suggests going live when no election is accepting submissions. | About 5-8 weeks (doc 23's 18 stage 1 issues plus A2 and A8, about 20 PRs) |
 | **3a. Database hosting (§7.3)** | DB4, DR3 (sets the size), VP1, DB6, DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
 | **3b. Django 5.2 (§7.4)** | UP1. | About 2-3 weeks |
 | **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD, then edits and opt-outs off the VM (doc 23 C27-C28, Z4) before AD10; SM24 once JB2 is in. The admin host never moves during a campaign. | About 12-16 weeks |
 | **Gate: ready for the next federal election** | The list below. | |
-| **4. Last** | LS load speed (§7.8). | About 4 weeks |
+| **4. Last** | SM16-SM23, the optional items (§7.1), then LS load speed (§7.8). | About 9 weeks (about 5 + 4) |
 
-**In all,** steps 1-3c are roughly 32-41 weeks of reviews after the review week (about 9 + 6-9 + 3-4 + 2-3 + 12-16).
+**In all,** steps 1-3c are roughly 26-35 weeks of reviews after the review week (about 4 + 5-8 + 3-4 + 2-3 + 12-16), so about October to December 2027.
 
 **When the next federal election is called:** a code freeze from that day, fixes only, with loading and publishing fixes exempt (Q10), DB8 (the move to the managed database before the loader runs), and the polling-day change freeze as for NSW (round 37). After it: DB9 (back to the Pi once stats are final; destroy the managed database). If it's called before the gate, the NSW baseline (Django through `backend.`) still works, Z and DB jump the queue, and the VM chain pauses at a stable point: the admin host doesn't move during the campaign, so the VM serves that election.
 
@@ -140,7 +141,7 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 
 One line each. Sizes: **S** under a day of agent work plus a short review; **M** a few days; **L** a week or more, or several PRs. "Maintainer" marks console, home-network or account steps agents can't do (round 119).
 
-### 7.1 SM. Small post-NSW items (first block, smallest and most useful first)
+### 7.1 SM. Small post-NSW items (SM1-SM15 in step 1, SM16-SM23 in step 4)
 
 **Guardrails and alarms**
 - **SM1 (S, maintainer):** protect the `staging` branch (round 119).
@@ -163,19 +164,19 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **SM13 (S):** Dependabot auto-merge only with the safe `on: pull_request` pattern, if wanted (round 114). Dependabot already keeps GitHub Actions current, and there's no Dependabot for Terraform (maintainer, 2026-12-06, superseding round 152; doc 20).
 - **SM14 (S):** enforce the CSP after a clean report-only period (SM9).
 
-**Tests and contracts**
+**Tests**
 - **SM15 (M):** Playwright automation for the read path (round 112), run against staging after each deploy.
+
+**Optional, in step 4 (maintainer, 2026-12-24)**
 - **SM16 (M):** the accessibility check (round 82), with fixes as separate small PRs.
 - **SM17 (M):** the generated file-shape contract (round 127): Python models (for example pydantic) generating the site's TypeScript types for the published files.
 - **SM18 (M):** email events per stall in admin (doc 15 §13), from EM3's SES event table.
-
-**Site features**
 - **SM19 (M):** the documented open-data feed (doc 15 §13): document the published files and the compat routes as a supported feed.
 - **SM20 (M):** how open tabs and embeds pick up new data (reload-only for NSW; doc 15 §13), for example re-reading `elections.json` on focus.
 - **SM21 (M):** OpenFreeMap as a fallback base map (round 100, doc 17).
 - **SM22 (M):** offline support: a service worker caching the app shell and the last points file (doc 15 §13).
 - **SM23 (L):** content-hashed card files with stable chunks (rounds 83, 131).
-- **SM24 (M, then L):** the per-election share card, then electorate map images. Both need the Pillow renderer (JB1-JB2); electorate images also need current boundaries (doc 11). The one small item not in the block: it moves to step 3c, after JB2.
+- **SM24 (M, then L):** the per-election share card, then electorate map images. Both need the Pillow renderer (JB1-JB2); electorate images also need current boundaries (doc 11). It goes in step 3c, after JB2.
 
 ### 7.2 Z. Zero direct public reliance on the VM
 
