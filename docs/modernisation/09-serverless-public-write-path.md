@@ -1,5 +1,7 @@
 # 09. Serverless public write path (plan)
 
+> Decisions made since this was written (provider still open, ingest via the VM or an IPv6 Lambda, PII stripped after ingest, Postgres/store sync, link expiry, email logging parity) are in [15-serverless-public-site.md](15-serverless-public-site.md), which takes precedence.
+
 Goal: during an election the public site (reads and stall submissions) works with Django, Postgres, Redis and the RQ worker all down. Django and Postgres remain the admin system of record.
 
 ## 1. What must be replaced

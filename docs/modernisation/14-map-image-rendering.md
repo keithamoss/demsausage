@@ -2,6 +2,8 @@
 
 Status: design. Nothing is built. Researched on 2026-11-29 from the code here and from Mapbox's API docs and pricing pages.
 
+> For NSW 2027 the serverless public site design in [15-serverless-public-site.md](15-serverless-public-site.md) changes the sequencing: Selenium stays (in its own job) for NSW, and this render, plus electorate views, comes after. Per-booth images are dropped. See its sections 5 and 12, which take precedence.
+
 ## 1. Decision
 - Replace the Selenium and Firefox screenshot with a server-side render: a **cached basemap image** per view, with **booth icons drawn on top by Pillow** from the database.
 - Icons follow the same rules as the live map: the simple icon at national zoom, and detailed icons in zoomed-in views.

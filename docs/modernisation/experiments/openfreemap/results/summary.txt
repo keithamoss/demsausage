@@ -1,0 +1,9 @@
+runs: none 20 ok / 0 errors; ofm 20 ok / 0 errors
+today, no base map, points ready: median 8180 ms; pass mark +409 ms
+bgview, no base map, points ready: median 7463 ms (n=10), vs today -717 ms [95% -781 to -659] pass
+today + OFM, points ready: median 8662 ms (n=10), vs today +482 ms [95% +413 to +560] fail
+bgview + OFM, points ready: median 7695 ms (n=10), vs today -485 ms [95% -528 to -398] pass
+today + OFM, base map rendercomplete: median 11417 ms (n=10), vs today +3238 ms [95% +3157 to +3335] fail
+bgview + OFM, base map rendercomplete: median 12034 ms (n=10), vs today +3854 ms [95% +3779 to +3931] fail
+bgview + OFM, both done (max): median 12034 ms (n=10), vs today +3854 ms [95% +3779 to +3931] fail
+bytes per load (to points ready, and base map when on), bgview: none 735 KB, ofm 1365 KB
