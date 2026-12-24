@@ -23,7 +23,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 
 **The maintainer's order** (relayed by the coordinating session, 2026-12-06; not yet in the decision log):
 1. **The small post-NSW items first,** as one block, smallest and most useful first, finished before the next step starts.
-2. **Major item 1: the public site has zero direct reliance on the VM.** No request from the public site, an embed or a link in a public email reaches Django or the VM. Part C (doc 23) is most of it (§7.2).
+2. **Major item 1: the public site has zero direct reliance on the VM.** No request from the public site, an embed or a link in a public email reaches Django or the VM. Part C (doc 23) is most of it (§7.2). **Done in two stages** (maintainer, 2026-12-24): everything except editing a stall in step 2, and editing in step 3c, once Django runs in Lambda.
 3. **The other major items:** database hosting, Django 5.2, then retiring the VM.
 4. **At the very end:** map and points load speed (round 99).
 
@@ -70,7 +70,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 
 ```mermaid
 flowchart LR
-  SM["SM small items"] --> Z["Z zero public reliance:<br/>A2, A8, part C (doc 23), Z1-Z3"]
+  SM["SM small items"] --> Z["Z zero public reliance, except edits:<br/>A2, A8, part C stage 1 (doc 23), Z1-Z3"]
   DB1["DB1-DB4 inputs, Pi, runbook"] --> DB5["DB5 rehearsal: EC2 to Pi"]
   DB5 --> DB7["DB7 rehearsal: Pi to managed"]
   VP1["VP1 dual-stack VPC, no NAT"] --> DB6["DB6 managed database"]
@@ -98,7 +98,8 @@ flowchart LR
   JB5 --> JB13
   JB8 --> JB13
   JB10 --> AD["AD1-AD9 admin in Lambda"]
-  AD --> AD10["AD10-AD11 retire the VM, imports"]
+  AD --> ED["Edits off the VM:<br/>doc 23 C27-C28, Z4"]
+  ED --> AD10["AD10-AD11 retire the VM, imports"]
   AD10 --> GATE
   JB13 --> AD10
   JB15 --> AD10
@@ -116,10 +117,10 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 | **0. NSW review week** (the week after polling day) | Post-NSW review (doc 20 M14). The maintainer answers §9. First issue batch created. DB1 inputs sent. | 1 week |
 | **0b. First Pi move** (right after NSW, once stats are final; alongside step 1, mostly the maintainer's time) | DB2, DB3 (the runbook, one PR), DB5: production EC2 → Pi, timed, as the first rehearsal (Q6). | 1 PR plus the maintainer's console time |
 | **1. Small block (§7.1)** | First EM1-EM4, Mailgun to SES (§7.9; production access requested in step 0). Then, in its order: guardrails and alarms, clean-up, tests and contracts, site features. SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 9 weeks (about 2 + 1 + 3 + 3) |
-| **2. Zero public reliance (§7.2)** | A2 and A8, then part C in doc 23's order; Z2 before doc 23's C26; then Z3. Doc 23 suggests going live when no election is accepting submissions. | About 6-9 weeks (doc 23's 24 issues plus A2 and A8, about 26 PRs) |
+| **2. Zero public reliance (§7.2)** | A2 and A8, then stage 1 of part C in doc 23's order (to C26); Z2; then Z3. Editing a stall stays on `backend.` until step 3c. Doc 23 suggests going live when no election is accepting submissions. | About 5-8 weeks (doc 23's 19 stage 1 issues plus A2 and A8, about 21 PRs) |
 | **3a. Database hosting (§7.3)** | DB4, DR3 (sets the size), VP1, DB6, DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
 | **3b. Django 5.2 (§7.4)** | UP1. | About 2-3 weeks |
-| **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD; SM24 once JB2 is in. The admin host never moves during a campaign. | About 12-16 weeks |
+| **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD, then edits off the VM (doc 23 C27-C28, Z4) before AD10; SM24 once JB2 is in. The admin host never moves during a campaign. | About 12-16 weeks |
 | **Gate: ready for the next federal election** | The list below. | |
 | **4. Last** | LS load speed (§7.8). | About 4 weeks |
 
@@ -128,7 +129,7 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 **When the next federal election is called:** a code freeze from that day, fixes only, with loading and publishing fixes exempt (Q10), DB8 (the move to the managed database before the loader runs), and the polling-day change freeze as for NSW (round 37). After it: DB9 (back to the Pi once stats are final; destroy the managed database). If it's called before the gate, the NSW baseline (Django through `backend.`) still works, Z and DB jump the queue, and the VM chain pauses at a stable point: the admin host doesn't move during the campaign, so the VM serves that election.
 
 **Gate: ready for the next federal election:**
-- zero public reliance done: part C live on production per doc 23's go-live, with its alarms, and Z3's check passed;
+- zero public reliance done: both stages of part C live on production (doc 23 C25 and C28), with its alarms, and Z4's check passed;
 - A2 on staging and production;
 - the move runbook rehearsed in both directions (DB5, DB7) and the managed database sized from DR3;
 - the failure drill (DR2) and the federal dress rehearsal (DR4) done on staging, and the runbooks fixed;
@@ -178,34 +179,37 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 
 ### 7.2 Z. Zero direct public reliance on the VM
 
-**Definition of done:** no request from the public site, an embed or a link in a public email reaches Django or the VM. Checked by Z3.
+**Definition of done:** no request from the public site, an embed or a link in a public email reaches Django on the VM. Submits, opt-outs and everything else get there in step 2 (checked by Z3); editing a stall gets there in step 3c, in a Lambda connected to the database (doc 23 C27-C28; checked by Z4).
+
+**Until then, if the VM or database is down,** submits and opt-outs queue, and people can't edit a stall they've already submitted. After step 3c only the database matters for edits (maintainer, 2026-12-24).
 
 **Audit of `claude/nsw-trial`: what still reaches the VM after NSW**
 
 | Public request | After NSW | Removed by |
 |---|---|---|
 | Stall submit, `POST /api/0.1/stalls/` | `backend.` → Django | Part C's submit function (doc 23 C10, C18) |
-| The edit page loading a stall, `GET /api/0.1/stalls/{id}/` | `backend.` → Django | Read function (C11, C19) |
-| Edit, `…/update_and_resubmit/` | `backend.` → Django | Edit function and the site's call (C12, C18, C19) |
+| The edit page loading a stall, `GET /api/0.1/stalls/{id}/` | `backend.` → Django | The edit Lambda (C27), in step 3c. Until then it stays, with new links (C11, C19) |
+| Edit, `…/update_and_resubmit/` | `backend.` → Django | The edit Lambda (C27), in step 3c |
 | Opt-out links in emails, `backend.`'s `/api/0.1/mail/opt_out/` | Straight to Django | Opt-out function and the `/opt-out/{ulid}` page (C13, C19). Links already sent stop working (doc 23 Q10) |
-| Edit links already emailed | The site's edit page, then the `GET` above | They break when part C lands (doc 15 §6.4, accepted) |
+| Edit links already emailed | The site's edit page, then the `GET` above | They break when `backend.` goes (C28; doc 15 §6.4, accepted) |
 | Map images and `og:image` (`/api/0.1/map_image/…`, `current_map_image/`) | S3, through the CloudFront Function's keys (A24) | Nothing to do: no request reaches the VM |
 | Compat copies, stats, election lists, the embed (an iframe of the site) | S3 | Nothing to do |
 | The health check, `backend.`'s `/api/0.1/health/` | Cronitor, not the public; but it uses `backend.` | Moved before `backend.` goes (Z2) |
 | The Mailgun webhook | Mailgun → the admin host, not public | Not in scope (email) |
 
-**Still on the VM indirectly, and acceptable for this milestone:** publishing and its freshness (RQ), map image rendering (Selenium), ingest from SQS, approval and decline emails, the Discord pending pings, the daily cron emails, and admin. If the VM is down, the public site keeps working, submissions queue, and the map catches up when it's back.
+**Still on the VM indirectly, and acceptable for this milestone:** publishing and its freshness (RQ), map image rendering (Selenium), ingest from SQS, approval and decline emails, the Discord pending pings, the daily cron emails, and admin. If the VM is down, the public site keeps working, submissions queue (edits fail until step 3c), and the map catches up when it's back.
 
 **Items:**
-- **Z1:** A2 (Python 3.12, M) and A8 (stall ULIDs), then part C, all in doc 23's order (C1-C26).
-- **Z2 (S):** move the health check off `backend.` before doc 23's C26 removes it: serve `/api/0.1/health/` on the admin host and repoint the Cronitor check (Q11, decided).
-- **Z3 (S):** the zero-reliance check: the production build references no `backend.` URL; a staging run with the VM stopped passes every public flow (map, cards, permalinks, embed, submit, edit, opt-out); a week of the VM's nginx logs shows no public-site requests.
+- **Z1:** A2 (Python 3.12, M) and A8 (stall ULIDs), then part C's stage 1, all in doc 23's order (C1-C26).
+- **Z2 (S):** move the health check off `backend.` before doc 23's C28 removes it: serve `/api/0.1/health/` on the admin host and repoint the Cronitor check (Q11, decided).
+- **Z3 (S):** the stage 1 check: a staging run with the VM stopped passes every public flow except editing a stall (map, cards, permalinks, embed, submit, opt-out), and the edit page says editing is unavailable; a week of the VM's nginx logs shows only edit-page and health-check requests from the public side.
+- **Z4 (S), in step 3c after doc 23's C28:** the zero-reliance check: the production build references no `backend.` URL; the same staging run passes, editing included; a week of the VM's nginx logs shows no public-site requests. Before AD10.
 
 ### 7.3 DB. Database hosting
 - **DB1 (S, maintainer):** send inputs §7 (Federal 2025 peak CPU, credits, connections, database size) and §13 (`ssl` on production and the Pi); confirm the VM has a stable IPv6 address (round 93 assumes it).
 - **DB2 (S, maintainer):** prepare the Pi's Postgres: the same or newer Postgres and PostGIS major versions as production, `ssl = on`, the router rule and `pg_hba.conf` allowing only the VM's IPv6 address and the laptop ops dashboard (which reads Postgres, round 160), backups confirmed. **IPv6 through Docker:** Docker containers have no IPv6 by default and no compose file enables it, so turn on IPv6 for the VM's Django containers (or the VM can't reach the Pi); and on the Pi, **Postgres stays in Docker with host networking** (`network_mode: host`; maintainer, 2026-12-23). With a default IPv4-only bridge network, Docker maps the host's IPv6 ports to the container through its userland proxy, so Postgres would see the Docker gateway, not the caller, and `pg_hba.conf`'s allowlist would match nothing. Host networking has no NAT and no userland proxy, so Postgres sees real addresses. It also lets the Pi's own firewall (ufw or nftables) work as a second filter behind the router rule, because Docker-published ports bypass ufw and host networking publishes none. With it, `ports:` is ignored: set `listen_addresses` in `postgresql.conf` to the Pi's public IPv6 address and localhost, and anything else in the same compose file (backups) connects through localhost, not the service name. ([Docker: port publishing](https://github.com/docker/docs/blob/main/content/manuals/engine/network/port-publishing.md), [host network](https://github.com/docker/docs/blob/main/content/manuals/engine/network/drivers/host.md), [Docker and ufw](https://github.com/docker/docs/blob/main/content/manuals/engine/network/packet-filtering-firewalls.md), checked 2026-12-23.) **Test before DB5:** run Docker's `traefik/whoami` test container on the Pi with host networking on a spare port, open that port briefly in the router and the Pi's firewall, and connect to it from inside the VM's Django container and from one other outside IPv6 host; each must report its own IPv6 address, not a Docker gateway. Then close the port, and repeat the check against Postgres itself with `SELECT inet_client_addr();` from the VM's container. The later rule for the VPC's range (VP2; accepted by the maintainer, 2026-12-23) exposes the home Postgres to the internet: allow only the VPC's IPv6 `/56`, TLS required, `scram-sha-256`, least-privilege roles, Postgres kept patched.
 - **DB3 (M):** `docs/runbooks/database-move.md`, both directions: pause writes, dump, restore, check row counts and `publish_status`, switch `DB_HOST`, resume; timings recorded; the rollback is pointing `DB_HOST` back at the untouched source.
-- **DB4 (S):** pausing writes for a move: SM4's rule plus a note to admins; with part C, stop ingest and let SQS hold submissions (14-day retention, doc 15 §6.6).
+- **DB4 (S):** pausing writes for a move: SM4's rule plus a note to admins; with part C, stop ingest and let SQS hold submissions (14-day retention, doc 15 §6.6), and block only the edit path with SM4's rule.
 - **DB5 (M, maintainer):** rehearsal 1, production EC2 → Pi (after DB2's IPv6 checks pass from inside the VM's containers), right after NSW once stats are final (Q6), timed; fix the runbook.
 - **DB6 (M):** the RDS instance in Terraform (`db.t4g.small` to start; Q1): PostGIS, TLS enforced, a security group allowing the VM, the Pi for moves and the ops dashboard by IPv6 address, and later the VPC Lambdas by their security group, automated backups, created and destroyed by PR around each election.
 - **DB7 (M, maintainer):** rehearsal 2, Pi → the managed database, timed, then destroyed.
@@ -219,7 +223,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 
 ### 7.5 VP. VPC foundation (Mapa's pattern)
 - **VP1 (M):** a dual-stack VPC with no NAT gateway, IPv6 subnets, an **egress-only internet gateway** (free; without it nothing in the VPC reaches SES, EventBridge or the Pi) with a `::/0` route, and a free gateway endpoint for S3, in Terraform (doc 15 §7.2). VPC Lambdas set **IPv6 outbound on** (`ipv6_allowed_for_dual_stack`). The database's access is a security group inside the VPC. Required before DB6: the RDS instance lives in it (Q1).
-- **VP2 (S):** a pathfinder Lambda in the VPC that reaches the Pi's and the managed database over IPv6 with TLS, and the AWS dual-stack endpoints, before anything depends on it (doc 16 §3.1 checked AAAA records, not working paths). It tests with the real SDK clients and Django's timeouts (Python can try IPv4 addresses first and hang until a timeout), and also connects to **Sentry's ingest host (the exact one in the DSN) and the Google and Microsoft login endpoints (AD7)** over IPv6. DNS checked 2026-12-23: all have AAAA records (Sentry's `o<org>.ingest.sentry.io` and its `.us.`/`.de.` forms; Google's `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`; Microsoft's `login.microsoftonline.com`, `login.windows.net`, `graph.microsoft.com`), so this is a confirmation, not an open risk. Those are the VPC code's only outbound hosts besides AWS (checked in the Django code on `claude/nsw-trial`): logins use only the Google and Azure AD backends, the Twitter and Facebook settings are unused, Mailgun and Discord are replaced by SES and EventBridge (Q8), and Selenium's `webdriver.py` goes with JB4. Needs a managed database to test against: DB6, or DR3's throwaway copy. If [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) is chosen, it depends on this.
+- **VP2 (S):** a pathfinder Lambda in the VPC that reaches the Pi's and the managed database over IPv6 with TLS, and the AWS dual-stack endpoints, before anything depends on it (doc 16 §3.1 checked AAAA records, not working paths). It tests with the real SDK clients and Django's timeouts (Python can try IPv4 addresses first and hang until a timeout), and also connects to **Sentry's ingest host (the exact one in the DSN) and the Google and Microsoft login endpoints (AD7)** over IPv6. DNS checked 2026-12-23: all have AAAA records (Sentry's `o<org>.ingest.sentry.io` and its `.us.`/`.de.` forms; Google's `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`; Microsoft's `login.microsoftonline.com`, `login.windows.net`, `graph.microsoft.com`), so this is a confirmation, not an open risk. With Turnstile (below), those are the VPC code's only outbound hosts besides AWS (checked in the Django code on `claude/nsw-trial`): logins use only the Google and Azure AD backends, the Twitter and Facebook settings are unused, Mailgun and Discord are replaced by SES and EventBridge (Q8), and Selenium's `webdriver.py` goes with JB4. Needs a managed database to test against: DB6, or DR3's throwaway copy. Also test Turnstile's `challenges.cloudflare.com` (has AAAA records, checked 2026-12-24): the edit Lambda ([doc 23 C27](23-part-c-issues-draft.md#c27-the-edit-lambda)) calls it from the VPC.
 
 ### 7.6 JB. Jobs off the VM
 - **JB1 (M):** port `getIconForNoms()` and `getDetailedIconsForNoms()` to Python, with a shared fixture test against the TypeScript (doc 14 §5).
@@ -241,14 +245,14 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 ### 7.7 AD. Admin and retiring the VM
 - **AD1 (M):** Django settings for Lambda: WhiteNoise for static files, logs to stdout, a read-only filesystem, host handling behind CloudFront (doc 16 §2, §5).
 - **AD2 (M):** the Lambda image for Django, built in CI and kept in ECR (round 79). Recommended: one image for admin and the management Lambda, with GDAL/GEOS and the Lambda Web Adapter (doc 16 row 14).
-- **AD3 (M):** the admin Lambda in the VPC with reserved concurrency of about 10, on a function URL behind CloudFront with the Cloudflare secret header and no OAC, the same front door as part C (Q4). [doc 23's alternative of direct edits through a database-connected Lambda](23-part-c-issues-draft.md#alternative-direct-edits-through-a-database-connected-lambda-for-decision-at-implementation) would depend on this pattern (the VPC, IPv6 to the database).
+- **AD3 (M):** the admin Lambda in the VPC with reserved concurrency of about 10, on a function URL behind CloudFront with the Cloudflare secret header and no OAC, the same front door as part C (Q4). The edit Lambda ([doc 23 C27](23-part-c-issues-draft.md#c27-the-edit-lambda)) follows this pattern and comes after it.
 - **AD4 (M):** the admin SPA on S3 and CloudFront through the static-site module, with `/api/*` on the same host so cookies and CSRF are unchanged (doc 16 §2).
 - **AD5 (S):** check the federal CSV export against Lambda's limits (AWS Lambda quotas: 6 MB each for a buffered request and response, about 4.5 MB effective for base64 binaries; streamed responses up to 200 MB, the first 6 MB uncapped, then 2 MB/s); for big files, write to S3 and redirect to a signed link (Q4).
 - **AD6 (S):** migrations through the management Lambda in the deploy workflow.
 - **AD7 (S):** login callbacks (Google, and Microsoft if A19 kept it) on the new admin origin, checked on staging.
 - **AD8 (M):** staging admin on Lambda against staging's database on the Pi; the admin-host flip rehearsed and timed on staging (DR5).
 - **AD9 (S):** flip the production admin host, never during a campaign (Q2); the VM stays up a week as the fallback.
-- **AD10 (M):** retire the VM: copy its remaining nginx logs to the log bucket; remove its nginx config, deploy workflows and IAM user; destroy the droplet.
+- **AD10 (M):** retire the VM, after doc 23's C28 and Z4: copy its remaining nginx logs to the log bucket; remove its nginx config, deploy workflows and IAM user; destroy the droplet.
 - **AD11 (S):** import Cloudflare's remaining settings into Terraform (Q7). The VM and the database EC2 aren't imported.
 
 ### 7.8 LS. Map and points load speed (round 99, last)
@@ -286,7 +290,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 
 **Rehearsals and drills:**
 - **DR1, database moves:** DB5 (EC2 → Pi) and DB7 (Pi → managed), each timed, the runbook fixed after each. The federal move (DB8) is the third run.
-- **DR2, failure drill with part C on staging** (round 103, after SM10): stop staging's Django, then its database: reads keep serving, submissions queue in SQS, part C's alarms and the health check fire in Discord, and everything catches up when it's back. Repeat with the Pi offline.
+- **DR2, failure drill with part C on staging** (round 103, after SM10): stop staging's Django, then its database: reads keep serving, submissions queue in SQS, the edit page says editing is unavailable, part C's alarms and the health check fire in Discord, and everything catches up when it's back. Repeat with the Pi offline.
 - **DR3, sizing load test:** a federal-size load on a temporary production-sized clone with synthetic data (rounds 104, 140), in its own throwaway managed database of the chosen tier. Sets DB6's size.
 - **DR4, federal dress rehearsal on staging:** as NSW's M11: a `synthetic_federal` load, publishing under load, the runbooks used and fixed.
 - **DR5, admin flip rehearsal on staging** (with AD8), before production.

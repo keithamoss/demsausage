@@ -536,7 +536,7 @@ Both S3-served Cronitor checks keep passing during a VM outage, and the map imag
 
 ## 7. Container diagram for Democracy Sausage, part C landed (the VM still running)
 
-Scope: inside Democracy Sausage once part C, the serverless write path, lands (doc 23, decided 6 Dec 2026). One stalls function sits behind the site's own CloudFront distribution at `/api/stalls/*`. It keeps each stall's current details in a private edit bucket and queues every submit, edit and opt-out for Django to pull. Public submissions survive a VM outage: they queue durably and Django ingests them when it's back. Between elections the database lives on the maintainer's Raspberry Pi (doc 24 step 0b); RDS for election periods comes later, in doc 24's step 3a (DB6), so an election before then still uses the EC2 database. Email has already moved from Mailgun to SES at the start of doc 24's step 1 (Q8-Q9), and alarms reach Discord through EventBridge with no Lambda (doc 24 SM5); SES events reach Django's webhook the same way (EM3). The health check has moved from `backend.` to the admin host (doc 24 Q11).
+Scope: inside Democracy Sausage once part C, the serverless write path, lands (doc 23 stage 1). One stalls function sits behind the site's own CloudFront distribution at `/api/stalls/*`. It queues every submit and opt-out for Django to pull, so they survive a VM outage: Django ingests them when it's back. Reading and editing a stall already submitted still go to Django on the VM through `backend.`, so they stop if the VM or database is down (maintainer, 2026-12-24); they move to a Lambda in the next stage. Between elections the database lives on the maintainer's Raspberry Pi (doc 24 step 0b); RDS for election periods comes later, in doc 24's step 3a (DB6), so an election before then still uses the EC2 database. Email has already moved from Mailgun to SES at the start of doc 24's step 1 (Q8-Q9), and alarms reach Discord through EventBridge with no Lambda (doc 24 SM5); SES events reach Django's webhook the same way (EM3). The health check has moved from `backend.` to the admin host (doc 24 Q11).
 
 ```mermaid
 ---
@@ -551,11 +551,10 @@ flowchart TB
     WEB("<b>Public site</b><br/>[Container: React SPA]"):::container
     EDGE("<b>Edge</b><br/>[Container: CloudFront + Function]<br/><br/>Adds an /api/stalls/* behaviour<br/>(no Function on it)<br/><i>★ changed in this stage</i>"):::changed
     FILES[("<b>Published files</b><br/>[Container: S3]")]:::container
-    FN("<b>Stalls function</b><br/>[Container: Python Lambda, function URL]<br/><br/>Submit (sends the confirmation email),<br/>read, edit, opt-out<br/><i>★ changed in this stage</i>"):::changed
-    EB[("<b>Edit files</b><br/>[Container: private S3 bucket]<br/><br/>Current details by ULID,<br/>no email or IP; versioned<br/><i>★ changed in this stage</i>")]:::changed
+    FN("<b>Stalls function</b><br/>[Container: Python Lambda, function URL]<br/><br/>Submit (sends the confirmation email),<br/>opt-out<br/><i>★ changed in this stage</i>"):::changed
     SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]<br/><i>★ changed in this stage</i>")]:::changed
     ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
-    API("<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API; ingests from SQS<br/><i>★ changed in this stage</i>"):::changed
+    API("<b>API</b><br/>[Container: Django on the VM]<br/><br/>Admin API, public stall edits;<br/>ingests from SQS<br/><i>★ changed in this stage</i>"):::changed
     W("<b>Worker</b><br/>[Container: RQ on the VM]<br/><br/>Publish, screenshots, loader"):::container
     DB[("<b>Database</b><br/>[Container: Postgres on the Pi between elections;<br/>EC2, then RDS from step 3a, in elections]<br/><i>★ changed in this stage</i>")]:::changed
     EVB("<b>EventBridge rules</b><br/>[Container: EventBridge + API destination]<br/><br/>CloudWatch alarms to Discord;<br/>SES events to Django's webhook<br/><i>★ changed in this stage</i>"):::changed
@@ -568,10 +567,10 @@ flowchart TB
   ADM -->|"Manages elections and stalls<br/>[browser]"| ADMUI
   WEB -->|"Reads files<br/>[HTTPS via Cloudflare cache]"| EDGE
   EDGE -->|"Reads objects<br/>[S3 API]"| FILES
-  WEB -->|"Submits, reads, edits stalls; opts out<br/>[same-origin HTTPS via Cloudflare, Turnstile]"| EDGE
+  WEB -->|"Submits stalls, opts out<br/>[same-origin HTTPS via Cloudflare, Turnstile]"| EDGE
+  WEB -->|"Reads and edits a submitted stall<br/>[HTTPS via Cloudflare, backend.]"| API
   EDGE -->|"Forwards /api/stalls/*<br/>[function URL, secret header]"| FN
-  FN -->|"Reads and writes edit files<br/>[S3 API]"| EB
-  FN -.->|"Queues submits, edits, opt-outs<br/>[SQS API]"| SQS
+  FN -.->|"Queues submits, opt-outs<br/>[SQS API]"| SQS
   FN -.->|"Sends confirmation emails<br/>[SES API]"| MG
   API -.->|"Sends approval, decline,<br/>edit-received emails [SES API]"| MG
   API -->|"Pulls stalls to ingest<br/>[SQS API]"| SQS
@@ -595,13 +594,13 @@ flowchart TB
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-No API Gateway, DynamoDB or separate notifier (doc 23). Django's public stall endpoints and `backend.`'s VM origin are removed once the site writes to the function; `backend.` stays only as a Cloudflare redirect for old opt-out links (doc 23 C26).
+No API Gateway, DynamoDB or separate notifier (doc 23). Django's public submit and opt-out endpoints are removed once the site writes to the function (doc 23 C26). `backend.` keeps serving stall edits until the next stage (C27-C28).
 
 ---
 
 ## 8. Container diagram for Democracy Sausage, target with the VM retired (before the next federal election)
 
-Scope: doc 24 as decided (all of its §9 answered by 2026-12-23), following Mapa's pattern. The VM is retired before the next federal election, as part of the gate (Q2). Only code that connects to the database is in the VPC (the admin API, the management Lambda, ingest, the publisher and the loader); it's dual-stack with no NAT gateway, so it reaches only IPv6 hosts: SES and EventBridge directly, and Postgres over IPv6. Discord is IPv4-only, so VPC code posts to it through EventBridge (Q8). The step order is in doc 24 §6.
+Scope: doc 24 as decided (all of its §9 answered by 2026-12-23), following Mapa's pattern. The VM is retired before the next federal election, as part of the gate (Q2). Only code that connects to the database is in the VPC (the admin API, the edit Lambda, the management Lambda, ingest, the publisher and the loader); it's dual-stack with no NAT gateway, so it reaches only IPv6 hosts: SES and EventBridge directly, and Postgres over IPv6. Discord is IPv4-only, so VPC code posts to it through EventBridge (Q8). The step order is in doc 24 §6.
 
 ```mermaid
 ---
@@ -615,13 +614,13 @@ flowchart TB
   subgraph DS[Democracy Sausage: all in AWS]
     WEB("<b>Public site</b><br/>[Container: SPA on S3 + CloudFront]"):::container
     FILES[("<b>Published files</b><br/>[Container: S3]")]:::container
-    WR("<b>Stalls function</b><br/>[Container: Lambda behind CloudFront, no VPC]"):::container
-    EB[("<b>Edit files</b><br/>[Container: private S3]")]:::container
+    WR("<b>Stalls function</b><br/>[Container: Lambda behind CloudFront, no VPC]<br/><br/>Submit, opt-out"):::container
     SQS[("<b>Ingest queue</b><br/>[Container: SQS + dead-letter queue]")]:::container
     ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
     IMG("<b>Map images</b><br/>[Container: Pillow, no Selenium]<br/><i>★ changed in this stage</i>"):::changed
     EVB("<b>EventBridge rules</b><br/>[Container: EventBridge + API destination]<br/><br/>Alarms, Django's pings,<br/>SES events to Django"):::container
     subgraph VPC[Dual-stack VPC, no NAT]
+      ED("<b>Edit Lambda</b><br/>[Container: Lambda, Django image,<br/>behind CloudFront]<br/><br/>Read and edit a stall<br/><i>★ changed in this stage</i>"):::changed
       API("<b>Admin API</b><br/>[Container: Django 5.2 in Lambda,<br/>function URL behind CloudFront]<br/><i>★ changed in this stage</i>"):::changed
       ING("<b>Ingest</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
       LOAD("<b>Loader</b><br/>[Container: Lambda]<br/><i>★ changed in this stage</i>"):::changed
@@ -636,9 +635,10 @@ flowchart TB
 
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   WEB -->|"Reads published files<br/>[HTTPS via Cloudflare]"| FILES
-  WEB -->|"Submits and edits stalls<br/>[same-origin HTTPS via Cloudflare]"| WR
-  WR -->|"Reads and writes edit files<br/>[S3 API]"| EB
-  WR -.->|"Queues stalls<br/>[SQS API]"| SQS
+  WEB -->|"Submits stalls, opts out<br/>[same-origin HTTPS via Cloudflare]"| WR
+  WEB -->|"Reads and edits a submitted stall<br/>[same-origin HTTPS via Cloudflare]"| ED
+  ED -->|"Reads and updates stalls<br/>[SQL, least-privilege role]"| DB
+  WR -.->|"Queues submits, opt-outs<br/>[SQS API]"| SQS
   WR -.->|"Confirmation emails<br/>[SES API]"| SES
   SQS -.->|"Triggers"| ING
   ING -->|"Writes stalls<br/>[SQL]"| DB
@@ -654,7 +654,7 @@ flowchart TB
   API -.->|"Starts a load"| LOAD
   LOAD -->|"Writes polling places<br/>[SQL]"| DB
   API -.->|"Emails [SES API over IPv6]"| SES
-  ING -.->|"Edit-received emails<br/>[SES API over IPv6]"| SES
+  ED -.->|"Edit-received emails<br/>[SES API over IPv6]"| SES
   ING -.->|"Per-batch ping<br/>[PutEvents over IPv6]"| EVB
   EVB -.->|"Posts to Discord<br/>[HTTPS]"| MON
   SES -.->|"Email events<br/>[EventBridge]"| EVB
@@ -671,7 +671,7 @@ flowchart TB
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, cron, and `backend.`. Decided in doc 24 §9: RDS `db.t4g.small` in elections (Q1), the loader as a Lambda (Q3), the admin Lambda's details (Q4), Django 5.2 (Q5), SES and EventBridge for sending from the VPC (Q8-Q9). The health check moves again when admin becomes a Lambda (Q11).
+What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, cron, and `backend.` (kept only as a Cloudflare redirect for old opt-out links, doc 23 C28). Decided in doc 24 §9: RDS `db.t4g.small` in elections (Q1), the loader as a Lambda (Q3), the admin Lambda's details (Q4), Django 5.2 (Q5), SES and EventBridge for sending from the VPC (Q8-Q9). The health check moves again when admin becomes a Lambda (Q11).
 
 ---
 
@@ -680,7 +680,7 @@ What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashb
 | | Today | Building (production) | NSW | Part C landed | Target (VM retired before federal) |
 |---|---|---|---|---|---|
 | Public reads | Django, memcached | as today | **S3 via CloudFront** | S3 | S3 |
-| Public writes | Django | as today | **Django via `backend.`** | **One Lambda behind CloudFront, edit files in S3, SQS → Django ingest** | same, ingest as a Lambda |
+| Public writes | Django | as today | **Django via `backend.`** | **Submits and opt-outs: Lambda → SQS → Django ingest. Edits: Django via `backend.`** | same, with ingest and edits in Lambdas |
 | Admin | VM | VM | VM | VM | **Django 5.2 in Lambda + S3** |
 | Publishing | RQ → memcached | as today | **RQ → S3** | RQ → S3 | **SQS + EventBridge** |
 | Map images | Selenium → memcached | as today | **Selenium → S3** | Selenium → S3 | **Pillow** |
@@ -689,7 +689,7 @@ What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashb
 | Alarms to Discord | Map image alarm on the VM | as today | as today | **CloudWatch → EventBridge → Discord** | same, plus Django's pings |
 | Access logs | nginx on the VM | nginx | **Cloudflare Logpush → S3** | Logpush | Logpush |
 | Infrastructure | By hand | **Terraform (new pieces)** | Terraform | Terraform | **Terraform; Cloudflare's remaining settings imported** |
-| Survives a VM outage | Nothing | Nothing | **Every read** | **Reads and public writes** | No VM |
+| Survives a VM outage | Nothing | Nothing | **Every read** | **Reads, submits and opt-outs** (not edits) | No VM |
 
 ## How these were drawn
 
