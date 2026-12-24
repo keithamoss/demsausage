@@ -2,12 +2,12 @@
 
 Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are created. Once agreed, each becomes a GitHub issue with the label **part-c**, under a milestone for the federal election (the NSW 2027 milestone only if part C is pulled into NSW).
 
-**Scope.** Part C replaces Django's public stall endpoints with **one Python function** on AWS behind Cloudflare and CloudFront, with routes for submit (which also sends the confirmation email) and opt-out, putting messages on an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). **Edits aren't queued** (maintainer, 2026-12-24): they stay on Django, through `backend.` at first, then in a Lambda in the VPC once doc 24's AD items land. It's a **stretch for NSW** (built for NSW only if parts A and B finish early, rounds 45, 139) and **must land before the next federal election** (round 95). **There's no date:** NSW is expected to be the only election in 2027 (maintainer, 2026-12-06), which replaces doc 15 §13's "possibly from August 2027". The managed election-period database, which must also land before the federal election, is not part C and isn't covered here.
+**Scope.** Part C replaces Django's public stall endpoints with **one Python function** on AWS behind Cloudflare and CloudFront, which takes new stall submissions, sends the confirmation email and puts them on an SQS queue that Django on the VM pulls into Postgres (doc 15 §6.0a-§6.6, §7.2). **The rule** (maintainer, 2026-12-24): new stalls go through the queue; anything about an existing stall (reading, editing, opting out) goes straight to Django. Those stay on Django, through `backend.` at first, then in a Lambda in the VPC once doc 24's AD items land. It's a **stretch for NSW** (built for NSW only if parts A and B finish early, rounds 45, 139) and **must land before the next federal election** (round 95). **There's no date:** NSW is expected to be the only election in 2027 (maintainer, 2026-12-06), which replaces doc 15 §13's "possibly from August 2027". The managed election-period database, which must also land before the federal election, is not part C and isn't covered here.
 
-**Priority and definition of done (maintainer, 2026-12-06):** after NSW, the small block comes first ([doc 24](24-post-nsw-hosting-plan.md) step 1), then part C as the **first major item** (doc 24 step 2). It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. It's reached in **two stages** (maintainer, 2026-12-24): in doc 24's step 2, submits and opt-outs leave the VM (C25, C26); in step 3c, after AD3, edits move to the edit Lambda (C27) and `backend.` goes (C28). Until C28, editing a stall is the only thing the public site still needs the VM for. [Doc 24](24-post-nsw-hosting-plan.md)'s plan, written alongside this one, uses the same milestone; keep the two consistent.
+**Priority and definition of done (maintainer, 2026-12-06):** after NSW, the small block comes first ([doc 24](24-post-nsw-hosting-plan.md) step 1), then part C as the **first major item** (doc 24 step 2). It's done when **the public site has no direct reliance on the VM**: no request from the public site or an embed reaches Django or the VM. It's reached in **two stages** (maintainer, 2026-12-24): in doc 24's step 2, submits leave the VM (C25, C26); in step 3c, after AD3, edits and opt-outs move to the edit Lambda (C27) and `backend.` goes (C28). Until C28, editing a stall and opting out are the only things the public site still needs the VM for. [Doc 24](24-post-nsw-hosting-plan.md)'s plan, written alongside this one, uses the same milestone; keep the two consistent.
 
 **What still reaches the VM on `claude/nsw-trial`** (audited 2026-12-06):
-- **Through `backend.`:** stall submit, the token-checked stall read for the edit page, edit (`update_and_resubmit`), all via `VITE_API_BASE_URL` in `public-redesign/src/app/services/api.ts` and `stalls.ts`; and the opt-out link in Django's emails (`/api/0.1/mail/opt_out/` on `backend.`, A23). Part C replaces submit and opt-out first (C10, C13, C18, C19), then the read and edit (C27), then C28 takes `backend.` off the VM (it stays only as a Cloudflare redirect for old opt-out links).
+- **Through `backend.`:** stall submit, the token-checked stall read for the edit page, edit (`update_and_resubmit`), all via `VITE_API_BASE_URL` in `public-redesign/src/app/services/api.ts` and `stalls.ts`; and the opt-out link in Django's emails (`/api/0.1/mail/opt_out/` on `backend.`, A23). Part C replaces submit first (C10, C18), then the read, edit and opt-out (C27), then C28 takes `backend.` off the VM (it stays only as a Cloudflare redirect for old opt-out links).
 - **Not the VM:** map images and the og:image (`/api/0.1/map_image/{id}/`, `current_map_image/`) are on the public domain and served from S3 through the CloudFront Function's rewrite (A24, D5). Embeds read the same published files (B10). Every other read comes from `/data/...` or the compat copies (part B, A16). No extra issue is needed.
 - **Indirect, not a request:** the VM still writes the published files (the RQ publish chain) and renders map images (Selenium). If the VM is down, the site keeps working on the last published data. Moving those off the VM is doc 15 §13 work (publish trigger off RQ, Pillow map images), not part C.
 
@@ -22,8 +22,8 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 From doc 15 (with rounds) and the maintainer's answers (6 Dec 2026, including the architect review's decisions). Where they differ, the maintainer's newer answer wins and the round it replaces is named.
 
 **Shape**
-- **One function for submits and opt-outs** (maintainer, 6 Dec 2026, replacing doc 15 §6.1's five functions; narrowed 2026-12-24). It routes on method and path, with the confirmation email sent inline from submit. One container image in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 around polling day is a Terraform variable flipped by PR (rounds 79-80), without load-test sizing. There's **no separate notifier**, no async invoke, and no failure destination.
-- **Edits go straight to the database, in Django's own code** (maintainer, 2026-12-24; see the decision record below). If the database is down, edits fail with a friendly message. Submits and opt-outs still queue.
+- **One function, for submits only** (maintainer, 6 Dec 2026, replacing doc 15 §6.1's five functions; narrowed 2026-12-24). It sends the confirmation email inline. One container image in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 around polling day is a Terraform variable flipped by PR (rounds 79-80), without load-test sizing. There's **no separate notifier**, no async invoke, and no failure destination.
+- **Edits and opt-outs go straight to the database, in Django's own code** (maintainer, 2026-12-24; see the decision record below). If the database is down, they fail with a friendly message. Submits still queue.
 - **Front door:** one Lambda function URL as one **path behaviour on the public site's own CloudFront distribution** (for example `/api/stalls/*`). It's same-origin, so there's no CORS, no extra hostname and no certificate. This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. **The CloudFront Function isn't attached** to that behaviour.
 - **Secret header:** Cloudflare adds a secret header on the write paths (round 150's pattern), and the function rejects requests without it. The secret is in SSM. The visitor's IP comes from `CF-Connecting-IP`, which the header makes trustworthy. Cloudflare's rate-limit rule covers the write paths, 5 per 10 s per IP, all year (round 159).
 - **No DynamoDB and no edit files in S3.** The function keeps no copy of a stall.
@@ -49,7 +49,7 @@ From doc 15 (with rounds) and the maintainer's answers (6 Dec 2026, including th
 - **Signed links with no separate token** (maintainer, 6 Dec 2026, replacing doc 15 §6.4's `token_urlsafe(16)`). An HMAC-SHA256 over the ULID, election id, state, `submitter_type` and a **purpose** (`edit` or `opt-out`), so a link for one purpose can't be used for the other.
 - The links go on `/edit/{ulid}#...` and `/opt-out/{ulid}#...` (rounds 19, 20), with everything in the fragment (round 65). Edit links stop working when the election ends; opt-out links never do.
 - **One key, in SSM**, separate from `SECRET_KEY` (round 9). Rotating it breaks every live link, opt-out links included. That's accepted and goes in the runbook; there's no dual-key support.
-- **Old opt-out links** on `backend.` redirect to a site page saying the link has expired and how to opt out instead.
+- **Old opt-out links** keep working until C28. After that, `backend.` redirects them to a site page saying the link has expired and how to opt out instead.
 - Edit links sent before part C keep working until C28 removes the old format, then break (rounds 8, 37). There's no rollback to Django's public submit endpoint (§14).
 - **Opt-out stays as designed:** it sets `mail_confirmed = False` on the stall, as today. No code reads the flag, but it's used downstream in the Mailchimp exports (maintainer confirmed).
 
@@ -94,7 +94,7 @@ flowchart LR
   ds -. "errors" .-> se
 ```
 
-**Containers, stage 1 (doc 24 step 2: submits and opt-outs off the VM, edits still on Django there):**
+**Containers, stage 1 (doc 24 step 2: submits off the VM; edits and opt-outs still on Django there):**
 
 ```mermaid
 flowchart LR
@@ -102,11 +102,11 @@ flowchart LR
   edge["Cloudflare edge<br/>rate limit, WAF, Turnstile,<br/>adds the secret header"]
   cfd["CloudFront<br/>site distribution"]
   site[("Site bucket<br/>SPA and published data")]
-  fn["Stalls function<br/>submit, opt-out,<br/>confirmation email"]
+  fn["Stalls function<br/>submit,<br/>confirmation email"]
   q[["SQS ingest queue<br/>and dead-letter queue"]]
   subgraph VM["VM, until retired (doc 24 step 3c)"]
     direction TB
-    dj["Django<br/>public read and edit routes,<br/>admin, publishing"]
+    dj["Django<br/>public read, edit and opt-out routes,<br/>admin, publishing"]
     ing["Django ingest<br/>long-polls SQS"]
   end
   pg[("Postgres")]
@@ -114,8 +114,8 @@ flowchart LR
 
   br --> edge --> cfd
   cfd -- "/ and /data" --> site
-  cfd -- "/api/stalls/*<br/>(submit, opt-out)" --> fn
-  edge -- "backend.<br/>(read and edit only)" --> dj
+  cfd -- "/api/stalls/*<br/>(submit)" --> fn
+  edge -- "backend.<br/>(read, edit, opt-out)" --> dj
   fn -- "queues" --> q
   fn -- "confirmation" --> ses
   fn -. "election and booth data" .-> site
@@ -133,11 +133,11 @@ flowchart LR
   edge["Cloudflare edge<br/>rate limit, WAF, Turnstile,<br/>adds the secret header"]
   cfd["CloudFront<br/>site distribution"]
   site[("Site bucket<br/>SPA and published data")]
-  fn["Stalls function (no VPC)<br/>submit, opt-out,<br/>confirmation email"]
+  fn["Stalls function (no VPC)<br/>submit,<br/>confirmation email"]
   q[["SQS ingest queue<br/>and dead-letter queue"]]
   subgraph VPC["VPC, no NAT"]
     direction TB
-    ed["Edit Lambda<br/>Django image: read, edit"]
+    ed["Edit Lambda<br/>Django image: read, edit, opt-out"]
     ing["Ingest Lambda<br/>Django image"]
   end
   pg[("Postgres<br/>RDS in elections, Pi between")]
@@ -145,8 +145,8 @@ flowchart LR
 
   br --> edge --> cfd
   cfd -- "/ and /data" --> site
-  cfd -- "/api/stalls/*<br/>(submit, opt-out)" --> fn
-  cfd -- "/api/stalls/*/edit<br/>(read and edit)" --> ed
+  cfd -- "/api/stalls/*<br/>(submit)" --> fn
+  cfd -- "/api/stalls/*/*<br/>(read, edit, opt-out)" --> ed
   fn -- "queues" --> q
   fn -- "confirmation" --> ses
   fn -. "election and booth data" .-> site
@@ -158,7 +158,7 @@ flowchart LR
 - **SSM Parameter Store** holds the link key, the secret header, the Turnstile secret and the email pause switch. SES needs no key: the function's role may send from the site's identity.
 - **ECR** holds the function image. The CloudFront Function isn't attached to `/api/stalls/*`.
 - **Alarms:** two CloudWatch alarms (the dead-letter queue isn't empty, the oldest ingest message is too old) reach Discord through SM5's EventBridge rule, with no Lambda. Function errors and Turnstile failing open are Sentry alert rules.
-- Cloudflare redirects **old opt-out links** on `backend.` to a "link expired" page.
+- After C28, Cloudflare redirects **old opt-out links** on `backend.` to a "link expired" page.
 
 **Submit:**
 
@@ -220,47 +220,49 @@ sequenceDiagram
   end
 ```
 
-**Opt-out:**
+**Opt-out** (Django on the VM in stage 1, the edit Lambda in stage 2):
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant B as Browser (/opt-out/{ulid})
-  participant F as Stalls function
-  participant Q as SQS
-  participant D as Django ingest
+  participant E as Django
   participant P as Postgres
-  B->>F: POST the ULID, signed fields and signature
-  F->>F: verify the HMAC (purpose opt-out, no expiry)
-  F->>Q: SendMessage (opt-out)
-  F-->>B: done
-  D->>Q: receive
-  D->>D: stall not ingested yet? fail the message and retry later
-  D->>P: set mail_confirmed=False on the stall (used by the Mailchimp exports)
-  Note over B,P: old NSW-era opt-out links on backend. redirect to a "link expired" page
+  B->>E: POST the ULID, signed fields and signature
+  E->>E: verify the HMAC (purpose opt-out, no expiry)
+  alt bad signature
+    E-->>B: refused
+  else database down
+    E-->>B: 503, "we can't do this right now, please try later"
+  else
+    E->>P: set mail_confirmed=False on the stall (used by the Mailchimp exports)
+    E-->>B: done
+  end
 ```
 
-## Direct edits (decision record, maintainer, 2026-12-24)
+## Direct edits and opt-outs (decision record, maintainer, 2026-12-24)
 
-**Decided:** reading and editing a stall go straight to Postgres through Django's own code. Submits and opt-outs go on the queue. This replaces the 6 Dec 2026 decision to keep edit files in S3.
+**Decided:** reading, editing and opting out of an existing stall go straight to Postgres through Django's own code. Only new stalls go on the queue. This replaces the 6 Dec 2026 decision to keep edit files in S3.
 
 **Why:** the red-team review of the post-NSW plan asked what could be cut. Doc 24 now requires Django in Lambda before the next federal election (its Q2), so a database-connected edit Lambda will exist anyway, and the copy of each stall in S3 would have been thrown away.
 
 **What it removes:**
 - the edit bucket, its lifecycle rules and the daily sweep;
 - the edit message type, edit ingest (C16) and the merge logic;
+- the opt-out route in the function (C13), its message type, and ingest's retry rule for an opt-out that arrives before its stall;
 - the saved booth snapshot, and showing submitters a stale booth.
 
 **What it costs (accepted):**
-- edits fail while the database is down, or while the VM is down until C27. Submits and opt-outs still queue;
-- `backend.` stays, for reading and editing only, until C28, near the end of doc 24's step 3c.
+- edits and opt-outs fail while the database is down, or while the VM is down until C27. Submits still queue;
+- opt-out links never expire, so between elections they depend on the Pi. Someone who hits an outage may not try again;
+- `backend.` stays, for reading, editing and opting out only, until C28, near the end of doc 24's step 3c.
 
 **Two stages** (option ii of the 6 Dec write-up; option i, building the edit files first and replacing them later, was rejected because it throws away about three M issues of work):
-1. **Doc 24 step 2:** submits and opt-outs move to the stalls function. Edits stay on Django on the VM, through `backend.`. Django learns the new signed links (C11).
+1. **Doc 24 step 2:** submits move to the stalls function. Edits and opt-outs stay on Django on the VM, through `backend.`. Django learns the new signed links (C11).
 2. **Doc 24 step 3c, after AD3:** the same Django code runs in the **edit Lambda** (C27), then `backend.` is removed (C28).
 
 **The edit Lambda** (C27):
-- **Django's image (AD2), in the VPC (VP1),** as its own function, so the public never reaches the admin routes. It serves only the read and edit routes.
+- **Django's image (AD2), in the VPC (VP1),** as its own function, so the public never reaches the admin routes. It serves only the read, edit and opt-out routes.
 - **It checks the HMAC before any database access.**
 - **A least-privilege database role:** `SELECT` on elections and polling places, `SELECT` and `UPDATE` on stalls, `INSERT` on the stalls history table; nothing on users, sessions or admin tables. Django's ORM may touch a little more; check in the PR.
 - **Reserved concurrency of about 5** caps connections. RDS Proxy isn't needed at this volume, and wouldn't front the Pi.
@@ -272,9 +274,9 @@ sequenceDiagram
 - **The Pi's Postgres facing the VPC between elections** is already accepted for the VM's retirement (doc 24 §4, "Reaching the Pi").
 - **A flood reaching the database** is limited by Cloudflare's rate-limit rule (5 per 10 s per IP) and the reserved concurrency. Requests over the cap get a 429, which the page shows as "try later".
 
-**Opt-out stays queued.** People click opt-out links in old emails, and a privacy request that fails may never be retried.
+**Why opt-outs too:** they're rare, and today's emails only carry an opt-out link once a stall is in the database, so the queue adds a second path for little gain. It's no worse than today, when they already go straight to Django. Links already sent keep working until C28.
 
-**This changes** round 8 (editing during an outage no longer works) and doc 15 §6.1, §6.3 and §7.1. Round 26's store clean-up and round 36's backups are moot with no store.
+**This changes** round 8 (editing and opting out during an outage no longer work) and doc 15 §6.1, §6.3 and §7.1. Round 26's store clean-up and round 36's backups are moot with no store.
 
 ---
 
@@ -282,7 +284,7 @@ sequenceDiagram
 
 - **Python 3.12** for Django and the function (A2 before C1 in this order). Django stays on 4.2 until its own upgrade (§13).
 - The function lives in **`serverless/`** (the edit Lambda is Django's own image, doc 24 AD2), the shared package in **`shared/demsausage_core/`**, Terraform in `infra/` (§8a; round 84). The package has no Django imports.
-- **One schema version at a time:** a schema change means draining the queue, then deploying the function and Django's ingest together (§6.3). Edits don't use the queue, so they aren't affected.
+- **One schema version at a time:** a schema change means draining the queue, then deploying the function and Django's ingest together (§6.3). Edits and opt-outs don't use the queue, so they aren't affected.
 - No personal data in logs, Sentry events, test fixtures or commits: no emails, IPs or signatures. Synthetic data only (round 139).
 - Tests use pytest with moto in CI and Turnstile's test keys (round 29), with no AWS access.
 - Agents never apply Terraform or hold AWS, Cloudflare or SSM credentials. The maintainer sets secret values.
@@ -307,33 +309,30 @@ flowchart LR
   C3 --> C10
   C4 --> C10
   C7 --> C10
-  C3 --> C11[C11 Django takes the new edit links]
+  C3 --> C11[C11 Django takes the new edit and opt-out links]
   C10 --> C11
-  C3 --> C13[C13 opt-out]
-  C7 --> C13
-  C2 --> C15[C15 ingest: submits, opt-outs]
+  C2 --> C15[C15 ingest]
   C15 --> C17[C17 ingest runner, DLQ replay]
   C6 --> C17
   C9 --> C18[C18 site: Turnstile, write API]
   C10 --> C18
   C11 --> C19[C19 site: edit and opt-out pages]
-  C13 --> C19
   C6 --> C20[C20 alarms]
   C17 --> C22[C22 staging switch]
   C18 --> C22
   C19 --> C22
   C20 --> C25[C25 production go-live]
   C22 --> C25
-  C25 --> C26[C26 remove public submit and opt-out from Django]
+  C25 --> C26[C26 remove public submit from Django]
   C26 --> C27[C27 edit Lambda]
   AD3[doc 24 AD3 admin Lambda] --> C27
   C27 --> C28[C28 remove backend.: done]
   Z2[doc 24 Z2 health check] --> C28
 ```
 
-**In words:** A2 and A8 come first. The shared package (C1) unlocks the schema, links and confirmation email. Terraform (C6, C8, C9) runs in parallel with the function's code (C7, C10, C13), Django's edit links (C11) and ingest (C15, C17). The site (C18, C19) needs the function on staging. Then come the staging switch, production, and removing submit and opt-out from Django. That ends stage 1. Stage 2 waits for doc 24's AD3: the edit Lambda (C27), then removing `backend.` (C28), which is the definition of done.
+**In words:** A2 and A8 come first. The shared package (C1) unlocks the schema, links and confirmation email. Terraform (C6, C8, C9) runs in parallel with the function's code (C7, C10), Django's edit and opt-out links (C11) and ingest (C15, C17). The site (C18, C19) needs the function on staging. Then come the staging switch, production, and removing submit from Django. That ends stage 1. Stage 2 waits for doc 24's AD3: the edit Lambda (C27), then removing `backend.` (C28), which is the definition of done.
 
-**Merged or dropped, numbers kept** so references don't shift: C5 merged into C4, C14 into C10, and C24 folded into every PR; C12, C16, C21 and C23 dropped.
+**Merged or dropped, numbers kept** so references don't shift: C5 merged into C4, C13 into C11, C14 into C10, and C24 folded into every PR; C12, C16, C21 and C23 dropped.
 
 ---
 
@@ -346,15 +345,15 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 | 1 | A2, A8 (if not already merged); C1 (M); C6 (M) |
 | 2 | C2 (M), C3 (S), C4 (M); C7 (M) |
 | 3 | C8 (M), then C9 (M); C10 (L) |
-| 4 | C11 (M), C13 (S); C15 (L) |
+| 4 | C11 (M); C15 (L) |
 | 5 | C17 (M); C20 (S) |
 | 6 | C18 (M), C19 (M) |
 | 7 | C22 staging switch (S) |
 | 8 | C25 production go-live (M) |
-| 9 | C26 remove public submit and opt-out from Django (M): **stage 1 done** |
+| 9 | C26 remove public submit from Django (M): **stage 1 done** |
 | Stage 2, in doc 24's step 3c after AD3 | C27 edit Lambda (M), then C28 remove `backend.` (M): **done** |
 
-**Total:** 21 issues: 19 in stage 1 (4 S, 13 M, 2 L) and 2 M in stage 2.
+**Total:** 20 issues: 18 in stage 1 (3 S, 13 M, 2 L) and 2 M in stage 2.
 
 **Evidence for go-live:** the contract tests (C2), the staging switch's end-to-end check (C22) and the alarms (C20).
 
@@ -399,7 +398,7 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 
 ## C2. The submission JSON Schema and contract fixtures
 
-**Goal:** one hand-written schema defines what a submission and an opt-out may contain, with an allow-list of fields, so mass assignment can't come back in the new path (doc 15 §6.4; doc 06 #1, #3).
+**Goal:** one hand-written schema defines what a submission may contain, with an allow-list of fields, so mass assignment can't come back in the new path (doc 15 §6.4; doc 06 #1, #3).
 
 **Where:**
 - Today's rules:
@@ -409,17 +408,12 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 - The site's forms: `stallOwnerForm.tsx`, `stallTipOffForm.tsx`, `stallTipOffFormRunOut.tsx`, `stallTipOffRedCrossOfShameForm.tsx`.
 
 **Do:**
-- Write the schemas in the package (JSON Schema, hand-written; round 32), with `additionalProperties: false`:
-  - **submit**, selected by `submitter_type` (owner or tip-off);
-  - **opt-out:** the ULID only.
+- Write the schema in the package (JSON Schema, hand-written; round 32), with `additionalProperties: false`, selected by `submitter_type` (owner or tip-off).
 - Express the stricter noms rules: `nothing` is exclusive; `run_out` needs another item.
-- **Queue messages:**
-  - the envelope: type, schema version, ULID, timestamp and the visitor's IP;
-  - submit adds the validated fields and the email;
-  - opt-out adds nothing.
-- **Contract fixtures:** payloads marked accept or reject, run by C10, C13 and C15. A small validation helper in the package that both sides call.
+- **Queue message:** the schema version, ULID, timestamp and visitor's IP, plus the validated fields and the email.
+- **Contract fixtures:** payloads marked accept or reject, run by C10 and C15. A small validation helper in the package that both sides call.
 
-**Don't:** cover edits (they use Django's serializers, C11); generate the schema from Django (round 32); add fields the forms don't send.
+**Don't:** cover edits or opt-outs (they go straight to Django, C11); generate the schema from Django (round 32); add fields the forms don't send.
 
 **Acceptance:**
 - Every current form payload shape is in the fixtures and accepted.
@@ -539,13 +533,13 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 
 ---
 
-## C7. Function skeleton, router and image build
+## C7. Function skeleton and image build
 
-**Goal:** one function with a router, one image, and a CI workflow that pushes it to ECR (doc 15 §6.6; maintainer, 6 Dec 2026).
+**Goal:** one function, one image, and a CI workflow that pushes it to ECR (doc 15 §6.6; maintainer, 6 Dec 2026).
 
 **Do:**
 - `serverless/` with one Dockerfile (Python 3.12; choose and justify the base image in the PR, doc 16 row 14) that copies in the package.
-- A handler that **routes on method and path** to submit and opt-out, returning 404 or 405 otherwise. Each route is its own module, so later PRs stay small.
+- A handler that takes the submit POST and returns 404 or 405 for anything else. No router: there's one route.
 - Shared helpers:
   - reject requests without the secret header (read from SSM);
   - the visitor's IP from `CF-Connecting-IP`;
@@ -556,9 +550,9 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
   - on `serverless/` or `shared/` changes, run the tests;
   - on push to `staging` or `production`, build and push to that environment's ECR repository with its own OIDC role, which the maintainer applies in `infra/bootstrap` as for D1.
 
-**Don't:** write the routes' logic (C10, C13).
+**Don't:** write submit's logic (C10).
 
-**Acceptance:** the image builds on a PR; the router has tests for each route, an unknown path, a wrong method, and a missing secret header; Sentry scrubbing has a test.
+**Acceptance:** the image builds on a PR; the handler has tests for submit, an unknown path, a wrong method, and a missing secret header; Sentry scrubbing has a test.
 
 **Ready when:** C1 merged.
 
@@ -589,7 +583,7 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 
 **Don't:** add WAF (§6.4), a VPC (§7.2) or Cloudflare records (C9).
 
-**Acceptance:** PR plan clean; the IAM policy is shown in the PR; after apply, each route answers on staging.
+**Acceptance:** PR plan clean; the IAM policy is shown in the PR; after apply, the function answers on staging.
 
 **Ready when:** C6 and C7 merged.
 
@@ -663,14 +657,15 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 
 ---
 
-## C11. Django accepts the new edit links
+## C11. Django accepts the new edit and opt-out links
 
-**Goal:** a submitter opens the new edit link and edits their stall in Django, first on the VM and later, with the same code, in the edit Lambda (maintainer, 2026-12-24).
+**Goal:** a submitter opens the new link and edits their stall, or opts out, in Django, first on the VM and later, with the same code, in the edit Lambda (maintainer, 2026-12-24).
 
-**Where:** `StallEditingPermissions` in `app/permissions.py`; `retrieve()`, `update_and_resubmit()` and `get_object()` in `app/views/stall_views.py` (it already finds a stall by ULID, A8); `StallsOwnerUserEditSerializer` in `app/serializers.py`.
+**Where:** `StallEditingPermissions` in `app/permissions.py`; `retrieve()`, `update_and_resubmit()` and `get_object()` in `app/views/stall_views.py` (it already finds a stall by ULID, A8); `StallsOwnerUserEditSerializer` in `app/serializers.py`; today's `opt_out()` in `app/views/mail_management_views.py`.
 
 **Do:**
 - Accept C3's `edit` signature on the read and edit routes, **checked before any database access**. Links in the old format keep working until C28.
+- **Opt-out:** a POST action on the stall (`/api/0.1/stalls/{ulid}/opt_out/`) that checks the `opt-out` signature the same way (it never expires) and sets `mail_confirmed = False`. No Turnstile. It's POST only: the site page sends it (C19), so link scanners can't opt people out by prefetching. Note in the code that nothing reads the flag except the Mailchimp exports (maintainer confirmed). Today's `mail/opt_out/` view stays for old links until C28.
 - A stall that isn't in the database yet returns a 404 the page can recognise (C19): it may still be on the queue.
 - Check Turnstile on edits, with C10's helper from the shared package, only when the Turnstile secret is set. That way Django can deploy before the site sends tokens (C18); C22 and C25 set the secret.
 - **Behaviour change:** the email can no longer be edited.
@@ -678,7 +673,7 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 
 **Don't:** move the routes off the VM (C27); check versions or handle conflicts (§14).
 
-**Acceptance:** tests for a new link, an old link, a bad signature (with no query made), an opt-out link used to read or edit, a stall not found, each Turnstile outcome, and an email in the request being ignored or refused.
+**Acceptance:** tests for a new link, an old link, a bad signature (with no query made), an opt-out link used to read or edit, an edit link used to opt out, a good opt-out link (an old election's too), a GET that opts nobody out, a stall not found, each Turnstile outcome, and an email in the request being ignored or refused.
 
 **Ready when:** C3 and C10 merged.
 
@@ -694,25 +689,7 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
 
 ---
 
-## C13. Opt-out route
-
-**Goal:** the opt-out link works without Django (doc 15 §6.1, §6.4).
-
-**Do:**
-- Accept a POST with the ULID and the signed fields. The site page reads them from the fragment (C19), so link scanners can't opt people out by prefetching.
-- Check the `opt-out` signature (it never expires) and queue an opt-out message (C2).
-- No Turnstile.
-- Note in the code why it exists: Django sets `mail_confirmed = False`, which no code reads but the Mailchimp exports use (maintainer confirmed).
-
-**Acceptance:** tests for a good link, a bad signature, an edit link used to opt out, an old election's link still working, and a GET doing nothing.
-
-**Ready when:** C3 and C7 merged.
-
-**Suggested agent:** Copilot.
-
-**Estimate:** S.
-
-**Refs:** doc 15 §6.1, §6.4; rounds 9, 20, 26.
+## C13. ~~Opt-out route~~: merged into C11
 
 ---
 
@@ -722,26 +699,22 @@ The confirmation email is sent inline by submit, and the pause switch is an SSM 
 
 ---
 
-## C15. Django ingest: submits and opt-outs
+## C15. Django ingest
 
-**Goal:** queued stalls and opt-outs reach Postgres and the admin queue (doc 15 §6.3, §6.3a).
+**Goal:** queued stalls reach Postgres and the admin queue (doc 15 §6.3, §6.3a).
 
 **Where:**
 - new `app/sausage/ingest.py`;
 - the Discord ping in `post_save_stall_status_changed_to_pending` and the history IP in `pre_create_historical_record_callback` (`app/signals.py`);
-- the opt-out today in `mail_management_views.py` (about lines 77-82);
 - `Stalls.ulid` (A8).
 
 **Do:**
 - Core function shaped `process_batch(messages) -> failed_message_ids` (doc 16 row 8).
 - Re-validate every message, and reject any other schema version (to the dead-letter queue). Idempotent on the ULID and message.
-- **Submits:**
+- **Each stall:**
   - create the stall with the message's ULID, `reported_timestamp` and status Pending;
   - set the history record's `ip_address` from the message, because ingest has no request;
   - **booth checks:** the polling place must be ACTIVE and in the stall's election, otherwise the message goes to the dead-letter queue with the reason.
-- **Opt-outs:**
-  - set `mail_confirmed = False` on the stall, as today. It's used in the Mailchimp exports;
-  - **if the stall isn't there yet, fail the message so it's retried** (a standard queue doesn't keep order).
 - **Discord:** one ping per batch with the pending count, with a timeout; suppress the per-row signal ping during ingest.
 - Email failures don't roll back.
 - **Runbook:** what ingest rejects and where to see it.
@@ -753,7 +726,6 @@ The confirmation email is sent inline by submit, and the pause switch is an SSM 
 - the submit's history row getting the message's IP;
 - the timestamps;
 - a rejected booth;
-- an opt-out before its stall (retried), then after (flag set);
 - one Discord call per batch.
 
 **Ready when:** C2 merged.
@@ -783,7 +755,7 @@ Edits aren't queued (maintainer, 2026-12-24).
 - **Runbook:**
   - dead letters: find the reason, fix, replay;
   - before a reload, drain the queue and pause ingest, then resume;
-  - what still works when Django or Postgres is down (submits and opt-outs queue for up to 14 days; edits don't work until it's back).
+  - what still works when Django or Postgres is down (submits queue for up to 14 days; edits and opt-outs don't work until it's back).
 
 **Acceptance:** tests with a fake queue: success deletes, failure leaves the message, a stop signal finishes the batch.
 
@@ -839,14 +811,14 @@ Edits aren't queued (maintainer, 2026-12-24).
   - submit edits through C18.
 
   The form no longer shows or edits the email address (a behaviour change).
-- **`/opt-out/{ulid}`:** read the fragment, POST it to the opt-out route, show the result.
-- An "opt-out link expired" page, which C26's redirect sends old links to.
+- **`/opt-out/{ulid}`:** read the fragment, POST it to Django's opt-out route (C11, on `backend.` until C27), show the result. If Django or the database is down, say to try again later.
+- An "opt-out link expired" page, which C28's redirect sends old links to.
 - Clear the fragment from the address bar after reading it. Check that Sentry events and analytics page views don't carry it.
 - Keep `/edit-stall/...` until C28.
 
-**Acceptance:** tests for both pages with fixture responses: good link, bad link, finished election, stall not found yet, and editing unavailable.
+**Acceptance:** tests for both pages with fixture responses: good link, bad link, finished election, stall not found yet, and editing or opting out unavailable.
 
-**Ready when:** C11 and C13 merged.
+**Ready when:** C11 merged.
 
 **Suggested agent:** Claude.
 
@@ -888,7 +860,7 @@ Edits aren't queued (maintainer, 2026-12-24).
 **Goal:** staging's site and Django use part C end to end (doc 15 §6.0a).
 
 **Do:**
-- Staging's site submits and opts out through the same-origin write paths, behind a build setting that C25 turns on for production. `VITE_API_BASE_URL` stays on `backend.` for edits until C27.
+- Staging's site submits through the same-origin write path, behind a build setting that C25 turns on for production. `VITE_API_BASE_URL` stays on `backend.` for edits and opt-outs until C27.
 - Django's emails (approval and "edit received") use C3's new links, with the key from Django's secrets env file. The maintainer sets the key on staging first, and the Turnstile secret once C18 is on staging (C11).
 - Production mustn't get the new link format before its function is live. Either release nothing from `staging` to `production` between C22 and C25, or put the format behind a per-environment setting that C25 turns on. The maintainer chooses; say which in the PR.
 - **`ARCHITECTURE.md`:** the write path as it now runs.
@@ -917,13 +889,13 @@ Each issue's **Runbook** line says what it adds (AGENTS.md).
 
 ## C25. Production go-live
 
-**Goal:** the public site submits and opts out through the function in production (doc 15 §6.0a).
+**Goal:** the public site submits through the function in production (doc 15 §6.0a).
 
 **Do:**
 - Production values: C22's build setting in `site_deploy.yml`, production's Turnstile site key, and the env root applied with the production image.
 - The maintainer sets production's SSM values and Django's link key, then releases `staging` to `production`.
 - Django's secrets env file gets the link key and, once the site is live, the Turnstile secret (C11).
-- Check on production: a real submission, its email, its edit link, ingest into admin, an opt-out, and the rate-limit rule on the new paths.
+- Check on production: a real submission, its email, its edit link, ingest into admin, an opt-out, and the rate-limit rule on the new path.
 
 **Acceptance:** the checks above, recorded in the PR.
 
@@ -937,25 +909,22 @@ Each issue's **Runbook** line says what it adds (AGENTS.md).
 
 ---
 
-## C26. Remove public submits and opt-outs from Django
+## C26. Remove public submits from Django
 
-**Goal:** the old public submit and opt-out paths are gone once the function carries them (doc 15 §6.0a, §6.4; round 22). Reading and editing stay on `backend.` until C28.
+**Goal:** the old public submit path is gone once the function carries it (doc 15 §6.0a, §6.4; round 22). Reading, editing and opting out stay on `backend.` until C28.
 
 **Do:**
 - **Remove from Django:**
   - anonymous `create` from `StallsViewSet`, and the public submission serializers;
   - the **default `update`, `partial_update` and `destroy` routes** (`PUT`, `PATCH`, `DELETE /stalls/{id}/`). It's a full `ModelViewSet`, so any logged-in user can reach them, though nothing calls them; doc 24's small block may take this first;
-  - the public `mail/opt_out/` view;
   - `send_stall_submitted_email()`.
-- **Redirect old opt-out links:** a Cloudflare redirect rule (in `infra/cloudflare`) sends `/api/0.1/mail/opt_out/` on `backend.` and `staging-backend.` to C19's expired page.
-- Remove the opt-out route from `nginx-prod/nginx/backend_server.conf`.
 - Rename `filter_class` to `filterset_class` in the views touched (§6.3a).
 - Delete the tests for what's removed; keep the lasting security tests that still apply to ingest.
-- **Runbook and `ARCHITECTURE.md`:** `backend.` now serves only reading and editing a stall, and the health check.
+- **Runbook and `ARCHITECTURE.md`:** `backend.` now serves only reading, editing and opting out of a stall, and the health check.
 
 **Don't:** keep a fallback route (§14: fix forward).
 
-**Acceptance:** CI green; on staging, an anonymous submit to `backend.` is refused, and `PUT`/`PATCH`/`DELETE /stalls/{id}/` too; editing and admin triage still work; an old opt-out link reaches the expired page.
+**Acceptance:** CI green; on staging, an anonymous submit to `backend.` is refused, and `PUT`/`PATCH`/`DELETE /stalls/{id}/` too; editing, opting out and admin triage still work.
 
 **Ready when:** C25 has run in production for at least a week without a write-path problem (suggested).
 
@@ -969,18 +938,18 @@ Each issue's **Runbook** line says what it adds (AGENTS.md).
 
 ## C27. The edit Lambda
 
-**Goal:** reading and editing a stall no longer need the VM (maintainer, 2026-12-24; the decision record above).
+**Goal:** reading, editing and opting out of a stall no longer need the VM (maintainer, 2026-12-24; the decision record above).
 
 **Do:**
-- A second function from Django's image (doc 24 AD2) in the VPC, serving only the read and edit routes (C11's code), with reserved concurrency of about 5 and its own least-privilege database role.
-- A function URL behind a second, more specific behaviour on the site's distribution, `/api/stalls/*/edit`, for both the read and the edit. The same secret header, rate-limit rule and no CloudFront Function as C8 and C9.
-- The site's edit page calls it, same-origin, on staging first. `VITE_API_BASE_URL` goes.
+- A second function from Django's image (doc 24 AD2) in the VPC, serving only the read, edit and opt-out routes (C11's code), with reserved concurrency of about 5 and its own least-privilege database role.
+- A function URL behind a second, more specific behaviour on the site's distribution, `/api/stalls/*/*` (for example `/api/stalls/{ulid}/edit` and `/api/stalls/{ulid}/opt-out`), listed before C8's. The same secret header, rate-limit rule and no CloudFront Function as C8 and C9.
+- The site's edit and opt-out pages call it, same-origin, on staging first. `VITE_API_BASE_URL` goes.
 - The history row's IP comes from `CF-Connecting-IP`.
-- **Runbook:** what submitters see when the database is down, and pausing edits during a database move (doc 24 DB4).
+- **Runbook:** what submitters see when the database is down, and pausing edits and opt-outs during a database move (doc 24 DB4).
 
-**Don't:** expose admin routes on this function; queue edits.
+**Don't:** expose admin routes on this function; queue edits or opt-outs.
 
-**Acceptance:** on staging, an edit works with the VM's Django stopped; with the database stopped, the page says editing is unavailable while a submit still succeeds; the role can't read the users table; an admin route on this function 404s.
+**Acceptance:** on staging, an edit and an opt-out work with the VM's Django stopped; with the database stopped, both pages say to try later while a submit still succeeds; the role can't read the users table; an admin route on this function 404s.
 
 **Ready when:** C26 merged; doc 24's AD3 running on staging and production.
 
@@ -999,9 +968,11 @@ Each issue's **Runbook** line says what it adds (AGENTS.md).
 **Do:**
 - **Remove from Django:**
   - the old link format: `make_confirmation_hash()`, `create_stall_edit_url()`'s old format, and A8's numeric lookup for old links. Delete `signatures_match()` only if nothing else uses it;
-  - the read and edit routes from the admin deployment. They stay in the edit Lambda.
+  - the old `mail/opt_out/` view;
+  - the read, edit and opt-out routes from the admin deployment. They stay in the edit Lambda.
+- **Redirect old opt-out links:** a Cloudflare redirect rule (in `infra/cloudflare`) sends `/api/0.1/mail/opt_out/` on `backend.` and `staging-backend.` to C19's expired page.
 - **Remove the rest:**
-  - `nginx-prod/nginx/backend_server.conf` and the VM origin behind `backend.`. Cloudflare runs rules only on proxied records, so `backend.` and `staging-backend.` stay proxied with no VM origin, for C26's opt-out redirect; say how in the PR;
+  - `nginx-prod/nginx/backend_server.conf` and the VM origin behind `backend.`. Cloudflare runs rules only on proxied records, so `backend.` and `staging-backend.` stay proxied with no VM origin, for the opt-out redirect; say how in the PR;
   - the `backend.` paths in the rate-limit rule, and its CORS settings;
   - `/edit-stall` in the CloudFront Function, and the site's old route.
 - **Runbook and `ARCHITECTURE.md`:** `backend.` is gone; only the redirect remains.
