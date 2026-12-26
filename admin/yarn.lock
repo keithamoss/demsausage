@@ -1469,7 +1469,7 @@ __metadata:
     redux-form-material-ui: "npm:^4.3.4"
     redux-responsive: "npm:^4.3.8"
     redux-thunk: "npm:^3.1.0"
-    reselect: "npm:^5.3.0"
+    reselect: "npm:^5.4.0"
     styled-components: "npm:6.7.0"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.3.8"
@@ -3769,10 +3769,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"reselect@npm:^5.3.0":
-  version: 5.3.0
-  resolution: "reselect@npm:5.3.0"
-  checksum: 10c0/c79728e4f315152bfb2d82456d35075b705392d9e72c485d7d9b1061bd80af628416216d80f02a42f24dbb24d738aec7fec45806930aaa1d17c32e9875fa1bd6
+"reselect@npm:^5.4.0":
+  version: 5.4.0
+  resolution: "reselect@npm:5.4.0"
+  checksum: 10c0/c8d59ef38b9a8c6a75cd18122b172d6d267b22501a4098b8d3469318fa551081fc8f875bc415e33b405cbca727d32fbe5aab4410546e17308a63862abc53746b
   languageName: node
   linkType: hard
 
