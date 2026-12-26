@@ -1458,7 +1458,7 @@ __metadata:
     react-google-maps: "npm:^9.4.5"
     react-is: "npm:^19.3.1"
     react-redux: "npm:^9.3.1"
-    react-router: "npm:^8.5.3"
+    react-router: "npm:^8.5.5"
     react-router-redux: "npm:^4.0.8"
     react-string-replace: "npm:^2.0.1"
     react-tiny-virtual-list: "npm:^2.2.0"
@@ -3546,9 +3546,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-router@npm:^8.5.3":
-  version: 8.5.3
-  resolution: "react-router@npm:8.5.3"
+"react-router@npm:^8.5.5":
+  version: 8.5.5
+  resolution: "react-router@npm:8.5.5"
   dependencies:
     "@remix-run/route-pattern": "npm:^0.22.1"
     cookie-es: "npm:^3.1.1"
@@ -3564,7 +3564,7 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/3941806b91d3c1d983b4943f07919bb6baa7f30108c11140ebe7bf31f72ed6a16f9d0682de007cec4f326d32d2567b1c27152e8d1ba7bd0b4f585223b07bae2e
+  checksum: 10c0/16c47e0022ca908e4d01b411cbe0693344f74074ca24886f385e50b77a05879d0c07f3e078e1de55891444502562eaf91dfe1feceb07eb0e51c3c20a6d500f3b
   languageName: node
   linkType: hard
 
