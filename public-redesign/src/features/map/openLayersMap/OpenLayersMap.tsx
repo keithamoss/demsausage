@@ -3,7 +3,6 @@ import * as Observable from 'ol/Observable';
 import Attribution from 'ol/control/Attribution';
 import type Control from 'ol/control/Control';
 import type BaseEvent from 'ol/events/Event';
-import { xhr } from 'ol/featureloader.js';
 import GeoJSON from 'ol/format/GeoJSON';
 import type Geometry from 'ol/geom/Geometry';
 import { DblClickDragZoom, MouseWheelZoom, defaults as defaultInteractions } from 'ol/interaction';
@@ -22,10 +21,12 @@ import XYZ from 'ol/source/XYZ';
 import type { StyleFunction } from 'ol/style/Style';
 import * as React from 'react';
 import type { Election } from '../../../app/services/elections';
-import { getAPIBaseURL, getMapboxAPIKey } from '../../../app/utils';
+import { fetchPublishedJSON } from '../../../app/services/publishedData';
+import type { PublishedPointsFile } from '../../../app/services/publishedDataTypes';
+import { getMapboxAPIKey } from '../../../app/utils';
 import type { OLMapView } from '../../app/appSlice';
 import type { IMapFilterSettings } from '../../pollingPlaces/pollingPlacesInterfaces';
-import type { IMapPollingPlaceFeature, IMapPollingPlaceGeoJSONFeatureCollection } from '../mapHelpers';
+import type { IMapPollingPlaceFeature } from '../mapHelpers';
 import { olStyleFunction } from '../mapStyleHelpers';
 import './OpenLayersMap.css';
 // import { getAPIBaseURL } from '../../redux/modules/app'
@@ -43,7 +44,7 @@ interface IProps {
 
 	mapFilterSettings: IMapFilterSettings;
 	onMapBeginLoading: () => void;
-	onMapDataLoaded: (pollingPlaces: IMapPollingPlaceGeoJSONFeatureCollection) => void;
+	onMapDataLoaded: (pollingPlaces: PublishedPointsFile) => void;
 	onMapLoaded: () => void;
 	onQueryMap: (features: Feature[]) => void;
 	onMoveEnd?: (event: MapBrowserEvent<UIEvent>) => void;
@@ -255,21 +256,10 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 	}
 
 	private onVectorSourceChanged(event: BaseEvent) {
-		const { /*geojson, */ onMapDataLoaded, onMapLoaded } = this.props;
+		const { onMapLoaded } = this.props;
 		const vectorSource = event.target as VectorSource<Geometry>;
 
 		if (vectorSource.getState() === 'ready') {
-			// Cache GeoJSON features in the local Redux store for recycling if the user navigates back
-			// if (geojson === undefined) {
-			//   const writer = new GeoJSON()
-			//   onMapDataLoaded(writer.writeFeaturesObject(vectorSource.getFeatures()))
-			// }
-			const writer = new GeoJSON();
-			const features = vectorSource.getFeatures();
-			// @TODO Fix when we upgrade
-			const geojson = writer.writeFeaturesObject(features) as IMapPollingPlaceGeoJSONFeatureCollection;
-			onMapDataLoaded(geojson);
-
 			// OpenLayers can take some time to actually render larger vector sources (i.e. Federal elections).
 			// Wait for a bit before doing map onLoad things like zooming to search results.
 			// If we don't wait then OpenLayers seems to stop rendering when the zoom starts, so the user sees nothing.
@@ -363,31 +353,33 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 	}
 
 	private getMapDataVectorLayer(/*map: Map*/) {
-		const { election, /*geojson, */ mapFilterSettings, onMapBeginLoading } = this.props;
-		const geojson = undefined;
+		const { election, mapFilterSettings, onMapBeginLoading, onMapDataLoaded } = this.props;
 
+		const format = new GeoJSON();
 		const vectorSource = new VectorSource({
-			format: new GeoJSON(),
-			loader(this, extent, resolution, projection) {
-				if (geojson === undefined) {
-					// Fetch GeoJSON from remote
-					onMapBeginLoading();
-					const url = `${getAPIBaseURL()}/0.1/map/?election_id=${election.id}&s=${Date.now()}`;
-					// https://openlayers.org/en/latest/apidoc/module-ol_featureloader.html#~FeatureLoader
-					xhr(url, this.getFormat() as GeoJSON).call(
-						this,
-						extent,
-						resolution,
-						projection,
-						() => {},
-						() => {},
-					);
-				} else {
-					// Load GeoJSON from local Redux store
-					if ('addFeatures' in this) {
-						this.addFeatures((this.getFormat() as GeoJSON).readFeatures(geojson));
-					}
+			format,
+			// Reads the election's published points file. Version folders are immutable, so there's no
+			// cache-buster (doc 20 B3). The parsed file goes to the store as well, so the cards and
+			// searches (B4-B6) reuse it rather than fetching it again.
+			// https://openlayers.org/en/latest/apidoc/module-ol_source_Vector-VectorSource.html (loader)
+			loader: async (extent, resolution, projection, success, failure) => {
+				onMapBeginLoading();
+
+				const result = await fetchPublishedJSON<PublishedPointsFile>(election.files.points);
+				if ('error' in result) {
+					failure?.();
+					return;
 				}
+
+				const features = format.readFeatures(result.data, { featureProjection: projection });
+				vectorSource.addFeatures(features);
+				// A slow file for a layer that's since been replaced (another election, or the map unmounted)
+				// mustn't overwrite the current points in the store.
+				const currentLayer = this.map !== null ? this.getLayerByProperties(this.map, 'isSausageLayer', true) : null;
+				if (currentLayer?.getSource() === vectorSource) {
+					onMapDataLoaded(result.data);
+				}
+				success?.(features);
 			},
 		});
 
