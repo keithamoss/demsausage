@@ -1,0 +1,43 @@
+{
+  "routes": [
+    {
+      "path": "/api/0.1/map/",
+      "query": "election_id",
+      "key": "api/0.1/map/{election_id}.json"
+    },
+    {
+      "path": "/api/0.1/export/",
+      "query": "election_id",
+      "key": "api/0.1/export/{election_id}.json"
+    },
+    {
+      "path": "/api/0.1/elections/public/",
+      "key": "api/0.1/elections/public.json"
+    },
+    {
+      "path": "/api/0.1/elections/upcoming/",
+      "key": "api/0.1/elections/upcoming.json"
+    },
+    {
+      "path": "/api/0.1/elections/{election_id}/stats/",
+      "key": "api/0.1/elections/{election_id}/stats.json"
+    },
+    {
+      "path": "/api/0.1/map_image/{election_id}/",
+      "key": "api/0.1/map_image/{election_id}.png"
+    },
+    {
+      "path": "/api/0.1/map_image/",
+      "query": "election_id",
+      "key": "api/0.1/map_image/{election_id}.png"
+    },
+    {
+      "path": "/api/0.1/map_image/",
+      "key": "api/0.1/current_map_image.png"
+    },
+    {
+      "path": "/api/0.1/current_map_image/",
+      "key": "api/0.1/current_map_image.png"
+    }
+  ]
+}
