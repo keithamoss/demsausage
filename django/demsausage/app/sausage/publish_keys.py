@@ -31,7 +31,6 @@ STATS = VERSION_FOLDER + "stats.json"
 
 # The /api/0.1 compatibility copies (doc 15 §4.3).
 COMPAT_MAP = "api/0.1/map/{election_id}.json"
-COMPAT_EXPORT = "api/0.1/export/{election_id}.json"
 COMPAT_ELECTIONS_PUBLIC = "api/0.1/elections/public.json"
 COMPAT_ELECTIONS_UPCOMING = "api/0.1/elections/upcoming.json"
 COMPAT_STATS = "api/0.1/elections/{election_id}/stats.json"
@@ -42,14 +41,13 @@ CURRENT_MAP_IMAGE = "api/0.1/current_map_image.png"
 
 # The per-election keys outside the election's data folder, deleted when an
 # election is hidden or marked a test (round 161).
-ELECTION_COMPAT_KEYS = (COMPAT_MAP, COMPAT_EXPORT, COMPAT_STATS, MAP_IMAGE)
+ELECTION_COMPAT_KEYS = (COMPAT_MAP, COMPAT_STATS, MAP_IMAGE)
 
 # Compat route -> key, for the CloudFront Function (D5). The first matching
 # route wins. `query` names the query parameter holding the election id;
 # `{election_id}` in a path is a path segment.
 COMPAT_ROUTES = [
     {"path": "/api/0.1/map/", "query": "election_id", "key": COMPAT_MAP},
-    {"path": "/api/0.1/export/", "query": "election_id", "key": COMPAT_EXPORT},
     {"path": "/api/0.1/elections/public/", "key": COMPAT_ELECTIONS_PUBLIC},
     {"path": "/api/0.1/elections/upcoming/", "key": COMPAT_ELECTIONS_UPCOMING},
     {"path": "/api/0.1/elections/{election_id}/stats/", "key": COMPAT_STATS},

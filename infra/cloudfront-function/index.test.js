@@ -46,7 +46,6 @@ test("403 without the secret header, or with the wrong one", () => {
 const rewrites = [
   ["/api/0.1/map/", { election_id: "12" }, "/api/0.1/map/12.json"],
   ["/api/0.1/map/", { election_id: "12", s: "1701234567" }, "/api/0.1/map/12.json"],
-  ["/api/0.1/export/", { election_id: "7" }, "/api/0.1/export/7.json"],
   ["/api/0.1/elections/public/", {}, "/api/0.1/elections/public.json"],
   ["/api/0.1/elections/upcoming/", { s: "x" }, "/api/0.1/elections/upcoming.json"],
   ["/api/0.1/elections/42/stats/", {}, "/api/0.1/elections/42/stats.json"],
@@ -71,7 +70,7 @@ const passThrough = [
   // A missing or non-numeric election id goes to S3 as it is, which 404s.
   ["/api/0.1/map/", {}],
   ["/api/0.1/map/", { election_id: "abc" }],
-  ["/api/0.1/export/", { election_id: "" }],
+  ["/api/0.1/map/", { election_id: "" }],
   ["/api/0.1/map_image/", { election_id: "1;drop" }],
   ["/api/0.1/elections/abc/stats/", {}],
   ["/api/0.1/map_image/x/", {}],
