@@ -77,7 +77,6 @@ flowchart LR
   DB6 --> DB7
   DR3["DR3 sizing load test"] --> DB6
   Z --> DR2["DR2 failure drill with part C"]
-  Z --> DR4["DR4 federal dress rehearsal"]
   DB7 --> GATE{{"Ready for the next federal election"}}
   DR3 --> GATE
   DR2 --> GATE
@@ -99,7 +98,7 @@ flowchart LR
   JB10 --> AD["AD1-AD9 admin in Lambda"]
   AD --> ED["Edits and opt-outs off the VM:<br/>doc 23 C27-C28, Z4"]
   ED --> AD10["AD10-AD11 retire the VM, imports"]
-  AD10 --> GATE
+  AD10 --> DR4["AD12 polling-day guide,<br/>DR4 federal dress rehearsal"]
   JB13 --> AD10
   JB15 --> AD10
   AD10 -. order .-> LATER["SM4, SM16-SM24 nice-to-haves"]
@@ -118,9 +117,9 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 | **0b. First Pi move** (right after NSW, once stats are final; alongside step 1, mostly the maintainer's time) | DB2, DB3 (the runbook, one PR), DB5: production EC2 → Pi, timed, as the first rehearsal (Q6). | 1 PR plus the maintainer's console time |
 | **1. Small block (§7.1)** | First EM1-EM4, Mailgun to SES (§7.9; production access requested in step 0). Then SM1-SM15 except SM4: guardrails and alarms, clean-up, and the Playwright tests. The nice-to-haves (SM4, SM16-SM24) wait for step 4, so they don't delay the must-dos. JB3 (the Mapbox application) goes in at the next May or November review round. | About 4 weeks (about 2 + 1 + 1) |
 | **2. Zero public reliance (§7.2)** | A2 and A8, then stage 1 of part C in doc 23's order (to C26); Z2; then Z3. Editing a stall and opting out stay on `backend.` until step 3c. Doc 23 suggests going live when no election is accepting submissions. | About 5-8 weeks (doc 23's 18 stage 1 issues plus A2 and A8, about 20 PRs) |
-| **3a. Database hosting (§7.3)** | DR3 (sets the size), VP1, DB6, DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
+| **3a. Database hosting (§7.3)** | DR3 (sets the size), VP1, DB6, DB7; UP2 if NSW's timings need it. Then DR2 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
 | **3b. Django 5.2 (§7.4)** | UP1. | About 2-3 weeks |
-| **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD, then edits and opt-outs off the VM (doc 23 C27-C28, Z4) before AD10. The admin host never moves during a campaign. | About 12-16 weeks |
+| **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD, then edits and opt-outs off the VM (doc 23 C27-C28, Z4) before AD10. Last, AD12 (the polling-day guide) and DR4 (the federal dress rehearsal), on the setup that will run the election (maintainer, 2026-12-31). The admin host never moves during a campaign. | About 12-16 weeks |
 | **Gate: ready for the next federal election** | The list below. | |
 | **4. Last** | Nice-to-haves, each considered once everything above is done: SM4 and SM16-SM24 (§7.1), then LS load speed (§7.8). | About 11 weeks if all are done (about 7 + 4) |
 
@@ -254,6 +253,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **AD9 (S):** flip the production admin host, never during a campaign (Q2); the VM stays up a week as the fallback.
 - **AD10 (M):** retire the VM, after doc 23's C28 and Z4: copy its remaining nginx logs to the log bucket; remove its nginx config, deploy workflows and IAM user; destroy the droplet.
 - **AD11 (S):** import Cloudflare's remaining settings into Terraform (Q7). The VM and the database EC2 aren't imported.
+- **AD12 (S):** rewrite the NSW guide, `docs/runbooks/polling-day.md`, for the setup without the VM (maintainer, 2026-12-31), as one short page: what you see (the map isn't updating, stalls aren't arriving, admin is down, the database is down), where to look (Sentry, then links straight to each function's CloudWatch logs), and what to do. **It's written for how the maintainer works:** read the logs, fix the bug and release it the normal way. No step needs a Django command; anything else is a button in admin or the AWS console. Before DR4.
 
 ### 7.8 LS. Map and points load speed (round 99, last)
 - **LS1 (M):** set the target and the measurement: the layout harness from git history (`0fd881b2`) plus real-user Web Vitals.
@@ -292,7 +292,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **DR1, database moves:** DB5 (EC2 → Pi) and DB7 (Pi → managed), each timed, the runbook fixed after each. The federal move (DB8) is the third run.
 - **DR2, failure drill with part C on staging** (round 103, after SM10): stop staging's Django, then its database: reads keep serving, submissions queue in SQS, the edit page says editing is unavailable, part C's alarms and the health check fire in Discord, and everything catches up when it's back. Repeat with the Pi offline.
 - **DR3, sizing load test:** a federal-size load on a temporary production-sized clone with synthetic data (rounds 104, 140), in its own throwaway managed database of the chosen tier. Sets DB6's size.
-- **DR4, federal dress rehearsal on staging:** as NSW's M11: a `synthetic_federal` load, publishing under load, the runbooks used and fixed.
+- **DR4, federal dress rehearsal on staging:** as NSW's M11: a `synthetic_federal` load, publishing under load, the runbooks used and fixed. **After the VM is retired (AD10) and with AD12's guide** (maintainer, 2026-12-31; it was in step 3a), so it tests the setup that will run the election. Break a few things on purpose (publishing, ingest, admin, the database) and fix each one using only the guide.
 - **DR5, admin flip rehearsal on staging** (with AD8), before production.
 
 ## 9. Questions for the maintainer
