@@ -1,6 +1,6 @@
 # 21. Architecture diagrams (C4): today to the target
 
-Status: redrawn 2026-12-05 in the [C4 model](https://c4model.com) style, from doc 15 (the plan through round 158), doc 20 (delivery), doc 23 (part C) and doc 24 (post-NSW hosting); §7, §8 and the stages table updated 2026-12-23 for doc 24's answers. The diagrams follow those docs; where they disagree, the docs win.
+Status: redrawn 2026-12-05 in the [C4 model](https://c4model.com) style, from doc 15 (the plan through round 158), doc 20 (delivery), doc 23 (part C) and doc 24 (post-NSW hosting); §7, §8 and the stages table updated 2026-12-31 for doc 24's answers and the simplicity review; §9 added then. The diagrams follow those docs; where they disagree, the docs win.
 
 ## How to read these diagrams
 
@@ -10,7 +10,7 @@ C4 describes a system at a few levels of zoom. Each diagram stays at one level a
 |---|---|---|
 | 1. System context | Who uses Democracy Sausage, and which other systems does it depend on? | §1 |
 | 2. Container | What are the separately running or deployed things (apps, data stores, functions), and how do they talk? | §2 today, §4 NSW, §7 part C landed, §8 target |
-| Deployment | Where does each container run (which provider, account, VM or service) in a given environment? | §3 staging while building, §5 production for NSW |
+| Deployment | Where does each container run (which provider, account, VM or service) in a given environment? | §3 staging while building, §5 production for NSW, §9 target |
 | Dynamic | In what order do containers collaborate for one important flow? | §6 publish, submit a stall |
 
 The level 3 (component) and level 4 (code) diagrams are left out on purpose. The C4 guidance is to draw only the levels that add value, and the code is the better source at those levels.
@@ -106,7 +106,7 @@ flowchart LR
 | Building | 7 December 2026 to the switchover | Decided | §3 |
 | NSW | From the switchover (16-17 January 2027) through NSW polling day (27 March 2027) | Decided | §1, §4, §5, §6 |
 | Part C landed, VM still running | After doc 24's steps 1 and 2 | Decided (doc 23; doc 24 Q8-Q11) | §7 |
-| Target: the VM retired | After doc 24's step 3c, before the next federal election (Q2) | Decided (doc 24) | §8 |
+| Target: the VM retired | After doc 24's step 3c, before the next federal election (Q2) | Decided (doc 24) | §8, §9 |
 
 ---
 
@@ -672,6 +672,89 @@ flowchart TB
 ```
 
 What goes away by this stage: the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, cron, and `backend.` (kept only as a Cloudflare redirect for old opt-out links, doc 23 C28). Decided in doc 24 §9: RDS `db.t4g.small` in elections (Q1), the loader as a Lambda (Q3), the admin Lambda's details (Q4), Django 5.2 (Q5), SES and EventBridge for sending from the VPC (Q8-Q9). The health check moves again when admin becomes a Lambda (Q11).
+
+---
+
+## 9. Deployment diagram for Democracy Sausage, production, target with the VM retired
+
+Scope: the production environment once doc 24's step 3c is done. This maps the containers in §8 onto the infrastructure they run on. Only the main paths are drawn; §8 has every call between containers. Staging has the same shape in its own stack, with its database on the Pi all year.
+
+```mermaid
+---
+title: "Deployment diagram for Democracy Sausage, production, target with the VM retired"
+---
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
+flowchart TB
+  subgraph CFN[Cloudflare: democracysausage.org zone, Free plan]
+    H1("<b>democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Cache, rate limit,<br/>secret header"):::node
+    H3("<b>admin.democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Secret header"):::node
+    H2("<b>backend.democracysausage.org</b><br/>[Redirect only]<br/><br/>Old opt-out links to a<br/>'link expired' page"):::node
+  end
+
+  subgraph AWSN[AWS: ap-southeast-2, managed by Terraform]
+    CF1("<b>Public edge</b><br/>[CloudFront]"):::container
+    CF2("<b>Admin edge</b><br/>[CloudFront]"):::container
+    subgraph S3N[Amazon S3]
+      SITE[("<b>Site bucket</b><br/>Public site")]:::container
+      DATA[("<b>Data bucket</b><br/>Published files,<br/>map images")]:::container
+      ASITE[("<b>Admin site bucket</b>")]:::container
+    end
+    subgraph OUT[Outside the VPC: can reach the whole internet]
+      FN("<b>Stalls function</b><br/>[Python Lambda]<br/><br/>Takes new stalls"):::container
+      IMG("<b>Map images</b><br/>[Lambda, Pillow]"):::container
+    end
+    Q[("<b>Queues</b><br/>[SQS]<br/><br/>Ingest (with dead-letter<br/>queue) and publish")]:::container
+    EVB("<b>EventBridge</b><br/>[Rules, schedules,<br/>API destinations]"):::container
+    SES("<b>Amazon SES</b><br/>[Email]"):::external
+    subgraph VPC[Private network, VPC: no NAT gateway, outbound over IPv6 only]
+      DJ("<b>Django</b><br/>[Six Lambda functions sharing one Django 5.2 image]<br/><br/>Admin API<br/>Edit (read, edit, opt out)<br/>Ingest<br/>Publisher<br/>Management<br/>Loader"):::container
+      RDS[("<b>Database, in elections</b><br/>[RDS Postgres, db.t4g.small]<br/><br/>Created before each election,<br/>destroyed after")]:::container
+    end
+  end
+
+  subgraph HOME[Maintainer's home: Raspberry Pi]
+    PI[("<b>Database, between elections</b><br/>[Postgres in Docker]<br/><br/>Open only to an allowlist<br/>(the VPC's IPv6 range),<br/>with TLS")]:::container
+  end
+
+  DIS("<b>Discord</b><br/>[Alerts, IPv4 only]"):::external
+
+  H1 -->|"Forwards cache misses<br/>[HTTPS]"| CF1
+  H3 -->|"Forwards<br/>[HTTPS]"| CF2
+  CF1 -->|"Reads<br/>[S3 API, OAC]"| SITE
+  CF1 -->|"Reads<br/>[S3 API, OAC]"| DATA
+  CF1 -->|"New stalls<br/>[function URL]"| FN
+  CF1 -->|"Reads, edits, opt-outs<br/>[function URL]"| DJ
+  CF2 -->|"Admin API<br/>[function URL]"| DJ
+  CF2 -->|"Reads<br/>[S3 API, OAC]"| ASITE
+  FN -.->|"Queues new stalls<br/>[SQS API]"| Q
+  FN -.->|"Confirmation emails<br/>[SES API]"| SES
+  Q <-.->|"Triggers ingest and publisher;<br/>admin queues a publish"| DJ
+  DJ -->|"In elections<br/>[SQL inside the VPC]"| RDS
+  DJ -->|"Between elections<br/>[SQL over IPv6, TLS]"| PI
+  DJ -.->|"Writes files<br/>[S3 gateway endpoint]"| DATA
+  DJ -.->|"Requests map images<br/>[Lambda API over IPv6]"| IMG
+  IMG -.->|"Writes images<br/>[S3 API]"| DATA
+  DJ -.->|"Emails<br/>[SES API over IPv6]"| SES
+  DJ <-.->|"Pings out over IPv6;<br/>schedules in"| EVB
+  EVB -.->|"Alarms and pings<br/>[HTTPS]"| DIS
+
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef node fill:#fff,stroke:#444444,stroke-width:2px,color:#444444
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  style CFN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style AWSN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style S3N fill:none,stroke:#444444,stroke-width:1px,color:#444444
+  style OUT fill:none,stroke:#444444,stroke-width:1px,color:#444444
+  style VPC fill:#f3f7fc,stroke:#1168bd,stroke-width:2px,stroke-dasharray:5 5,color:#1168bd
+  style HOME fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
+```
+
+**The rule for what goes in the private network:** only code that talks to the database. Everything else stays outside it, where it can reach the whole internet.
+
+**Only one database is live at a time:** RDS during elections, the Pi between them (doc 24 DB5-DB9).
+
+**Left out to keep it readable:** Cloudflare Logpush to the log bucket, SES's events coming back through EventBridge to the admin API (EM3), CloudWatch logs and alarms, Sentry and Cronitor, the secrets in SSM Parameter Store, the images in ECR, and GitHub Actions, which deploys all of it through OIDC roles.
 
 ---
 
