@@ -685,7 +685,7 @@ flowchart LR
 
   PUB -->|"Views the map,<br/>reports stalls"| WEB
   ADM -->|"Runs elections"| ADMUI
-  TP -->|"Map data, export,<br/>images"| FILES
+  TP -->|"Map data,<br/>images"| FILES
   TP -->|"Polling place<br/>lookups"| PF
   WEB -->|"Reads"| FILES
   WEB -->|"Submits, edits,<br/>opts out"| PF
