@@ -57,8 +57,8 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 
 | # | Workstream | Needs | Before the next federal election? |
 |---|---|---|---|
-| SM | Small post-NSW items (§7.1) | none (SM24 waits for the Pillow renderer) | SM1-SM15 first, by agreement; SM16-SM23 are optional and come last (maintainer, 2026-12-24) |
-| Z | Zero direct public reliance on the VM: A2, A8, part C (doc 23), Z items | SM1-SM15 finished | **Must** (round 95) |
+| SM | Small post-NSW items (§7.1) | none | SM1-SM15 (except SM4) first, by agreement; SM4 and SM16-SM24 are nice-to-haves, considered last (maintainer, 2026-12-24 and 2026-12-31) |
+| Z | Zero direct public reliance on the VM: A2, A8, part C (doc 23), Z items | Step 1's SM items finished | **Must** (round 95) |
 | DB | Database hosting and the move runbook | Inputs; VP1 before DB6 | **Must** (round 95) |
 | UP | Django 5.2; a faster GeoJSON build if needed | none | **Must** in sequence (step 3b, Q5) |
 | VP | VPC foundation and the IPv6 pathfinder | none | VP1 **must** (RDS lives in it) |
@@ -70,8 +70,8 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 
 ```mermaid
 flowchart LR
-  SM["SM1-SM15 small items"] --> Z["Z zero public reliance, except edits and opt-outs:<br/>A2, A8, part C stage 1 (doc 23), Z1-Z3"]
-  DB1["DB1-DB4 inputs, Pi, runbook"] --> DB5["DB5 rehearsal: EC2 to Pi"]
+  SM["SM1-SM15 small items,<br/>except SM4"] --> Z["Z zero public reliance, except edits and opt-outs:<br/>A2, A8, part C stage 1 (doc 23), Z1-Z3"]
+  DB1["DB1-DB3 inputs, Pi, runbook"] --> DB5["DB5 rehearsal: EC2 to Pi"]
   DB5 --> DB7["DB7 rehearsal: Pi to managed"]
   VP1["VP1 dual-stack VPC, no NAT"] --> DB6["DB6 managed database"]
   DB6 --> DB7
@@ -91,7 +91,6 @@ flowchart LR
   Z --> JB15["JB15 ingest Lambda"]
   JB14 --> JB15
   JB1["JB1-JB2 Pillow renderer"] --> JB4["JB4 Pillow live, Selenium gone"]
-  JB1 --> SM24["SM24 share card, electorate images"]
   JB7["JB7 measure a federal load"] --> JB8["JB8 loader on Lambda or Fargate"]
   JB6["JB6 Import model"] --> JB8
   JB4 --> JB13["JB13 remove Redis, RQ, rq-dashboard"]
@@ -103,7 +102,7 @@ flowchart LR
   AD10 --> GATE
   JB13 --> AD10
   JB15 --> AD10
-  AD10 -. order .-> LATER["SM16-SM23 optional items"]
+  AD10 -. order .-> LATER["SM4, SM16-SM24 nice-to-haves"]
   LATER -. order .-> LS["LS load speed"]
 ```
 
@@ -117,13 +116,13 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 |---|---|---|
 | **0. NSW review week** (the week after polling day) | Post-NSW review (doc 20 M14). The maintainer answers §9. First issue batch created. DB1 inputs sent. | 1 week |
 | **0b. First Pi move** (right after NSW, once stats are final; alongside step 1, mostly the maintainer's time) | DB2, DB3 (the runbook, one PR), DB5: production EC2 → Pi, timed, as the first rehearsal (Q6). | 1 PR plus the maintainer's console time |
-| **1. Small block (§7.1)** | First EM1-EM4, Mailgun to SES (§7.9; production access requested in step 0). Then SM1-SM15: guardrails and alarms, clean-up, and the Playwright tests. The optional items (SM16-SM23) wait for step 4, so they don't delay the must-dos (maintainer, 2026-12-24). SM24 waits for the Pillow renderer (JB2) and moves to step 3. JB3 (the Mapbox application) goes in at the next May or November review round. | About 4 weeks (about 2 + 1 + 1) |
+| **1. Small block (§7.1)** | First EM1-EM4, Mailgun to SES (§7.9; production access requested in step 0). Then SM1-SM15 except SM4: guardrails and alarms, clean-up, and the Playwright tests. The nice-to-haves (SM4, SM16-SM24) wait for step 4, so they don't delay the must-dos. JB3 (the Mapbox application) goes in at the next May or November review round. | About 4 weeks (about 2 + 1 + 1) |
 | **2. Zero public reliance (§7.2)** | A2 and A8, then stage 1 of part C in doc 23's order (to C26); Z2; then Z3. Editing a stall and opting out stay on `backend.` until step 3c. Doc 23 suggests going live when no election is accepting submissions. | About 5-8 weeks (doc 23's 18 stage 1 issues plus A2 and A8, about 20 PRs) |
-| **3a. Database hosting (§7.3)** | DB4, DR3 (sets the size), VP1, DB6, DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
+| **3a. Database hosting (§7.3)** | DR3 (sets the size), VP1, DB6, DB7; UP2 if NSW's timings need it. Then DR2 and DR4 on staging. | About 3-4 weeks of reviews, plus the maintainer's rehearsal time |
 | **3b. Django 5.2 (§7.4)** | UP1. | About 2-3 weeks |
-| **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD, then edits and opt-outs off the VM (doc 23 C27-C28, Z4) before AD10; SM24 once JB2 is in. The admin host never moves during a campaign. | About 12-16 weeks |
+| **3c. Retire the VM (§7.5-§7.7)** | VP, then JB (Pillow first, then the publish trigger, ingest, the loader, commands and the email and Discord sender), then AD, then edits and opt-outs off the VM (doc 23 C27-C28, Z4) before AD10. The admin host never moves during a campaign. | About 12-16 weeks |
 | **Gate: ready for the next federal election** | The list below. | |
-| **4. Last** | SM16-SM23, the optional items (§7.1), then LS load speed (§7.8). | About 9 weeks (about 5 + 4) |
+| **4. Last** | Nice-to-haves, each considered once everything above is done: SM4 and SM16-SM24 (§7.1), then LS load speed (§7.8). | About 11 weeks if all are done (about 7 + 4) |
 
 **In all,** steps 1-3c are roughly 26-35 weeks of reviews after the review week (about 4 + 5-8 + 3-4 + 2-3 + 12-16), so about October to December 2027.
 
@@ -141,13 +140,12 @@ Relative sizes, at about 3-5 reviews a week (round 112). Each step starts when t
 
 One line each. Sizes: **S** under a day of agent work plus a short review; **M** a few days; **L** a week or more, or several PRs. "Maintainer" marks console, home-network or account steps agents can't do (round 119).
 
-### 7.1 SM. Small post-NSW items (SM1-SM15 in step 1, SM16-SM23 in step 4)
+### 7.1 SM. Small post-NSW items (SM4 and SM16-SM24 in step 4, the rest in step 1)
 
 **Guardrails and alarms**
 - **SM1 (S, maintainer):** protect the `staging` branch (round 119).
 - **SM2 (S, maintainer):** a Sentry alert rule on write-route 5xx spikes (round 155).
 - **SM3 (S, maintainer):** rotate the VM's IAM keys (round 150).
-- **SM4 (S):** the "pause submissions" switch: a pre-made, disabled Cloudflare rule in `infra/cloudflare` that blocks the write routes with a friendly message (round 110). Also used to pause writes for a database move (DB4); part C's same-origin write paths are added with doc 23's C9.
 - **SM5 (S):** the alarm path to Discord, with **no Lambda** (maintainer, 2026-12-23; replaces round 87's SNS → Lambda). It builds the **Discord API destination** (an EventBridge connection whose dummy key EventBridge keeps in Secrets Manager; the webhook URL is the destination's endpoint, in plain text in its settings and in Terraform state, so the state is treated as secret) that JB14 later reuses (Q8). One destination posts to one URL: if the stall pings (`DISCORD_WEBHOOK_URL_PENDING_STALLS_BOT`) and the alarms use different channels, JB14 adds a second destination. **No dead-letter queue** (maintainer, 2026-12-23): EventBridge retries for up to 24 hours, and a queue nobody reads can't alert through the path that failed. Then:
   - **CloudWatch alarms:** an EventBridge rule matches "CloudWatch Alarm State Change" into `ALARM` and posts a short message through an input transformer (alarm name, reason, time). Doc 23's C20 alarms use it with no extra wiring.
   - **The budget and cost-anomaly alerts stay email only** (maintainer, 2026-12-23; drops round 155's budget-to-Discord forwarder). AWS Budgets can't publish to EventBridge (only email and SNS; its only EventBridge events are CloudTrail API calls), and Cost Anomaly Detection's events arrive only in us-east-1, which would need a second-region provider, a forwarding rule and a role.
@@ -167,7 +165,8 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 **Tests**
 - **SM15 (M):** Playwright automation for the read path (round 112), run against staging after each deploy.
 
-**Optional, in step 4 (maintainer, 2026-12-24)**
+**Nice-to-haves, considered in step 4 (maintainer, 2026-12-24 and 2026-12-31)**
+- **SM4 (S):** the "pause submissions" switch: a pre-made, disabled Cloudflare rule in `infra/cloudflare` that blocks the write routes with a friendly message (round 110), for a spam flood or a bad bug. Until then, the maintainer makes the rule by hand if it's ever needed. Database moves don't use it (DB3).
 - **SM16 (M):** the accessibility check (round 82), with fixes as separate small PRs.
 - **SM17 (M):** the generated file-shape contract (round 127): Python models (for example pydantic) generating the site's TypeScript types for the published files.
 - **SM18 (M):** email events per stall in admin (doc 15 §13), from EM3's SES event table.
@@ -176,7 +175,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **SM21 (M):** OpenFreeMap as a fallback base map (round 100, doc 17).
 - **SM22 (M):** offline support: a service worker caching the app shell and the last points file (doc 15 §13).
 - **SM23 (L):** content-hashed card files with stable chunks (rounds 83, 131).
-- **SM24 (M, then L):** the per-election share card, then electorate map images. Both need the Pillow renderer (JB1-JB2); electorate images also need current boundaries (doc 11). It goes in step 3c, after JB2.
+- **SM24 (M, then L):** the per-election share card, then electorate map images. Both need the Pillow renderer (JB1-JB2); electorate images also need current boundaries (doc 11). Last of these (maintainer, 2026-12-31).
 
 ### 7.2 Z. Zero direct public reliance on the VM
 
@@ -209,8 +208,8 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 ### 7.3 DB. Database hosting
 - **DB1 (S, maintainer):** send inputs §7 (Federal 2025 peak CPU, credits, connections, database size) and §13 (`ssl` on production and the Pi); confirm the VM has a stable IPv6 address (round 93 assumes it).
 - **DB2 (S, maintainer):** prepare the Pi's Postgres: the same or newer Postgres and PostGIS major versions as production, `ssl = on`, the router rule and `pg_hba.conf` allowing only the VM's IPv6 address and the laptop ops dashboard (which reads Postgres, round 160), backups confirmed. **IPv6 through Docker:** Docker containers have no IPv6 by default and no compose file enables it, so turn on IPv6 for the VM's Django containers (or the VM can't reach the Pi); and on the Pi, **Postgres stays in Docker with host networking** (`network_mode: host`; maintainer, 2026-12-23). With a default IPv4-only bridge network, Docker maps the host's IPv6 ports to the container through its userland proxy, so Postgres would see the Docker gateway, not the caller, and `pg_hba.conf`'s allowlist would match nothing. Host networking has no NAT and no userland proxy, so Postgres sees real addresses. It also lets the Pi's own firewall (ufw or nftables) work as a second filter behind the router rule, because Docker-published ports bypass ufw and host networking publishes none. With it, `ports:` is ignored: set `listen_addresses` in `postgresql.conf` to the Pi's public IPv6 address and localhost, and anything else in the same compose file (backups) connects through localhost, not the service name. ([Docker: port publishing](https://github.com/docker/docs/blob/main/content/manuals/engine/network/port-publishing.md), [host network](https://github.com/docker/docs/blob/main/content/manuals/engine/network/drivers/host.md), [Docker and ufw](https://github.com/docker/docs/blob/main/content/manuals/engine/network/packet-filtering-firewalls.md), checked 2026-12-23.) **Test before DB5:** run Docker's `traefik/whoami` test container on the Pi with host networking on a spare port, open that port briefly in the router and the Pi's firewall, and connect to it from inside the VM's Django container and from one other outside IPv6 host; each must report its own IPv6 address, not a Docker gateway. Then close the port, and repeat the check against Postgres itself with `SELECT inet_client_addr();` from the VM's container. The later rule for the VPC's range (VP2; accepted by the maintainer, 2026-12-23) exposes the home Postgres to the internet: allow only the VPC's IPv6 `/56`, TLS required, `scram-sha-256`, least-privilege roles, Postgres kept patched.
-- **DB3 (M):** `docs/runbooks/database-move.md`, both directions: pause writes, dump, restore, check row counts and `publish_status`, switch `DB_HOST`, resume; timings recorded; the rollback is pointing `DB_HOST` back at the untouched source.
-- **DB4 (S):** pausing writes for a move: SM4's rule plus a note to admins; with part C, stop ingest and let SQS hold submissions (14-day retention, doc 15 §6.6), and block only the edit and opt-out paths with SM4's rule.
+- **DB3 (M):** `docs/runbooks/database-move.md`, both directions: stop writes, dump, restore, check row counts and `publish_status`, switch `DB_HOST`, resume; timings recorded; the rollback is pointing `DB_HOST` back at the untouched source.
+- **DB4:** merged into DB3 (maintainer, 2026-12-31). Writes stop by stopping what writes, not with a Cloudflare rule: on the VM, stop Django, the RQ workers and ingest; once they're Lambdas, set their reserved concurrency to 0. The map stays up (it's on S3), and admin is down for the move, so warn admins. With part C, new stalls wait in SQS (14-day retention, doc 15 §6.6) and edits and opt-outs show "try later". Before part C, new stalls fail too, so move when no election is accepting them.
 - **DB5 (M, maintainer):** rehearsal 1, production EC2 → Pi (after DB2's IPv6 checks pass from inside the VM's containers), right after NSW once stats are final (Q6), timed; fix the runbook.
 - **DB6 (M):** the RDS instance in Terraform (`db.t4g.small` to start; Q1): PostGIS, TLS enforced, a security group allowing the VM, the Pi for moves and the ops dashboard by IPv6 address, and later the VPC Lambdas by their security group, automated backups, created and destroyed by PR around each election.
 - **DB7 (M, maintainer):** rehearsal 2, Pi → the managed database, timed, then destroyed.

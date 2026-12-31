@@ -945,7 +945,7 @@ Each issue's **Runbook** line says what it adds (AGENTS.md).
 - A function URL behind a second, more specific behaviour on the site's distribution, `/api/stalls/*/*` (for example `/api/stalls/{ulid}/edit` and `/api/stalls/{ulid}/opt-out`), listed before C8's. The same secret header, rate-limit rule and no CloudFront Function as C8 and C9.
 - The site's edit and opt-out pages call it, same-origin, on staging first. `VITE_API_BASE_URL` goes.
 - The history row's IP comes from `CF-Connecting-IP`.
-- **Runbook:** what submitters see when the database is down, and pausing edits and opt-outs during a database move (doc 24 DB4).
+- **Runbook:** what submitters see when the database is down, and stopping edits and opt-outs during a database move (doc 24 DB3).
 
 **Don't:** expose admin routes on this function; queue edits or opt-outs.
 
@@ -957,7 +957,7 @@ Each issue's **Runbook** line says what it adds (AGENTS.md).
 
 **Estimate:** M.
 
-**Refs:** doc 24 VP1-VP2, AD1-AD3, DB4.
+**Refs:** doc 24 VP1-VP2, AD1-AD3, DB3.
 
 ---
 
