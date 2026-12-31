@@ -251,7 +251,7 @@ We then need to change it in a whole bunch of places.
 ### Updating SSH (Partial replacement: New model using 'demsausage-prod.db.services.keithmoss.me')
 
 1. Update CloudFlare's DNS record for `demsausage-prod.db.services.keithmoss.me` to point to the Public IPv4 address
-2. Update `~/.ssh/do_aliases` to point to the Public IPv4 DNS name
+2. Update `~/.ssh/do_aliases` and Postico to point to the Public IPv4 DNS name
 
 ### Updating SSH (Full replacement: Old model)
 
