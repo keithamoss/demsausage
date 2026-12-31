@@ -24,8 +24,9 @@ module "function" {
 module "site" {
   source = "../../modules/static_site"
 
-  env          = "staging"
-  function_arn = module.function.arn
+  env            = "staging"
+  function_arn   = module.function.arn
+  backend_domain = "staging-backend.democracysausage.org"
 
   # D4 PR 2: CloudFront answers to staging. with the certificate D6 issued.
   # DNS still points at the Pi until D6 PR 2.

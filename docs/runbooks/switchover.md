@@ -105,7 +105,7 @@ curl -sI https://staging.democracysausage.org/ \
 
 ### 5. The checks after, on `staging.`
 
-The same as [window step 11](#11-checks-after), with these differences: use `staging.`, `staging-backend.` and `staging-admin.`; open the site in a browser logged in through Access; for curl, send the service token's headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`) from your shell's environment, never typed into a file. There's no `www` redirect and no Cronitor check on staging.
+The same as [window step 11](#11-checks-after), with these differences: use `staging.`, `staging-backend.` and `staging-admin.`; open the site in a browser logged in through Access; for curl, send the service token's headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`) from your shell's environment, never typed into a file. There's no `www` redirect and no Cronitor check on staging. **Also send the `search/` check a long list** (about 100 names from one election, roughly 3,000 characters), so the whole path is tested with a longer address than any electorate needs.
 
 **The full write flow, staging only:** in `staging-admin.`, make a test election with a future polling day public (not hidden, `is_test` off) for a few minutes, so the site lists it. Submit a stall to it on `staging.` with an obvious test name and an allowlisted email, open its edit link from the email and change something, follow an opt-out link. Then delete the stall and hide or delete the election again.
 
@@ -337,6 +337,7 @@ On `preview.`, before the DNS flip. Each item has its check:
 - [ ] **Every past election published, and spot-checked by hand.** Check: step 4's summary has no failures (or each is explained and accepted), and step 5 passed.
 - [ ] **The site working against production storage.** Check: step 5 ran on `preview.`, which reads `demsausage-data-production`.
 - [ ] **`backend.` serving the write routes, with CORS and the rate-limit rule checked.** Check: step 7, items 1-3.
+- [ ] **`polling_places/search/` answering through `preview.`,** for external API users. Check: step 11's `search/` curl, opened on `preview.` in the browser logged in through Access, returns the booths.
 - [ ] **`publish_status` showing every current election published at its latest version.** Check: step 6's last `publish_status`.
 
 **Go:** step 9. **No-go:** [roll back](#rollback-before-the-flip) and stop.
@@ -386,6 +387,7 @@ curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/api/0.1/e
 curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/api/0.1/map/?election_id=<a public id>'   # 200
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://democracysausage.org/api/0.1/current_map_image/   # 200 image/png
 curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/api/0.1/polling_places/lookup/   # 410
+curl -s -w '\n%{http_code}\n' 'https://democracysausage.org/api/0.1/polling_places/search/?election_id=<a public id>&polling_place_names=<two names, comma-separated, URL-encoded>'   # 200, with both booths
 curl -sI https://www.democracysausage.org/ | grep -i '^location'                         # the apex
 curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/                # 403
 ```
@@ -395,6 +397,7 @@ Then:
 - [ ] **The site** in a normal browser window: the map, a card, a permalink, search, Sausagelytics, an embed.
 - [ ] **Map images:** `api/0.1/map_image/<id>.png` for the current elections is a rendered map, not the fallback card. If one looks wrong, republish that election in admin.
 - [ ] **Writes:** as step 7 item 2, from the live site: a test stall if an election is open (then decline and delete it), otherwise the opt-out link.
+- [ ] **The polling place search external API users call:** the curl above returns both booths, with no `source` in either `stall`. A `[]` with 200 means the names or the election id don't match. A Cloudflare error 1000 or a challenge page means Cloudflare is refusing the second pass (CloudFront → `backend.`): check the same query straight on `backend.`, then Security → Events. A 410 or 404 means the distribution doesn't have the `search/` behaviour, or nginx has an old `backend_server.conf`.
 - [ ] **Admin:** log in at `admin.`, triage a test stall, and check `publish_status` shows the publish.
 - [ ] **Logpush:** new files under `http_requests/` with apex requests.
 - [ ] **Cronitor:** the map-image check still passes; if its URL is on a VM-only host, repoint it to the apex.

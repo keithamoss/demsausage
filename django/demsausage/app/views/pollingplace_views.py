@@ -7,7 +7,7 @@ from django.db.models import F, Func
 from django.http import HttpResponseNotFound
 from rest_framework import generics, mixins, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework_csv.renderers import CSVRenderer
@@ -470,11 +470,14 @@ class PollingPlacesNearbyViewSet(generics.ListAPIView):
 class PollingPlacesSearchViewSet(generics.ListAPIView):
     """
     Search the polling places for an election.
+
+    Public: external API users look up polling places by name here. The
+    serializer leaves out the stall's `source`.
     """
 
     queryset = get_active_polling_place_queryset()
     serializer_class = PollingPlacesSerializer
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (AllowAny,)
     filter_class = PollingPlacesSearchFilter
 
 
