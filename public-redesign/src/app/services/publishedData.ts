@@ -12,7 +12,8 @@ export const UPCOMING_ELECTIONS_FILE_URL = '/data/upcoming_elections.json';
  * @param cf - The card file key from the booth's points-file properties.
  * @returns The same-origin path, for example `/data/58/v143-20270116093012/cards/3.json`.
  */
-export const getCardFileURL = (election: PublishedElection, cf: string) => `${election.files.cards}${cf}.json`;
+export const getCardFileURL = (election: Pick<PublishedElection, 'files'>, cf: string) =>
+	`${election.files.cards}${cf}.json`;
 
 /**
  * Fetch and parse a published JSON file, for use in an RTK Query `queryFn`.
