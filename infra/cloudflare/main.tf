@@ -11,8 +11,9 @@ locals {
   staging_admin_host = "staging-admin.${local.domain}"
   preview_host       = "preview.${local.domain}"
 
-  # The hostnames served from CloudFront. The apex joined in the DNS flip (D6 PR 4).
-  cloudfront_hosts = [local.staging_host, local.preview_host, local.domain]
+  # The hostnames served from CloudFront. The apex joined in the DNS flip (D6 PR 4);
+  # preview. left the week after (D6 PR 5), keeping its certificate name.
+  cloudfront_hosts = [local.staging_host, local.domain]
   cloudfront_hosts_expression = format(
     "(http.host in {%s})",
     join(" ", [for host in local.cloudfront_hosts : "\"${host}\""]),
@@ -44,7 +45,7 @@ data "terraform_remote_state" "staging" {
   }
 }
 
-# Production's CloudFront domain, for preview. and the apex (D6 PRs 3 and 4). This state exists
+# Production's CloudFront domain, for the apex (D6 PR 4). This state exists
 # only once the release has applied infra/envs/production (doc 20 §5.2, step
 # 1), so this root can't plan or apply before then.
 data "terraform_remote_state" "production" {
@@ -162,18 +163,6 @@ resource "cloudflare_dns_record" "staging" {
 }
 
 # --- The switchover window, step 3 (D6 PR 3) ---
-# preview.: production CloudFront, behind Access, for the go/no-go checks
-# before the DNS flip. Removed the week after (D6 PR 5).
-resource "cloudflare_dns_record" "preview" {
-  zone_id = var.zone_id
-  name    = local.preview_host
-  type    = "CNAME"
-  content = data.terraform_remote_state.production.outputs.cloudfront_domain_name
-  ttl     = 1
-  proxied = true
-  comment = "Production CloudFront (infra/cloudflare)"
-}
-
 # backend.: Django's write API on the VM (A23), public like staging-backend.
 # Proxied, so the rate-limit rule applies. The address comes from a secret,
 # never the repo.
@@ -359,7 +348,7 @@ resource "cloudflare_zone_setting" "always_online" {
   value      = "off"
 }
 
-# --- Cloudflare Access on the staging and preview hostnames ---
+# --- Cloudflare Access on the staging hostnames ---
 # staging-backend. stays public (above). Strict service-token authentication
 # stays off, or Access won't return the CF_Authorization cookie A24 uses.
 
@@ -384,7 +373,6 @@ locals {
   access_apps = {
     staging       = { host = local.staging_host, service_token = true }
     staging_admin = { host = local.staging_admin_host, service_token = false }
-    preview       = { host = local.preview_host, service_token = false }
   }
 }
 
