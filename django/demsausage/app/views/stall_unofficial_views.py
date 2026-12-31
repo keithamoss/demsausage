@@ -4,6 +4,7 @@ from math import asin, cos, radians, sin, sqrt
 import pytz
 from django.contrib.gis.geos import Point
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.expressions import RawSQL
 from django.utils import timezone
 from rest_framework import generics, status
@@ -21,6 +22,11 @@ from demsausage.app.enums import (
 )
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.models import PollingPlaces, Stalls
+from demsausage.app.sausage.elections import (
+    STATE_TIME_ZONES,
+    get_local_date,
+    is_election_open,
+)
 from demsausage.app.sausage.mailgun import send_stall_approved_email
 from demsausage.app.sausage.polling_places import find_by_distance
 from demsausage.app.serializers import (
@@ -47,12 +53,31 @@ def _get_distance_between_stalls_m(stall_a, stall_b):
 
 
 def get_pending_unofficial_stalls_queryset():
+    """
+    Return the pending unofficial stalls whose polling day hasn't passed where they are.
+
+    "Today" is the date in the stall's location state, as for run-out tip-offs
+    (is_it_election_day); Overseas, unrecognised or missing states use Django's
+    TIME_ZONE (Perth). `election_day__date` is the polling date, read in TIME_ZONE.
+    """
+    now = timezone.now()
+    states = list(STATE_TIME_ZONES)
+
+    polling_day_not_passed = Q(
+        ~Q(location_info__state__in=states) | Q(location_info__state__isnull=True),
+        election__election_day__date__gte=get_local_date(None, now),
+    )
+    for state in states:
+        polling_day_not_passed |= Q(
+            location_info__state=state,
+            election__election_day__date__gte=get_local_date(state, now),
+        )
+
     return Stalls.objects.filter(
+        polling_day_not_passed,
         status=StallStatus.PENDING,
         polling_place__isnull=True,
         location_info__isnull=False,
-        # Mirrors Elections.is_active()
-        election__election_day__date__gte=timezone.now().date(),
     )
 
 
@@ -223,7 +248,8 @@ class ApproveUnofficialStallView(generics.GenericAPIView):
         if stall.polling_place is not None or stall.location_info is None:
             raise BadRequest("Stall is not an unofficial polling place submission")
 
-        if stall.election.is_active() is False:
+        # Unofficial stalls are only approved for state elections, so no state is needed.
+        if not is_election_open(stall.election):
             raise BadRequest("This election is no longer active")
 
         if stall.election.polling_places_loaded is True:
