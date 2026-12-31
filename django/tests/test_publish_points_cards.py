@@ -2,15 +2,18 @@
 A15: the points file and card files in each version folder, and pruning.
 
 The golden files in `shared/test-vectors/published/` are what publishing the
-small synthetic fixture's NSW election gives (round 124); part B's tests load
-the same files (round 127). After an intended change to the files, rewrite
-them with:
+small synthetic fixture's NSW and federal elections gives (round 124); part
+B's tests load the same files (round 127). Only the federal one has a stats
+file (A16): the synthetic NSW election has id 1, which the stats view
+refuses (production's first election). After an intended change to the
+files, rewrite them with:
 
     UPDATE_PUBLISHED_GOLDEN_FILES=1 python -m pytest tests/test_publish_points_cards.py
 """
 
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -29,6 +32,7 @@ from demsausage.app.sausage.publishing import (
 pytestmark = pytest.mark.django_db(transaction=True)
 
 NSW = 1  # The open NSW election in synthetic_small; the federal fixture's is 1 too.
+FEDERAL = 2  # The past federal election in synthetic_small.
 NOW = datetime(2027, 1, 16, 9, 30, 12, tzinfo=timezone.utc)
 FOLDER = "data/1/v3-20270116093012/"
 
@@ -67,7 +71,8 @@ def publish(fixture: str, sink: LocalFolderSink, now: datetime = NOW) -> dict:
 def read_file(sink: LocalFolderSink, key: str) -> bytes:
     """Return a published file's JSON bytes, decompressing the brotli ones."""
     body = sink.get(key)
-    return brotli.decompress(body) if key.startswith(FOLDER) else body
+    # Version folders hold the brotli files (round 125).
+    return brotli.decompress(body) if re.match(r"data/\d+/v", key) else body
 
 
 def published_files(sink: LocalFolderSink) -> dict[str, dict]:
@@ -80,6 +85,8 @@ def published_files(sink: LocalFolderSink) -> dict[str, dict]:
 
 def test_published_files_match_the_golden_files(sink):
     publish("synthetic_small", sink)
+    Elections.objects.filter(id=FEDERAL).update(data_version=3)
+    publish_election(FEDERAL, sink=sink, now=NOW)
     keys = sink.list("data/")
 
     if os.environ.get("UPDATE_PUBLISHED_GOLDEN_FILES"):

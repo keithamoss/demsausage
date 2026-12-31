@@ -136,7 +136,7 @@ Django after ingest ─► Discord ping with the pending count
 - When a submit or edit fails, the form shows an error, as today. Offline support is post-NSW.
 
 ### 4.3 External API compatibility
-- **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `export`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
+- **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `export`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound and no 12-week upper bound, which a copy rebuilt only on publish would apply stale; the site applies it, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
 - **`export` is dropped** (maintainer, 2026-12-31), reversing round 134 for that one route (PR #4796, not merged yet; doc 24 §9 Q14).
 - **The CloudFront Function maps their query strings to file paths,** since S3 ignores query strings (for example `/api/0.1/map/?election_id=58`). It ignores other parameters, such as the old site's `s=` cache-buster.
 - **Reversed for `search/` only (maintainer, 2026-12-31): it keeps working,** served by Django on the VM after the switchover, then by the public function from the published files (PR #4795, not merged yet; doc 24 §9 Q14). The other three stay retired as the next bullet says.
