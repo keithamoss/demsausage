@@ -62,7 +62,7 @@ flowchart LR
   - **green** (`#297e06`): people;
   - **blue** (`#1168bd`): Democracy Sausage itself, and the containers inside it;
   - **red** (`#bf101d`): third-party services (Cloudflare, Mapbox, Mailgun or SES, Google, Sentry, Cronitor, Discord);
-  - **orange** (`#ed8609`): other organisations' systems (the electoral commissions, the Greens' app, sites that embed the map);
+  - **orange** (`#ed8609`): other organisations' systems (the electoral commissions, external API users, sites that embed the map);
   - **grey** (`#444444`): infrastructure nodes, deployment boundaries and every line.
 - Lines: solid lines are synchronous requests; dotted lines are asynchronous (queued jobs, webhooks, alerts, deploys).
 - Boundaries:
@@ -125,7 +125,7 @@ flowchart LR
   subgraph IN[Who and what calls in to us]
     PUB(["<b>Voters and stall holders</b><br/>[Person]"]):::person
     ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
-    GRN("<b>Greens How to Vote app</b><br/>[Almost certainly the regular<br/>search caller in our logs]"):::externalorg
+    API_USERS("<b>External API users</b><br/>[Search polling places<br/>by name]"):::externalorg
     EMB("<b>Sites that embed our map</b>"):::externalorg
     LNK("<b>Link previews</b><br/>[Facebook, Slack, Teams<br/>and others]"):::external
     CRO("<b>Cronitor</b><br/>[Uptime checks]"):::external
@@ -152,7 +152,7 @@ flowchart LR
   PUB -->|"Use the map, report stalls"| WEB
   ADM -->|"Run elections"| WEB
   EMB -->|"Show our map"| WEB
-  GRN -->|"Searches polling places by name"| BACK
+  API_USERS -->|"Searches polling places by name"| BACK
   LNK -->|"Fetch map images"| BACK
   CRO -->|"Checks we're up"| BACK
   GH -.->|"Deploys"| BACK
@@ -198,7 +198,7 @@ title: "Container diagram for Democracy Sausage, now (December 2026)"
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
-  TP("<b>Third parties</b><br/>[Greens app, link previews]"):::externalorg
+  TP("<b>Third parties</b><br/>[External API users,<br/>link previews]"):::externalorg
 
   subgraph DS[Democracy Sausage]
     WEB("<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Map, search, stall forms"):::container
@@ -317,7 +317,7 @@ What exists by the end of this stage (doc 20 §2): the AWS account baseline, Ter
 
 ## 4. Container diagram for Democracy Sausage, midterm (from the NSW switchover, 16-17 January 2027)
 
-Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The old booth search (`search/`) still goes to Django, so the Greens' app doesn't break (doc 24 §9 Q14; **decided 31 December, not in the NSW code yet**). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
+Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The old booth search (`search/`) still goes to Django, so external API users don't break (doc 24 §9 Q14; **decided 31 December, not in the NSW code yet**). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
 
 ```mermaid
 ---
@@ -327,7 +327,7 @@ title: "Container diagram for Democracy Sausage, midterm (NSW 2027)"
 flowchart TB
   PUB(["<b>Member of the public</b><br/>[Person]"]):::person
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
-  TP("<b>Third parties</b><br/>[Greens app, link previews]"):::externalorg
+  TP("<b>Third parties</b><br/>[External API users,<br/>link previews]"):::externalorg
 
   subgraph DS[Democracy Sausage]
     WEB("<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Reads published files;<br/>posts writes cross-origin<br/><i>★ changed in this stage</i>"):::changed
@@ -583,7 +583,7 @@ flowchart LR
   subgraph IN[Who and what calls in to us]
     PUB(["<b>Voters and stall holders</b><br/>[Person]"]):::person
     ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
-    GRN("<b>Greens How to Vote app</b><br/>[Almost certainly the regular<br/>search caller in our logs]"):::externalorg
+    API_USERS("<b>External API users</b><br/>[Search polling places<br/>by name]"):::externalorg
     EMB("<b>Sites that embed our map</b>"):::externalorg
     LNK("<b>Link previews</b><br/>[Facebook, Slack, Teams<br/>and others]"):::external
     CRO("<b>Cronitor</b><br/>[Uptime checks]"):::external
@@ -611,7 +611,7 @@ flowchart LR
   PUB -->|"Use the map, report stalls"| WEB
   ADM -->|"Run elections"| WEB
   EMB -->|"Show our map"| WEB
-  GRN -->|"Searches polling places by name"| BACK
+  API_USERS -->|"Searches polling places by name"| BACK
   LNK -->|"Fetch map images"| BACK
   CRO -->|"Checks we're up"| BACK
   GH -.->|"Deploys"| BACK
@@ -648,7 +648,7 @@ flowchart LR
 | Discord | We call it | No, so messages go through EventBridge |
 | Mapbox | Browsers call it; the map images function calls it | No, so map images run outside the private network |
 | Amazon SES | We call it, and it sends delivery events back | Yes |
-| Cronitor, the Greens' app, link previews, embeds | They call us | Doesn't matter: they reach us through Cloudflare |
+| Cronitor, external API users, link previews, embeds | They call us | Doesn't matter: they reach us through Cloudflare |
 
 "Yes" means the service publishes IPv6 addresses (DNS checked 23 and 31 December 2026). Real connections are tested in doc 24's step 0.
 
@@ -665,7 +665,7 @@ title: "Container diagram for Democracy Sausage, final"
 %%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
 flowchart LR
   PUB(["<b>Voters and stall holders</b><br/>[Person]"]):::person
-  TP("<b>Third parties</b><br/>[Greens app, link previews]"):::externalorg
+  TP("<b>Third parties</b><br/>[External API users,<br/>link previews]"):::externalorg
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
 
   subgraph DS[Democracy Sausage: all in AWS, except the Pi]
@@ -931,7 +931,7 @@ The confirmation email carries an edit link only. EventBridge is drawn twice bec
 | Map and other public reads | Django, memcached | **Files on S3** | Files on S3 |
 | New stalls | Django on the VM | Django on the VM | **Public function, then a queue, then the jobs function** |
 | Edits and opt-outs | Django on the VM | Django on the VM | **Public function** |
-| Old booth search (the Greens' app) | Django on the VM | Django on the VM (not built yet) | **Public function, from the published files** |
+| Old booth search (external API users) | Django on the VM | Django on the VM (not built yet) | **Public function, from the published files** |
 | Other old lookups (`lookup/`, `nearby/`, `stall_lookup/`) | Django on the VM | **Retired** | Retired |
 | Admin | VM | VM | **Admin function + S3** |
 | Publishing, loads, reminder emails, migrations | VM | VM (publishes to S3) | **Jobs function** |
