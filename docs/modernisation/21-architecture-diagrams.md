@@ -1,6 +1,6 @@
 # 21. Architecture diagrams (C4): today to the target
 
-Status: redrawn 2026-12-05 in the [C4 model](https://c4model.com) style, from doc 15 (the plan through round 158), doc 20 (delivery), doc 23 (part C) and doc 24 (post-NSW hosting); §7, §8 and the stages table updated 2026-12-31 for doc 24's answers and the simplicity review; §9 added then. The diagrams follow those docs; where they disagree, the docs win.
+Status: redrawn 2026-12-05 in the [C4 model](https://c4model.com) style, from doc 15 (the plan through round 158), doc 20 (delivery), doc 23 (part C) and doc 24 (post-NSW hosting); §7, §8 and the stages table updated 2026-12-31 for doc 24's answers and the simplicity review; §9-§11 added then. The diagrams follow those docs; where they disagree, the docs win.
 
 ## How to read these diagrams
 
@@ -9,8 +9,8 @@ C4 describes a system at a few levels of zoom. Each diagram stays at one level a
 | Level | Answers | Diagrams here |
 |---|---|---|
 | 1. System context | Who uses Democracy Sausage, and which other systems does it depend on? | §1 |
-| 2. Container | What are the separately running or deployed things (apps, data stores, functions), and how do they talk? | §2 today, §4 NSW, §7 part C landed, §8 target |
-| Deployment | Where does each container run (which provider, account, VM or service) in a given environment? | §3 staging while building, §5 production for NSW, §9 target |
+| 2. Container | What are the separately running or deployed things (apps, data stores, functions), and how do they talk? | §2 today, §4 NSW, §7 part C landed, §8 target, §11 email |
+| Deployment | Where does each container run (which provider, account, VM or service) in a given environment? | §3 staging while building, §5 production for NSW, §9 target, §10 its supporting services |
 | Dynamic | In what order do containers collaborate for one important flow? | §6 publish, submit a stall |
 
 The level 3 (component) and level 4 (code) diagrams are left out on purpose. The C4 guidance is to draw only the levels that add value, and the code is the better source at those levels.
@@ -106,7 +106,7 @@ flowchart LR
 | Building | 7 December 2026 to the switchover | Decided | §3 |
 | NSW | From the switchover (16-17 January 2027) through NSW polling day (27 March 2027) | Decided | §1, §4, §5, §6 |
 | Part C landed, VM still running | After doc 24's steps 1 and 2 | Decided (doc 23; doc 24 Q8-Q11) | §7 |
-| Target: the VM retired | After doc 24's step 3c, before the next federal election (Q2) | Decided (doc 24) | §8, §9 |
+| Target: the VM retired | After doc 24's step 3c, before the next federal election (Q2) | Decided (doc 24) | §8-§11 |
 
 ---
 
@@ -572,7 +572,7 @@ flowchart TB
   EDGE -->|"Forwards /api/stalls/*<br/>[function URL, secret header]"| FN
   FN -.->|"Queues new stalls<br/>[SQS API]"| SQS
   FN -.->|"Sends confirmation emails<br/>[SES API]"| MG
-  API -.->|"Sends approval, decline,<br/>edit-received emails [SES API]"| MG
+  API -.->|"Sends approval and<br/>edit-received emails [SES API]"| MG
   API -->|"Pulls stalls to ingest<br/>[SQS API]"| SQS
   ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| API
   API -->|"Reads and writes<br/>[SQL]"| DB
@@ -754,7 +754,124 @@ flowchart TB
 
 **Only one database is live at a time:** RDS during elections, the Pi between them (doc 24 DB5-DB9).
 
-**Left out to keep it readable:** Cloudflare Logpush to the log bucket, SES's events coming back through EventBridge to the admin API (EM3), CloudWatch logs and alarms, Sentry and Cronitor, the secrets in SSM Parameter Store, the images in ECR, and GitHub Actions, which deploys all of it through OIDC roles.
+**Left out to keep it readable** (the supporting services are in §10, the email events in §11): Cloudflare Logpush to the log bucket, SES's events coming back through EventBridge to the admin API (EM3), CloudWatch logs and alarms, Sentry and Cronitor, the secrets in SSM Parameter Store, the images in ECR, and GitHub Actions, which deploys all of it through OIDC roles.
+
+---
+
+## 10. Deployment diagram for Democracy Sausage, production, supporting services
+
+Scope: §9's production environment again, showing what deploys it, watches it and holds its secrets. The application itself is collapsed to two boxes; §9 has the detail.
+
+```mermaid
+---
+title: "Deployment diagram for Democracy Sausage, production, supporting services"
+---
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
+flowchart TB
+  subgraph GH[GitHub Actions: deploys, using short-lived AWS roles]
+    TF("<b>Terraform</b><br/>Infrastructure"):::node
+    IM("<b>Code deploy</b><br/>Builds images, runs<br/>migrations"):::node
+    SD("<b>Site deploy</b><br/>Public and admin sites"):::node
+  end
+
+  subgraph AWSN[AWS]
+    ECR[("<b>ECR</b><br/>Container images")]:::node
+    LAM("<b>Lambda functions</b><br/>[Django, stalls function,<br/>map images]"):::container
+    SITES("<b>Public and admin sites</b><br/>[S3 + CloudFront]"):::container
+    SSM[("<b>SSM Parameter Store</b><br/>Secrets")]:::node
+    CW("<b>CloudWatch</b><br/>Function logs, alarms"):::node
+    EVB("<b>EventBridge</b><br/>Sends to Discord"):::node
+    LOGS[("<b>Log bucket</b><br/>[S3]<br/><br/>Every web request")]:::node
+    BUD("<b>Budget and cost alerts</b>"):::node
+  end
+
+  CF("<b>Cloudflare</b><br/>[In front of every request]"):::node
+  CRON("<b>Cronitor</b><br/>[Uptime checks]"):::external
+  SEN("<b>Sentry</b><br/>[Errors]"):::external
+  DIS("<b>Discord</b><br/>[Phone alerts]"):::external
+  ME(["<b>Maintainer</b>"]):::person
+
+  TF -.->|"Creates and changes"| AWSN
+  IM -.->|"Pushes images"| ECR
+  ECR -.->|"Runs from"| LAM
+  SD -.->|"Uploads the build"| SITES
+  SSM -->|"Reads secrets"| LAM
+  LAM -.->|"Writes logs"| CW
+  CW -.->|"Alarms"| EVB
+  LAM -.->|"Django's pings"| EVB
+  EVB -.->|"Posts"| DIS
+  LAM -.->|"Errors"| SEN
+  SITES -.->|"Browser errors"| SEN
+  CRON -->|"Checks elections.json and a map image,<br/>and admin's health route"| CF
+  CF -->|"Forwards"| SITES
+  CF -->|"Forwards"| LAM
+  CF -.->|"Logpush"| LOGS
+  CRON -.->|"Down and back up"| DIS
+  DIS -.->|"Notifies"| ME
+  SEN -.->|"Alert rules"| ME
+  BUD -.->|"Emails"| ME
+
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef node fill:#fff,stroke:#444444,stroke-width:2px,color:#444444
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  style GH fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  style AWSN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
+```
+
+**What wakes the maintainer:** Discord, for alarms, Cronitor and Django's pings. Sentry's alert rules and the AWS budget emails arrive separately.
+
+---
+
+## 11. Container diagram for Democracy Sausage, email out and what comes back
+
+Scope: every email Democracy Sausage sends once SES is in and the VM is retired, and the two things that come back: SES's delivery events, and people clicking the links. There's no inbound mailbox in the system. Click tracking is off (doc 24 EM3).
+
+```mermaid
+---
+title: "Container diagram for Democracy Sausage: email out, and what comes back"
+---
+%%{init: {'themeVariables': {'edgeLabelBackground':'#ffffff','fontFamily':'Arial','fontSize':'18px'},'themeCSS':'.flowchartTitleText { font-size: 28px; font-weight: bold; fill: #222; }'}}%%
+flowchart LR
+  SUB(["<b>Submitter</b><br/>[Person]"]):::person
+  ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
+
+  subgraph DS[Democracy Sausage]
+    FN("<b>Stalls function</b><br/>[Lambda]<br/><br/>Sends: we got your stall"):::container
+    DJ("<b>Django</b><br/>[Lambda]<br/><br/>Sends: stall approved,<br/>we got your edit,<br/>reminders to admins"):::container
+    WEB("<b>Public site</b><br/>Edit and opt-out pages"):::container
+    DB[("<b>Database</b><br/>Stalls, and every email<br/>event, kept forever")]:::container
+    EV1("<b>EventBridge</b><br/>Email events to Django:<br/>sent, delivered, opened,<br/>bounced, complained"):::container
+    EV2("<b>EventBridge</b><br/>Alarms to Discord"):::container
+    CW("<b>CloudWatch alarms</b><br/>Bounce rate, complaint rate"):::container
+  end
+
+  SES("<b>Amazon SES</b><br/>[Keeps a searchable copy<br/>of events for 30 days]"):::external
+  DIS("<b>Discord</b>"):::external
+
+  FN -.->|"1. Sends"| SES
+  DJ -.->|"1. Sends"| SES
+  SES -.->|"2. Delivers"| SUB
+  SES -.->|"2. Delivers"| ADM
+  SES -.->|"3. Events"| EV1
+  EV1 -.->|"4. Posts each event<br/>[HTTPS, admin host]"| DJ
+  DJ -->|"5. Saves"| DB
+  SES -.->|"Overall rates"| CW
+  CW -.->|"Too high"| EV2
+  EV2 -.->|"Posts"| DIS
+  SUB -->|"Clicks a link<br/>in the email"| WEB
+  WEB -->|"Sends the edit or opt-out<br/>[HTTPS]"| DJ
+
+  classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
+  classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
+  classDef node fill:#fff,stroke:#444444,stroke-width:2px,color:#444444
+  classDef external fill:#fff,stroke:#bf101d,stroke-width:3px,color:#bf101d
+  style DS fill:none,stroke:#1168bd,stroke-width:2px,color:#1168bd
+  linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
+```
+
+The confirmation email carries an edit link only. EventBridge is drawn twice because its two jobs are unrelated. If Django or the database is down for over 24 hours, step 4's events are lost, which is accepted (doc 24 EM3).
 
 ---
 

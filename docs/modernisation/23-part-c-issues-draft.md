@@ -89,7 +89,7 @@ flowchart LR
   se["Sentry<br/>errors, no personal data"]
   sub -- "views the map, submits and edits stalls,<br/>opts out" --> cf --> ds
   adm -- "triages stalls (admin host)" --> ds
-  ds -- "confirmation, approval,<br/>decline, edit received" --> ses --> sub
+  ds -- "confirmation, approval,<br/>edit received" --> ses --> sub
   ds -- "per-batch ping, alarms" --> dc --> adm
   ds -. "errors" .-> se
 ```
@@ -122,7 +122,7 @@ flowchart LR
   q -- "pull" --> ing --> pg
   dj --> pg
   dj -- "publish" --> site
-  dj -- "approve, decline,<br/>edit received" --> ses
+  dj -- "approval,<br/>edit received" --> ses
 ```
 
 **Containers, stage 2 (doc 24 step 3c, after C27 and C28: the VM gone, no `backend.`):**

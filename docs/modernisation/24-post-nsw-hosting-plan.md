@@ -197,7 +197,7 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 | The health check, `backend.`'s `/api/0.1/health/` | Cronitor, not the public; but it uses `backend.` | Moved before `backend.` goes (Z2) |
 | The Mailgun webhook | Mailgun → the admin host, not public | Not in scope (email) |
 
-**Still on the VM indirectly, and acceptable for this milestone:** publishing and its freshness (RQ), map image rendering (Selenium), ingest from SQS, approval and decline emails, the Discord pending pings, the daily cron emails, and admin. If the VM is down, the public site keeps working, submissions queue (edits and opt-outs fail until step 3c), and the map catches up when it's back.
+**Still on the VM indirectly, and acceptable for this milestone:** publishing and its freshness (RQ), map image rendering (Selenium), ingest from SQS, approval emails, the Discord pending pings, the daily cron emails, and admin. If the VM is down, the public site keeps working, submissions queue (edits and opt-outs fail until step 3c), and the map catches up when it's back.
 
 **Items:**
 - **Z1:** A2 (Python 3.12, M) and A8 (stall ULIDs), then part C's stage 1, all in doc 23's order (C1-C26).
