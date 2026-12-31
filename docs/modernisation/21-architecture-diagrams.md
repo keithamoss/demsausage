@@ -1,6 +1,6 @@
 # 21. Architecture diagrams (C4): now, midterm and final
 
-Status: redrawn 2026-12-31 around three states (now, midterm, final), with the outside services in §1 and §7 and the four Lambda functions in the final state. **The final state is ahead of docs 23 and 24:** they still describe the earlier split into more functions until they're rewritten (doc 24 §9 Q12). Otherwise the diagrams follow docs 15, 20, 23 and 24, and those docs win where they disagree. In the [C4 model](https://c4model.com) style.
+Status: redrawn 2026-12-31 around three states (now, midterm, final), with the outside services in §1 and §7 and the four Lambda functions in the final state. The diagrams follow docs 15, 20, 23 and 24, and those docs win where they disagree. Doc 23 has the step between midterm and final, when the public function is live but admin and publishing are still on the VM. In the [C4 model](https://c4model.com) style.
 
 ## How to read these diagrams
 
@@ -317,7 +317,7 @@ What exists by the end of this stage (doc 20 §2): the AWS account baseline, Ter
 
 ## 4. Container diagram for Democracy Sausage, midterm (from the NSW switchover, 16-17 January 2027)
 
-Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The old booth search (`search/`) still goes to Django, so external API users don't break (doc 24 §9 Q14; **decided 31 December, not in the NSW code yet**). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
+Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The old booth search (`search/`) still goes to Django, so external API users don't break (doc 24 §9 Q14; PR #4795, not merged yet). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
 
 ```mermaid
 ---
@@ -352,7 +352,7 @@ flowchart TB
   WEB -->|"Reads files<br/>[via Cloudflare]"| EDGE
   TP -->|"Reads /api/0.1<br/>[HTTPS via Cloudflare cache]"| EDGE
   EDGE -->|"Reads objects<br/>[S3 API, OAC]"| FILES
-  EDGE -->|"Old booth search only<br/>[backend.; not built yet]"| NG
+  EDGE -->|"Old booth search only<br/>[HTTPS, backend.]"| NG
   WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare, backend.]"| NG
   ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| NG
   NG -->|"Proxies allowed routes<br/>[HTTP]"| API
@@ -431,7 +431,7 @@ flowchart TB
   H1 -->|"Forwards cache misses<br/>[HTTPS]"| EDGE
   EDGE -->|"Reads<br/>[S3 API, OAC]"| SITE
   EDGE -->|"Reads<br/>[S3 API, OAC]"| DATA
-  EDGE -->|"Old booth search<br/>[HTTPS; not built yet]"| H2
+  EDGE -->|"Old booth search<br/>[HTTPS]"| H2
   LP -.->|"Writes gzipped logs<br/>[S3 API]"| LOGS
   H2 -->|"Forwards<br/>[HTTPS]"| NG
   H3 -->|"Forwards<br/>[HTTPS]"| NG
@@ -714,9 +714,11 @@ flowchart LR
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-Every web request goes through Cloudflare. How a load is started (through the queue as drawn, or directly) is settled when the loader is built (doc 24 JB8). Migrations are started by the release workflow (§10). Emails, which the public, admin and jobs functions all send, are in §11.
+Every web request goes through Cloudflare. The public function never opens the database for a new stall or a search (doc 23). How a load is started (through the queue as drawn, or directly) is settled when the loader is built (doc 24 JB8). Migrations are started by the release workflow (§10). Emails, which the public, admin and jobs functions all send, are in §11.
 
 **No copies are kept warm**, before an election or between them, so the first request after a quiet spell is slow. Provisioned concurrency is added only if performance turns out really poor (doc 24 §9 Q13).
+
+**When the database comes back after an outage,** stalls waiting on the queue can take about 15 minutes to appear (doc 23 C15).
 
 **What goes away by this stage:** the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, cron, Mailgun, and `backend.` (kept only as a redirect for old opt-out links).
 
@@ -931,7 +933,7 @@ The confirmation email carries an edit link only. EventBridge is drawn twice bec
 | Map and other public reads | Django, memcached | **Files on S3** | Files on S3 |
 | New stalls | Django on the VM | Django on the VM | **Public function, then a queue, then the jobs function** |
 | Edits and opt-outs | Django on the VM | Django on the VM | **Public function** |
-| Old booth search (external API users) | Django on the VM | Django on the VM (not built yet) | **Public function, from the published files** |
+| Old booth search (external API users) | Django on the VM | Django on the VM | **Public function, from the published files** |
 | Other old lookups (`lookup/`, `nearby/`, `stall_lookup/`) | Django on the VM | **Retired** | Retired |
 | Admin | VM | VM | **Admin function + S3** |
 | Publishing, loads, reminder emails, migrations | VM | VM (publishes to S3) | **Jobs function** |
