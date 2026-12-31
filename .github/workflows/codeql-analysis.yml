@@ -2,12 +2,15 @@ name: "Code Scanning"
 
 on:
   push:
-    branches: [main]
+    branches: [staging, production]
   pull_request:
-    # The branches below must be a subset of the branches above
-    branches: [main]
+    branches: [staging, production]
   schedule:
     - cron: "0 6 * * 5"
+
+permissions:
+  contents: read
+  security-events: write
 
 jobs:
   CodeQL-Build:
@@ -15,30 +18,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      # Initializes the CodeQL tools for scanning.
+      # Python and JavaScript/TypeScript need no build step, so there's no autobuild.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v2
-        # Override language selection by uncommenting this and choosing your languages
-        # with:
-        #   languages: go, javascript, csharp, python, cpp, java
-
-      # Autobuild attempts to build any compiled languages  (C/C++, C#, or Java).
-      # If this step fails, then you should remove it and run the build manually (see below)
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v2
-
-      # ℹ️ Command-line programs to run using the OS shell.
-      # 📚 https://git.io/JvXDl
-
-      # ✏️ If the Autobuild fails above, remove it and uncomment the following three lines
-      #    and modify them (or add more) to build your code if your project
-      #    uses a compiled language
-
-      #- run: |
-      #   make bootstrap
-      #   make release
+        uses: github/codeql-action/init@v4
+        with:
+          languages: python, javascript-typescript
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v2
+        uses: github/codeql-action/analyze@v4
