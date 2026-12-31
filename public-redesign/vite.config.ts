@@ -14,7 +14,11 @@ export default defineConfig(({ command, mode }) => {
 
 	return {
 		server: {
-			allowedHosts: ["public.test.democracysausage.org"]
+			allowedHosts: ["public.test.democracysausage.org"],
+			// Published data files come from the dev nginx container serving the local sink (doc 15 §4.2, A14).
+			proxy: {
+				'/data': 'http://data_nginx',
+			},
 		},
 		build: {
 			// The supported-browser floor (Vite 6's 'modules' default, written out).
