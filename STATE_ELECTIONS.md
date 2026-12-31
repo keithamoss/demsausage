@@ -33,8 +33,8 @@ Changed maintenance_work_mem back to 128MB
 - Server and API usage stats.xlsx: Take screenshots of server usage from AWS, DO, CloudFlare, and Mapbox
 - Store logs in S3: Archive, reset, and clean-up log files from DO
 - 'CloudFlare' folder: Dump the four flavours of analytics reports we get from CloudFlare
-- 'Web server logs' folder: Analyse access.log (see 'log_analysis')
-- Analyse error.log and log GitHub issues (see 'log_analysis')
+- 'Web server logs' folder: Analyse access.log with the local dashboard (see `log_analysis/README.md`)
+- Analyse error.log and log GitHub issues (see the local dashboard in `log_analysis/README.md`)
 - Analyse django.log, python_rq, supervisord, and friends and log GitHub issues
 - 'Google analytics' folder: Dump Google Analytics reports:
 -- Acquisition: Overview

@@ -35,16 +35,16 @@ services:
     command:
       # 5mb to accommodate the larger polling place GeoJSON objects
       - '--max-item-size=5242880'
-  memcached_gui:
-    # http://localhost/index.php (admin/admin)
-    image: jacksoncage/phpmemcachedadmin
-    environment:
-      - MEMCACHED_HOST=memcached
-      - MEMCACHED_PORT=11211
-    depends_on:
-      - memcached
-    ports:
-      - '80:80'
+  # memcached_gui:
+  #   # http://localhost/index.php (admin/admin)
+  #   image: jacksoncage/phpmemcachedadmin
+  #   environment:
+  #     - MEMCACHED_HOST=memcached
+  #     - MEMCACHED_PORT=11211
+  #   depends_on:
+  #     - memcached
+  #   ports:
+  #     - '80:80'
   # memcached_gui:
   #     # http://localhost/index.php (admin/admin)
   #     image: bastienm/phpmemadmin

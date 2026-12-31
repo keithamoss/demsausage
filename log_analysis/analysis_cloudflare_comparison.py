@@ -3,7 +3,10 @@ import re
 import pandas as pd
 
 # Define constants
-FILTERED_LOG = "processed/access_filtered_1Apr_4May.log"
+FILTERED_LOG = (
+    "elections/federal-election-2025/legacy/processed/"
+    "access_filtered_1Apr_4May.log"
+)
 
 # Step 2: Reload filtered log for further processing
 df = pd.read_csv(FILTERED_LOG, header=None, names=["log_entry"], engine="python")
@@ -52,8 +55,16 @@ table = category_counts.to_markdown(index=False)
 
 # Print and save ASCII table
 print(table)
-with open("reports/request_url_category/report.txt", "w") as f:
+with open(
+    "elections/federal-election-2025/legacy/reports/"
+    "request_url_category/report.txt",
+    "w",
+) as f:
     f.write(table)
 
 # Step 8: Save category counts to CSV
-category_counts.to_csv("reports/request_url_category/report.csv", index=False)
+category_counts.to_csv(
+    "elections/federal-election-2025/legacy/reports/"
+    "request_url_category/report.csv",
+    index=False,
+)

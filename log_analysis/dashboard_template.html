@@ -1,0 +1,1813 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>{{ELECTION_TITLE}} server logs | Local dashboard</title>
+    <script>
+      const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
+      /** Keep Tabler's color mode aligned with the user's OS preference.
+       * @returns {void} Updates the document's data-bs-theme attribute.
+       */
+      function applyColorScheme() {
+        document.documentElement.dataset.bsTheme = colorScheme.matches ? "dark" : "light";
+      }
+      applyColorScheme();
+      colorScheme.addEventListener("change", applyColorScheme);
+    </script>
+    <style>
+      {{TABLER_CSS}}
+
+      :root {
+        color-scheme: light dark;
+        accent-color: var(--tblr-primary);
+      }
+
+      body {
+        min-block-size: 100dvh;
+        margin: 0;
+      }
+
+      a {
+        overflow-wrap: anywhere;
+      }
+
+      .dashboard-shell {
+        display: grid;
+        grid-template-columns: 15rem minmax(0, 1fr);
+        min-block-size: 100dvh;
+      }
+
+      .dashboard-nav.navbar {
+        position: sticky;
+        inset-block-start: 0;
+        align-self: start;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        inline-size: auto;
+        block-size: 100dvh;
+        max-block-size: 100dvh;
+        overflow-y: auto;
+        border: 0;
+        border-inline-end: var(--tblr-border-width) solid var(--tblr-border-color);
+        background: var(--tblr-bg-surface-secondary);
+        padding: 1.25rem 0.75rem;
+      }
+
+      .dashboard-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0.5rem 0.75rem 1.25rem;
+        white-space: normal;
+      }
+
+      .brand-copy {
+        display: grid;
+        gap: 0.1rem;
+        min-inline-size: 0;
+      }
+
+      .brand-copy strong {
+        color: var(--tblr-body-color);
+        font-weight: 600;
+      }
+
+      .brand-copy span {
+        color: var(--tblr-secondary);
+        font-size: 0.8rem;
+      }
+
+      .nav-heading,
+      .nav-section {
+        color: var(--tblr-secondary);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .nav-heading {
+        margin: 0.5rem 0.75rem;
+      }
+
+      .dashboard-nav .navbar-nav {
+        display: grid;
+        gap: 0.15rem;
+      }
+
+      .dashboard-nav .nav-section {
+        margin: 0.8rem 0.75rem 0.25rem;
+      }
+
+      .dashboard-nav .navbar-nav .nav-link {
+        /* Tabler centres navbar links (and wins on specificity with
+           .navbar .navbar-nav .nav-link); this is a left-hand sidebar, so
+           pin the icon + label to the inline start instead. */
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 0.6rem;
+        min-block-size: 2.5rem;
+        border-radius: var(--tblr-border-radius);
+        padding: 0.55rem 0.75rem;
+        text-align: start;
+      }
+
+      .dashboard-nav .nav-icon {
+        flex: none;
+        inline-size: 1.15rem;
+        block-size: 1.15rem;
+        color: var(--tblr-secondary);
+      }
+
+      .dashboard-nav .nav-link:hover,
+      .dashboard-nav .nav-link:focus-visible {
+        background: var(--tblr-bg-surface);
+      }
+
+      .dashboard-nav .navbar-nav .nav-link.active {
+        background: color-mix(in oklab, var(--tblr-primary) 10%, transparent);
+        color: var(--tblr-primary);
+      }
+
+      .dashboard-nav .navbar-nav .nav-link.active .nav-icon {
+        color: var(--tblr-primary);
+      }
+
+      .dashboard-main {
+        min-inline-size: 0;
+      }
+
+      .report-header {
+        border-block-end: var(--tblr-border-width) solid var(--tblr-border-color);
+        background: var(--tblr-bg-surface);
+        padding-block: 1rem;
+      }
+
+      .report-header-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+
+      .eyebrow {
+        margin: 0 0 0.2rem;
+        color: var(--tblr-secondary);
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .report-title {
+        margin: 0;
+        font-size: clamp(1.25rem, 1rem + 0.7vw, 1.75rem);
+        text-wrap: balance;
+      }
+
+      .generated-at {
+        margin: 0;
+        text-align: end;
+      }
+
+      .report-content {
+        inline-size: min(100%, 96rem);
+        min-inline-size: 0;
+        margin-inline: auto;
+        padding: 1.5rem clamp(1rem, 2vw, 2rem) 3rem;
+      }
+
+      .privacy-note {
+        margin: 0 0 1.5rem;
+        border-inline-start: 0.25rem solid var(--tblr-primary);
+      }
+
+      .filter-panel {
+        display: grid;
+        grid-template-columns: minmax(13rem, 0.8fr) minmax(0, 1.2fr);
+        align-items: end;
+        gap: 0.75rem 2rem;
+        margin-block-end: 2rem;
+        border-block-end: var(--tblr-border-width) solid var(--tblr-border-color);
+        padding-block-end: 2rem;
+      }
+
+      .filter-panel h2 {
+        margin: 0;
+      }
+
+      .filter-help {
+        max-inline-size: 42rem;
+        margin: 0.35rem 0 0;
+      }
+
+      .filter-panel search {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+      }
+
+      .filter-panel > .subtle {
+        grid-column: 1 / -1;
+        margin: 0.25rem 0 0;
+      }
+
+      .filter-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 0.75rem;
+      }
+
+      .field {
+        display: grid;
+        flex: 1 1 10rem;
+        gap: 0.25rem;
+        min-inline-size: 0;
+      }
+
+      .field .form-label {
+        margin: 0;
+      }
+
+      .filter-row button {
+        flex: 0 0 auto;
+      }
+
+      .filter-error,
+      .notice[hidden] {
+        display: none !important;
+      }
+
+      .filter-error {
+        margin-block: 0.75rem 0;
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        margin: 0 0 2.25rem;
+        border-block: var(--tblr-border-width) solid var(--tblr-border-color);
+      }
+
+      .metric {
+        min-inline-size: 0;
+        border-inline-end: var(--tblr-border-width) solid var(--tblr-border-color);
+        padding: 0.85rem 1rem;
+      }
+
+      .metric:first-child {
+        padding-inline-start: 0;
+      }
+
+      .metric:last-child {
+        border-inline-end: 0;
+      }
+
+      .metric dt {
+        color: var(--tblr-secondary);
+        font-size: 0.8rem;
+      }
+
+      .metric dd {
+        margin: 0.3rem 0 0;
+        font-size: clamp(1.2rem, 1rem + 0.55vw, 1.7rem);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .chart-panel,
+      .breakdown-section,
+      .table-panel {
+        min-inline-size: 0;
+        border-block-start: var(--tblr-border-width) solid var(--tblr-border-color);
+        padding-block: 2.25rem;
+      }
+
+      .chart-panel h2,
+      .breakdown-section h2,
+      .table-panel h3 {
+        margin-block: 0 0.75rem;
+      }
+
+      .section-heading {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        font-size: 1.3rem;
+        font-weight: 700;
+      }
+
+      .heading-icon {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        inline-size: 2.1rem;
+        block-size: 2.1rem;
+        border-radius: var(--tblr-border-radius);
+        background: color-mix(in oklab, var(--tblr-primary) 12%, transparent);
+        color: var(--tblr-primary);
+      }
+
+      .heading-icon svg {
+        inline-size: 1.2rem;
+        block-size: 1.2rem;
+      }
+
+      .table-panel .section-heading {
+        font-size: 1.1rem;
+      }
+
+      .table-panel .heading-icon {
+        inline-size: 1.8rem;
+        block-size: 1.8rem;
+      }
+
+      .table-panel .heading-icon svg {
+        inline-size: 1.05rem;
+        block-size: 1.05rem;
+      }
+
+      .chart-scroll {
+        position: relative;
+        max-inline-size: 100%;
+        overflow-x: auto;
+      }
+
+      .chart-tooltip {
+        position: absolute;
+        z-index: 5;
+        border: var(--tblr-border-width) solid var(--tblr-border-color);
+        border-radius: var(--tblr-border-radius);
+        background: var(--tblr-bg-surface);
+        box-shadow: 0 0.125rem 0.5rem color-mix(in oklab, var(--tblr-body-color) 20%, transparent);
+        padding: 0.3rem 0.6rem;
+        font-size: 0.85rem;
+        white-space: nowrap;
+        pointer-events: none;
+        transform: translate(-50%, calc(-100% - 0.9rem));
+      }
+
+      .chart-tooltip.below {
+        transform: translate(-50%, 0.9rem);
+      }
+
+      #request-chart .hover-line {
+        stroke: var(--tblr-secondary);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+      }
+
+      #request-chart .hover-dot {
+        fill: var(--tblr-primary);
+        stroke: var(--tblr-bg-surface);
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+      }
+
+      #request-chart {
+        display: block;
+        inline-size: 100%;
+        min-inline-size: 36rem;
+        block-size: auto;
+        color: var(--tblr-primary);
+      }
+
+      #request-chart .grid-line {
+        stroke: var(--tblr-border-color);
+        stroke-dasharray: 4 5;
+      }
+
+      #request-chart .request-line {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+      }
+
+      #request-chart .chart-label {
+        fill: var(--tblr-secondary);
+        font-size: 12px;
+      }
+
+      figure {
+        margin: 0;
+      }
+
+      figcaption {
+        margin-block-start: 0.5rem;
+        color: var(--tblr-secondary);
+      }
+
+      .daily-panel {
+        margin-block-start: 1rem;
+        border-block: var(--tblr-border-width) solid var(--tblr-border-color);
+      }
+
+      details > summary {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        min-block-size: 2.75rem;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      details > summary:focus-visible {
+        outline: 2px solid var(--tblr-primary);
+        outline-offset: 3px;
+      }
+
+      .table-panel {
+        margin: 0;
+      }
+
+      .panel-description {
+        max-inline-size: 50rem;
+        margin-block: 0 0.75rem;
+        font-size: 0.9rem;
+      }
+
+      .value-note {
+        margin-block-start: 0.1rem;
+        color: var(--tblr-secondary);
+        font-size: 0.8rem;
+        font-weight: 400;
+      }
+
+      .table-panel h3 {
+        font-size: 1.15rem;
+        overflow-wrap: anywhere;
+      }
+
+      .table-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 0.75rem;
+        margin-block: 0.75rem;
+      }
+
+      .table-controls label {
+        display: grid;
+        flex: 1 1 18rem;
+        gap: 0.25rem;
+        max-inline-size: 30rem;
+      }
+
+      .table-summary {
+        margin-block: 0.5rem;
+        color: var(--tblr-secondary);
+        font-size: 0.9rem;
+      }
+
+      .table-scroll {
+        min-inline-size: 0;
+        max-block-size: 32rem;
+        max-inline-size: 100%;
+        overflow: auto;
+      }
+
+      table {
+        inline-size: 100%;
+        min-inline-size: 38rem;
+        margin-block-end: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      caption {
+        padding: 0.5rem;
+        text-align: start;
+      }
+
+      thead {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 1;
+        background: var(--tblr-bg-surface-secondary);
+      }
+
+      tbody th {
+        position: sticky;
+        inset-inline-start: 0;
+        max-inline-size: 38rem;
+        background: var(--tblr-bg-surface);
+        font-weight: 500;
+        overflow-wrap: anywhere;
+      }
+
+      .table tfoot th,
+      .table tfoot td {
+        /* Pin totals to the bottom of the scrolling table region; the inset
+           shadow stands in for a top border, which would not stick. The
+           .table prefix outranks Bootstrap's transparent cell backgrounds. */
+        position: sticky;
+        inset-block-end: 0;
+        z-index: 1;
+        background: var(--tblr-bg-surface-secondary);
+        box-shadow: inset 0 var(--tblr-border-width) 0 var(--tblr-border-color);
+        font-weight: 600;
+      }
+
+      th button {
+        min-block-size: 2.25rem;
+        padding: 0;
+        text-align: start;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+
+      th button:hover {
+        text-decoration: underline;
+      }
+
+      .sort-indicator {
+        padding-inline-start: 0.25rem;
+      }
+
+      .numeric {
+        text-align: end;
+      }
+
+      .report-footer {
+        border-block-start: var(--tblr-border-width) solid var(--tblr-border-color);
+        padding: 1rem clamp(1rem, 2vw, 2rem) 1.5rem;
+        font-size: 0.9rem;
+      }
+
+      #table-panels {
+        display: grid;
+        min-inline-size: 0;
+        gap: 0;
+      }
+
+      :target {
+        scroll-margin-block-start: 1rem;
+      }
+
+      @media (pointer: coarse) {
+        .dashboard-nav .nav-link,
+        .filter-row button,
+        details > summary {
+          min-block-size: 3rem;
+        }
+      }
+
+      @media (max-width: 980px) {
+        .dashboard-shell {
+          display: block;
+        }
+
+        .dashboard-nav.navbar {
+          inset-block-start: 0;
+          z-index: 10;
+          inline-size: 100%;
+          block-size: auto;
+          max-block-size: none;
+          overflow-x: auto;
+          overflow-y: hidden;
+          border-inline-end: 0;
+          border-block-end: var(--tblr-border-width) solid var(--tblr-border-color);
+          padding: 0.4rem 0.75rem;
+        }
+
+        .dashboard-brand,
+        .nav-heading,
+        .dashboard-nav .nav-section {
+          display: none;
+        }
+
+        .dashboard-nav .navbar-nav {
+          display: flex;
+          flex-direction: row;
+          inline-size: max-content;
+          min-inline-size: 0;
+          gap: 0.2rem;
+          overflow-x: auto;
+          padding-block: 0.1rem;
+          white-space: nowrap;
+        }
+
+        .dashboard-nav .nav-link {
+          white-space: nowrap;
+        }
+
+        /* The nav is a sticky top bar here, so anchor jumps need an offset
+           to stop section headings landing underneath it. */
+        .report-content [id] {
+          scroll-margin-block-start: 4.5rem;
+        }
+
+        .report-content {
+          inline-size: min(100%, 76rem);
+          padding-inline: 1rem;
+        }
+
+        .report-footer {
+          padding-inline: 1rem;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .report-header-inner {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
+        .generated-at {
+          text-align: start;
+        }
+
+        .filter-panel {
+          grid-template-columns: 1fr;
+        }
+
+        .filter-panel search,
+        .filter-panel .filter-help,
+        .filter-panel h2 {
+          grid-column: 1;
+          grid-row: auto;
+        }
+
+        .filter-panel search {
+          margin-block-start: 0.5rem;
+        }
+
+        .filter-row {
+          align-items: stretch;
+        }
+
+        .filter-row button {
+          inline-size: 100%;
+        }
+
+        .summary-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .metric {
+          border-block-end: var(--tblr-border-width) solid var(--tblr-border-color);
+          padding: 0.75rem;
+        }
+
+        .metric:first-child {
+          padding-inline-start: 0.75rem;
+        }
+
+        .metric:nth-child(even) {
+          border-inline-end: 0;
+        }
+      }
+
+      @media (forced-colors: active) {
+        .dashboard-nav.navbar,
+        .filter-panel,
+        .chart-panel,
+        .table-panel,
+        .daily-panel,
+        .metric {
+          border-color: CanvasText;
+        }
+
+        .dashboard-nav .nav-link.active {
+          outline: var(--tblr-border-width) solid CanvasText;
+        }
+
+        #request-chart .grid-line {
+          stroke: CanvasText;
+        }
+
+        #request-chart .request-line {
+          stroke: Highlight;
+        }
+      }
+    </style>
+    <!-- Third-party CSS license notices: {{TABLER_LICENSES}} -->
+  </head>
+  <body>
+    <div class="dashboard-shell">
+      <nav class="navbar navbar-vertical dashboard-nav" aria-label="Dashboard sections">
+        <div class="navbar-brand dashboard-brand">
+          <span class="avatar avatar-sm bg-primary-lt text-primary" aria-hidden="true">LOG</span>
+          <span class="brand-copy">
+            <strong>Election logs</strong>
+            <span>Report sections</span>
+          </span>
+        </div>
+        <!-- Icons are inline Tabler Icons (MIT) so the report stays offline. -->
+        <ul class="navbar-nav">
+          <li class="nav-section">Dashboard</li>
+          <li class="nav-item"><a class="nav-link" href="#overview"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" /><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" /><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" /><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" /></svg>Overview</a></li>
+          <li class="nav-item"><a class="nav-link" href="#timeline"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M4 19l16 0" /><path d="M4 15l4 -6l4 2l4 -5l4 4" /></svg>Timeline</a></li>
+          <li class="nav-item"><a class="nav-link" href="#daily-counts"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" /><path d="M18 14v4h4" /><path d="M14 18a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M15 3v4" /><path d="M7 3v4" /><path d="M3 11h16" /></svg>Daily counts</a></li>
+          <li class="nav-section">Breakdowns</li>
+          <li class="nav-item"><a class="nav-link" href="#breakdowns"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14" /><path d="M3 10h18" /><path d="M10 3v18" /></svg>All tables</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-request_urls"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M9 15l6 -6" /><path d="M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464" /><path d="M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463" /></svg>URLs</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-request_categories"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M4 4h6v6h-6l0 -6" /><path d="M14 4h6v6h-6l0 -6" /><path d="M4 14h6v6h-6l0 -6" /><path d="M14 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /></svg>Categories</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-referrer_domains"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" /><path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" /></svg>Referrer domains</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-referrer_urls"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6" /><path d="M11 13l9 -9" /><path d="M15 4h5v5" /></svg>Full referrers</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-client_ips"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M6 9a6 6 0 1 0 12 0a6 6 0 0 0 -12 0" /><path d="M12 3c1.333 .333 2 2.333 2 6s-.667 5.667 -2 6" /><path d="M12 3c-1.333 .333 -2 2.333 -2 6s.667 5.667 2 6" /><path d="M6 9h12" /><path d="M3 20h7" /><path d="M14 20h7" /><path d="M10 20a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" /><path d="M12 15v3" /></svg>Client IPs</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-client_networks"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M10 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M10 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M14 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M22 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12h4" /><path d="M14 12h4" /><path d="M15 7l-2 3" /><path d="M9 7l2 3" /><path d="M11 14l-2 3" /><path d="M13 14l2 3" /></svg>Networks</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-status_codes"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M3 12h4l3 8l4 -16l3 8h4" /></svg>Statuses</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-user_agents"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M4 8h16" /><path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" /><path d="M8 4v4" /></svg>User agents</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-embedded_referrer_domains"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M7 8l-4 4l4 4" /><path d="M17 8l4 4l-4 4" /><path d="M14 4l-4 16" /></svg>Embedded traffic</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-error_levels"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M12 9v4" /><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0" /><path d="M12 16h.01" /></svg>Error levels</a></li>
+          <li class="nav-item"><a class="nav-link" href="#panel-error_messages"><svg class="nav-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M8 9h8" /><path d="M8 13h6" /><path d="M15 18h-2l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v5.5" /><path d="M19 16v3" /><path d="M19 22v.01" /></svg>Error messages</a></li>
+        </ul>
+      </nav>
+
+      <div class="dashboard-main">
+        <header class="page-header report-header">
+          <div class="container-fluid report-header-inner">
+            <div>
+              <p class="eyebrow">Local log analysis · <span id="report-year"></span></p>
+              <h1 class="report-title">{{ELECTION_TITLE}} server logs</h1>
+            </div>
+            <p class="generated-at text-secondary">
+              Generated <time datetime="{{GENERATED_AT}}">{{GENERATED_AT}}</time>
+            </p>
+          </div>
+        </header>
+
+        <main class="page-body">
+          <div class="container-fluid report-content">
+            <p class="privacy-note alert alert-info">
+              This offline report and its full-data export contain logged client IPs
+              and referrer URLs. Keep both generated files private. Client IPs are
+              taken from Nginx <code>$remote_addr</code>. For groups beyond the top
+              1,000 values in a table, download the
+              <a href="dashboard-data.csv.gz" download>full grouped-data CSV export</a>.
+            </p>
+
+            <section class="filter-panel" aria-labelledby="filter-heading">
+              <div>
+                <h2 id="filter-heading" class="h3 section-heading"><span class="heading-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12" /><path d="M16 3v4" /><path d="M8 3v4" /><path d="M4 11h16" /><path d="M7 14h.013" /><path d="M10.01 14h.005" /><path d="M13.01 14h.005" /><path d="M16.015 14h.005" /><path d="M13.015 17h.005" /><path d="M7.01 17h.005" /><path d="M10.01 17h.005" /></svg></span>Date range</h2>
+                <p id="date-help" class="filter-help text-secondary">
+                  The initial range spans the earliest and latest log dates; dates
+                  with no entries show zero.
+                </p>
+              </div>
+              <search>
+                <form id="date-filter">
+                  <div class="filter-row">
+                    <div class="field">
+                      <label class="form-label" for="date-from">From</label>
+                      <input class="form-control" id="date-from" name="from" type="date" required aria-describedby="date-help">
+                    </div>
+                    <div class="field">
+                      <label class="form-label" for="date-to">To</label>
+                      <input class="form-control" id="date-to" name="to" type="date" required aria-describedby="date-help">
+                    </div>
+                    <button class="btn btn-primary" type="submit">Apply date range</button>
+                  </div>
+                  <p id="filter-error" class="filter-error alert alert-danger" role="alert" hidden>
+                    The end date must be the same as or later than the start date.
+                  </p>
+                </form>
+              </search>
+              <p id="range-summary" class="subtle text-secondary"></p>
+            </section>
+
+            <p id="parse-warning" class="notice alert alert-warning" role="status" hidden></p>
+            <p id="window-note" class="notice alert alert-info" role="status" hidden></p>
+            <p id="error-log-note" class="notice alert alert-warning" role="status" hidden></p>
+
+            <section id="overview" aria-labelledby="overview-heading">
+              <h2 id="overview-heading" class="h3">Overview</h2>
+              <dl class="summary-grid">
+                <div class="metric"><dt>Requests</dt><dd id="metric-requests">0</dd></div>
+                <div class="metric"><dt>Unique logged client IPs</dt><dd id="metric-clients">0</dd></div>
+                <div class="metric"><dt>HTTP 4xx responses</dt><dd id="metric-4xx">0</dd></div>
+                <div class="metric"><dt>HTTP 5xx responses</dt><dd id="metric-5xx">0</dd></div>
+                <div class="metric"><dt>Embedded requests</dt><dd id="metric-embedded">0</dd></div>
+                <div class="metric"><dt>Nginx error-log events</dt><dd id="metric-errors">0</dd></div>
+              </dl>
+            </section>
+
+            <section id="timeline" class="chart-panel" aria-labelledby="timeline-heading">
+              <h2 id="timeline-heading" class="h3">Requests over time</h2>
+              <figure>
+                <div class="chart-scroll">
+                  <svg id="request-chart" viewBox="0 0 960 260" role="img" aria-labelledby="chart-title chart-description">
+                    <title id="chart-title">Daily Nginx requests</title>
+                    <desc id="chart-description">A line chart of daily access-log request counts.</desc>
+                    <g id="chart-grid"></g>
+                    <g id="chart-scale"></g>
+                    <polyline id="chart-line" class="request-line" points=""></polyline>
+                    <g id="chart-labels"></g>
+                    <line id="chart-hover-line" class="hover-line" y1="18" y2="212" visibility="hidden"></line>
+                    <circle id="chart-hover-dot" class="hover-dot" r="4" visibility="hidden"></circle>
+                  </svg>
+                  <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+                </div>
+                <figcaption id="chart-caption"></figcaption>
+              </figure>
+              <details id="daily-counts" class="daily-panel" open>
+                <summary>Daily request and error counts</summary>
+                <div id="daily-table-container"></div>
+              </details>
+            </section>
+
+            <section id="breakdowns" class="breakdown-section" aria-labelledby="breakdowns-heading">
+              <h2 id="breakdowns-heading" class="h3">Traffic breakdowns</h2>
+              <p class="text-secondary">
+                Tables are grouped by value and update when you apply a date range.
+                Search narrows all matching groups; select a column heading to sort.
+              </p>
+              <div id="table-panels"></div>
+            </section>
+          </div>
+        </main>
+
+        <footer class="report-footer text-secondary">
+          Local report only. Bot labels are a user-agent heuristic, not proof of automation.
+        </footer>
+      </div>
+    </div>
+
+    <div id="announcement" class="visually-hidden" role="status" aria-live="polite"></div>
+    <script id="dashboard-data" type="application/json">{{DASHBOARD_DATA}}</script>
+    <!-- UAParser.js (MIT), embedded so browser detection works offline. -->
+    <script>{{UA_PARSER_JS}}</script>
+    <script>
+      "use strict";
+
+      const report = JSON.parse(document.getElementById("dashboard-data").textContent);
+      const dates = report.days;
+      const numberFormat = new Intl.NumberFormat();
+      const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+      const percentFormat = new Intl.NumberFormat(undefined, {
+        style: "percent",
+        maximumFractionDigits: 1,
+      });
+      const textCollator = new Intl.Collator(undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+      const fromInput = document.getElementById("date-from");
+      const toInput = document.getElementById("date-to");
+      const tablePanels = [];
+
+      const tableDefinitions = [
+        { key: "request_urls", title: "Requests by URL", label: "Search request URLs", columns: [
+          { key: "value", label: "Request URL", type: "text" },
+          { key: "count", label: "Requests", type: "number" },
+        ] },
+        { key: "request_categories", title: "Requests by category", label: "Search request categories", columns: [
+          { key: "value", label: "Category", type: "text" },
+          { key: "count", label: "Requests", type: "number" },
+        ],
+        description: "Each request is assigned to exactly one category: its path "
+          + "is tested against the category rules in a fixed order and the first "
+          + "match wins. Query strings are ignored, except for spotting the embed "
+          + "parameter.",
+        valueNotes: {
+          "Unparsed requests": "The request line had no separable method and URL (usually malformed probes).",
+          "Embedded requests": "The URL carries an embed query parameter, marking traffic from embedded maps.",
+          "Sausagelytics": "Paths starting with /sausagelytics.",
+          "About pages": "Paths starting with /about.",
+          "JavaScript and CSS": "Paths ending in .js or .css.",
+          "Images and icons": "Paths ending in .png, .jpg, .jpeg, .gif, .webp, .svg, or .ico.",
+          "API requests": "Paths containing /api/0.1/.",
+          "Site root": "Exactly / or /index.html.",
+          "Infrastructure files": "manifest.json, robots.txt, or sitemap.xml at the site root.",
+          "Other requests": "Anything that matches none of the other rules.",
+        },
+        valueNote: function (value) {
+          // Election map categories are titled from their path, so the note
+          // is derived rather than listed: "Victorian Election 2026" maps to
+          // paths starting with /victorian_election_2026.
+          if (/^[A-Z][a-z]+ Election \d{4}$/.test(value)) {
+            return "Paths starting with /" + value.toLocaleLowerCase().replaceAll(" ", "_")
+              + " (that election's map pages).";
+          }
+          return null;
+        } },
+        { key: "referrer_domains", title: "Referrers by domain", label: "Search referrer domains", columns: [
+          { key: "value", label: "Referrer domain", type: "text" },
+          { key: "classification", label: "Type", type: "text" },
+          { key: "count", label: "Requests", type: "number" },
+        ],
+        classify: referrerClass,
+        description: "Subdomains are collapsed into one row per site (m.facebook.com "
+          + "and l.facebook.com both count as facebook.com). Democracy Sausage's own "
+          + "subdomains stay separate, as do IP addresses and mobile app identifiers. "
+          + "The Type column is a best-effort classification; exact domains remain in "
+          + "the full export." },
+        { key: "referrer_urls", title: "Referrers by full URL", label: "Search full referrer URLs", columns: [
+          { key: "value", label: "Referrer URL", type: "text" },
+          { key: "count", label: "Requests", type: "number" },
+        ] },
+        { key: "client_ips", title: "Top logged client IPs", label: "Search client IPs", columns: [
+          { key: "value", label: "Logged client IP", type: "text" },
+          { key: "count", label: "Requests", type: "number" },
+        ] },
+        { key: "client_networks", title: "Client IPs by network", label: "Search CIDR networks", columns: [
+          { key: "value", label: "CIDR network", type: "text" },
+          { key: "count", label: "Requests", type: "number" },
+        ],
+        description: "Client IPs grouped into CIDR blocks. An IPv4 /24 covers the "
+          + "256 addresses sharing the first three numbers (203.0.113.0/24 spans "
+          + "203.0.113.0\u2013203.0.113.255); an IPv6 /48 is a block of 2\u2078\u2070 "
+          + "addresses, typically one whole site or customer allocation. Grouping "
+          + "makes clusters of related traffic such as data centres and crawler "
+          + "fleets stand out even when each address only appears a few times." },
+        { key: "status_codes", title: "HTTP status codes", label: "Search status codes", classify: statusClass, columns: [
+          { key: "value", label: "Status code", type: "text" },
+          { key: "classification", label: "Category", type: "text" },
+          { key: "count", label: "Responses", type: "number" },
+        ] },
+        { key: "user_agents", title: "User agents", label: "Search user agents", classify: userAgentBrowser,
+        description: "Browsers are identified with the embedded UAParser.js "
+          + "library. \u201cLikely automation\u201d flags user agents matching "
+          + "common bot and crawler patterns before browser detection runs; "
+          + "\u201cUnrecognised\u201d means neither check matched.", columns: [
+          { key: "value", label: "User agent", type: "text" },
+          { key: "classification", label: "Browser", type: "text" },
+          { key: "count", label: "Requests", type: "number" },
+        ] },
+        { key: "embedded_referrer_domains", title: "Embedded traffic by referrer", label: "Search embedded referrers",
+        description: "Counts only requests whose URL carries an embed query "
+          + "parameter, which marks pages served inside maps embedded on other "
+          + "websites. Rows group those requests by the (collapsed) domain of "
+          + "the page hosting the embed; \u201cNo referrer\u201d means the "
+          + "browser did not say which page embedded the map.", columns: [
+          { key: "value", label: "Referrer domain", type: "text" },
+          { key: "count", label: "Embedded requests", type: "number" },
+        ] },
+        { key: "error_levels", title: "Nginx error events by severity", label: "Search error severities", columns: [
+          { key: "value", label: "Severity", type: "text" },
+          { key: "count", label: "Events", type: "number" },
+        ] },
+        { key: "error_messages", title: "Nginx error message groups", label: "Search normalized error messages", columns: [
+          { key: "value", label: "Severity and normalized message", type: "text" },
+          { key: "count", label: "Events", type: "number" },
+        ] },
+      ];
+
+      function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      /** Format an ISO date as a short year-less label, such as "28 Nov".
+       * The report year never changes mid-report, so it is shown once in the
+       * page header instead of on every date.
+       * @param {string} isoDay - A date in YYYY-MM-DD form.
+       * @returns {string} The day and abbreviated month in the viewer's locale.
+       */
+      function formatDay(isoDay) {
+        return dayFormat.format(new Date(isoDay + "T00:00:00"));
+      }
+
+      /** Give a section heading its matching sidebar icon.
+       * Clones the icon from the nav link so each icon is defined exactly once.
+       * @param {HTMLElement} heading - The heading (or summary) to decorate.
+       * @param {string} navHash - The nav link's href hash, such as "#overview".
+       * @returns {void} Prepends an icon chip and applies heading styling.
+       */
+      function addHeadingIcon(heading, navHash) {
+        const navIcon = document.querySelector(
+          `.dashboard-nav a[href="${navHash}"] .nav-icon`,
+        );
+        if (!navIcon || !heading) return;
+        const chip = element("span", "heading-icon");
+        chip.setAttribute("aria-hidden", "true");
+        chip.append(navIcon.cloneNode(true));
+        heading.prepend(chip);
+        heading.classList.add("section-heading");
+      }
+
+      function countInRange(points, firstDay, lastDay) {
+        let total = 0;
+        for (const [dayIndex, count] of points) {
+          if (dayIndex >= firstDay && dayIndex <= lastDay) total += count;
+        }
+        return total;
+      }
+
+      function dailyTotal(values, firstDay, lastDay) {
+        let total = 0;
+        for (let index = firstDay; index <= lastDay; index += 1) {
+          total += values[index] || 0;
+        }
+        return total;
+      }
+
+      function selectedIndices() {
+        let first = dates.findIndex((day) => day >= fromInput.value);
+        let last = dates.findLastIndex((day) => day <= toInput.value);
+        if (first < 0 || last < 0 || first > last) return null;
+        return [first, last];
+      }
+
+      /**
+       * Build a searchable, sortable table for one report dimension.
+       *
+       * @param {Object} definition - Labels and fields for a report dimension.
+       * @param {string} definition.key - Key used to read the dimension data.
+       * @param {string} definition.title - Visible table title.
+       * @param {string} definition.label - Accessible label for search.
+       * @param {Array<Object>} definition.columns - Table column definitions.
+       * @returns {Object} Panel state used to populate and update this table.
+       * @returns {Object} returns.definition - The selected table definition.
+       * @returns {HTMLDetailsElement} returns.details - The table disclosure.
+       * @returns {HTMLInputElement} returns.search - The search control.
+       * @returns {HTMLParagraphElement} returns.summary - The match summary.
+       * @returns {HTMLTableSectionElement} returns.tbody - The table body.
+       * @returns {Array} returns.rows - The rendered grouped rows.
+       * @returns {boolean} returns.initialized - Whether rows are rendered.
+       * @returns {number} returns.sortIndex - The active sort column.
+       * @returns {"ascending"|"descending"} returns.direction - The sort direction.
+       */
+      function makeTablePanel(definition) {
+        const section = element("section", "table-panel");
+        section.id = "panel-" + definition.key;
+        const heading = element("h3", "h4", definition.title);
+        heading.id = "heading-" + definition.key;
+        addHeadingIcon(heading, "#panel-" + definition.key);
+        section.append(heading);
+
+        // Optional one-line explainer describing how the panel's values are
+        // derived; the per-value details live on each row as subheadings.
+        if (definition.description) {
+          section.append(
+            element("p", "panel-description text-secondary", definition.description),
+          );
+        }
+
+        const controls = element("div", "table-controls");
+        const label = element("label", "field form-label");
+        label.htmlFor = "search-" + definition.key;
+        label.append(element("span", "", definition.label));
+        const search = document.createElement("input");
+        search.id = "search-" + definition.key;
+        search.name = "search";
+        search.type = "search";
+        search.className = "form-control";
+        search.autocomplete = "off";
+        label.append(search);
+        controls.append(label);
+        section.append(controls);
+
+        const summary = element("p", "table-summary");
+        summary.id = "summary-" + definition.key;
+        section.append(summary);
+
+        const details = document.createElement("details");
+        details.className = "table-disclosure";
+        details.open = true;
+        const disclosure = element("summary", "", "Grouped table");
+        details.append(disclosure);
+        const scroll = element("div", "table-scroll table-responsive");
+        scroll.tabIndex = 0;
+        scroll.setAttribute("role", "region");
+        scroll.setAttribute("aria-labelledby", heading.id);
+
+        const table = document.createElement("table");
+        table.className = "table table-vcenter table-sm table-hover";
+        const caption = element("caption", "visually-hidden", definition.title + " grouped counts");
+        table.append(caption);
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        definition.columns.forEach((column, index) => {
+          const header = document.createElement("th");
+          header.scope = "col";
+          header.dataset.columnIndex = String(index);
+          header.dataset.columnType = column.type;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-link btn-sm text-reset p-0";
+          button.append(element("span", "", column.label));
+          button.append(element("span", "sort-indicator", ""));
+          button.lastChild.setAttribute("aria-hidden", "true");
+          button.addEventListener("click", () => sortPanel(panel, index));
+          header.append(button);
+          headerRow.append(header);
+        });
+        thead.append(headerRow);
+        table.append(thead);
+
+        const tbody = document.createElement("tbody");
+        table.append(tbody);
+
+        // Totals row, kept in sync with the visible rows by applySearch().
+        const tfoot = document.createElement("tfoot");
+        const totalRow = document.createElement("tr");
+        const totalLabel = element("th", "", "Total of shown groups");
+        totalLabel.scope = "row";
+        totalLabel.colSpan = definition.columns.length - 1;
+        const totalCell = element("td", "numeric", "");
+        totalRow.append(totalLabel, totalCell);
+        tfoot.append(totalRow);
+        table.append(tfoot);
+
+        scroll.append(table);
+        details.append(scroll);
+        section.append(details);
+
+        const panel = {
+          definition,
+          details,
+          search,
+          summary,
+          tbody,
+          totalLabel,
+          totalCell,
+          rows: [],
+          initialized: false,
+          sortIndex: definition.columns.length - 1,
+          direction: "descending",
+        };
+        details.addEventListener("toggle", () => {
+          if (details.open) {
+            initializePanel(panel);
+            updatePanel(panel, currentRange);
+          }
+        });
+        search.addEventListener("input", () => applySearch(panel));
+        return panel;
+      }
+
+      function userAgentClass(value) {
+        return /\b(?:bot|crawler|spider|slurp|fetcher|monitor)\b|googlebot|bingbot|facebookexternalhit|headlesschrome/i.test(value)
+          ? "Likely automation"
+          : "Unclassified";
+      }
+
+      /** Name the browser behind a user-agent string via UAParser.js.
+       * The automation heuristic runs first so crawlers that imitate real
+       * browsers are not misreported as them.
+       * @param {string} value - The raw user-agent string, or "No user agent".
+       * @returns {string} A browser name such as "Chrome" or "Mobile Safari",
+       *   "Likely automation", "No user agent", or "Unrecognised".
+       */
+      function userAgentBrowser(value) {
+        if (value === "No user agent") return value;
+        if (userAgentClass(value) === "Likely automation") return "Likely automation";
+        const browser = UAParser(value).browser;
+        return browser && browser.name ? browser.name : "Unrecognised";
+      }
+
+      /** Bucket an HTTP status code into its standard response class.
+       * @param {string} value - The status code logged by Nginx, e.g. "404".
+       * @returns {string} A broad category such as "4xx Client error", or
+       *   "Non-standard" for values outside the defined ranges.
+       */
+      function statusClass(value) {
+        if (/^1\d\d$/.test(value)) return "1xx Informational";
+        if (/^2\d\d$/.test(value)) return "2xx Success";
+        if (/^3\d\d$/.test(value)) return "3xx Redirection";
+        if (/^4\d\d$/.test(value)) return "4xx Client error";
+        if (/^5\d\d$/.test(value)) return "5xx Server error";
+        return "Non-standard";
+      }
+
+      // Curated domain lists for the referrer Type column. Domains here are
+      // the collapsed (registrable) forms produced by the generator.
+      const SEARCH_DOMAINS = new Set([
+        "bing.com", "duckduckgo.com", "ecosia.org", "yahoo.com", "brave.com",
+        "startpage.com", "qwant.com", "baidu.com",
+      ]);
+      const SOCIAL_DOMAINS = new Set([
+        "facebook.com", "instagram.com", "reddit.com", "t.co", "twitter.com",
+        "x.com", "bsky.app", "linkedin.com", "tiktok.com", "threads.net",
+        "youtube.com", "pinterest.com", "mastodon.social", "whatsapp.com",
+        "telegram.org", "discord.com",
+      ]);
+      const NEWS_DOMAINS = new Set([
+        "abc.net.au", "news.com.au", "9news.com.au", "7news.com.au",
+        "skynews.com.au", "theguardian.com", "perthnow.com.au",
+        "dailytelegraph.com.au", "heraldsun.com.au", "couriermail.com.au",
+        "adelaidenow.com.au", "smh.com.au", "theage.com.au", "watoday.com.au",
+        "brisbanetimes.com.au", "canberratimes.com.au", "theaustralian.com.au",
+        "afr.com", "crikey.com.au", "themercury.com.au", "ntnews.com.au",
+        "sbs.com.au", "10play.com.au", "indailysa.com.au", "indailyqld.com.au",
+        "pulsetasmania.com.au", "theconversation.com", "bbc.com", "bbc.co.uk",
+        "nytimes.com",
+      ]);
+      const WORKPLACE_DOMAINS = new Set([
+        "office.net", "office.com", "sharepoint.com", "outlook.com",
+        "live.com", "microsoft.com", "slack.com", "atlassian.net", "zoom.us",
+      ]);
+
+      /** Classify a collapsed referrer domain for the Type column.
+       * @param {string} domain - A collapsed domain such as "facebook.com",
+       *   an IP address, an app identifier, or a sentinel label.
+       * @returns {string} A best-effort type such as "Search engine",
+       *   "Social media", "Own site", or "Other".
+       */
+      function referrerClass(domain) {
+        if (domain === "No referrer" || domain === "Invalid referrer") return domain;
+        if (domain === "democracysausage.org" || domain.endsWith(".democracysausage.org")) {
+          return "Own site";
+        }
+        if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(domain) || domain.includes(":")) {
+          return "IP address";
+        }
+
+        const labels = domain.split(".");
+        if (labels.length > 2 && ["com", "org", "net", "io"].includes(labels[0])) {
+          return "Mobile app";
+        }
+
+        if (domain.startsWith("google.") || domain.startsWith("yandex.") || SEARCH_DOMAINS.has(domain)) {
+          return "Search engine";
+        }
+        if (SOCIAL_DOMAINS.has(domain)) return "Social media";
+        if (NEWS_DOMAINS.has(domain)) return "News & media";
+        if (WORKPLACE_DOMAINS.has(domain)) return "Workplace tools";
+        return "Other";
+      }
+
+      function initializePanel(panel) {
+        if (panel.initialized) return;
+        const records = report.dimensions[panel.definition.key].rows;
+        const fragment = document.createDocumentFragment();
+
+        for (const record of records) {
+          const row = document.createElement("tr");
+          const rowInfo = { record, element: row, currentCount: 0 };
+          for (const column of panel.definition.columns) {
+            let value = "";
+            if (column.key === "value") value = record.value;
+            if (column.key === "classification") value = panel.definition.classify(record.value);
+            if (column.key === "count") value = "0";
+            const cell = column.key === "value"
+              ? element("th", "", value)
+              : element(
+                  "td",
+                  column.type === "number" ? "numeric text-end" : "",
+                  value,
+                );
+            if (column.key === "value") cell.scope = "row";
+            cell.dataset.value = column.key === "count" ? "0" : value;
+            // Automation deserves to jump out when scanning the table.
+            if (column.key === "classification" && value === "Likely automation") {
+              cell.textContent = "";
+              cell.append(element("span", "badge bg-orange-lt", "\u26a0 " + value));
+            }
+            // Inline rule subheading under the value, when the panel defines
+            // one (for example the category assignment rules).
+            const note = column.key === "value"
+              && ((panel.definition.valueNotes
+                && panel.definition.valueNotes[record.value])
+                || (panel.definition.valueNote
+                  && panel.definition.valueNote(record.value)));
+            if (note) cell.append(element("div", "value-note", note));
+            row.append(cell);
+          }
+          rowInfo.cells = [...row.cells];
+          rowInfo.searchText = row.textContent.toLocaleLowerCase();
+          panel.rows.push(rowInfo);
+          fragment.append(row);
+        }
+
+        panel.tbody.append(fragment);
+        panel.initialized = true;
+        updateSortIndicators(panel);
+      }
+
+      function compareRows(panel, left, right) {
+        const column = panel.definition.columns[panel.sortIndex];
+        let comparison;
+        if (column.key === "count") {
+          comparison = left.currentCount - right.currentCount;
+        } else {
+          const leftValue = column.key === "classification"
+            ? panel.definition.classify(left.record.value)
+            : left.record.value;
+          const rightValue = column.key === "classification"
+            ? panel.definition.classify(right.record.value)
+            : right.record.value;
+          comparison = textCollator.compare(leftValue, rightValue);
+        }
+        return panel.direction === "ascending" ? comparison : -comparison;
+      }
+
+      function updateSortIndicators(panel) {
+        const headers = panel.tbody.closest("table").tHead.rows[0].cells;
+        for (let index = 0; index < headers.length; index += 1) {
+          const header = headers[index];
+          const button = header.querySelector("button");
+          const indicator = button.querySelector(".sort-indicator");
+          if (index === panel.sortIndex) {
+            header.setAttribute(
+              "aria-sort",
+              panel.direction === "ascending" ? "ascending" : "descending",
+            );
+            indicator.textContent = panel.direction === "ascending" ? "↑" : "↓";
+          } else {
+            header.removeAttribute("aria-sort");
+            indicator.textContent = "";
+          }
+        }
+      }
+
+      function sortPanel(panel, columnIndex) {
+        if (panel.sortIndex === columnIndex) {
+          panel.direction = panel.direction === "ascending" ? "descending" : "ascending";
+        } else {
+          panel.sortIndex = columnIndex;
+          panel.direction = "ascending";
+        }
+        panel.rows.sort((left, right) => compareRows(panel, left, right));
+        for (const row of panel.rows) panel.tbody.append(row.element);
+        updateSortIndicators(panel);
+      }
+
+      function applySearch(panel) {
+        if (!panel.initialized) return;
+        const query = panel.search.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        let visibleTotal = 0;
+        let rangeTotal = 0;
+        for (const row of panel.rows) {
+          rangeTotal += row.currentCount;
+          row.element.hidden =
+            row.currentCount === 0 || !row.searchText.includes(query);
+          if (!row.element.hidden) {
+            visible += 1;
+            visibleTotal += row.currentCount;
+          }
+        }
+        panel.summary.textContent =
+          numberFormat.format(visible) + " shown of " +
+          numberFormat.format(panel.rows.length) + " dashboard groups.";
+        const dimension = report.dimensions[panel.definition.key];
+        const omitted = dimension.total_groups - dimension.included_groups;
+        if (omitted > 0) {
+          panel.summary.textContent +=
+            " " + numberFormat.format(omitted) +
+            " additional groups are available in the full export.";
+        }
+
+        // Keep the totals row aligned with whatever the search leaves visible.
+        // A filtered total also shows its share of the whole table's count.
+        panel.totalLabel.textContent =
+          query ? "Total of matching groups" : "Total of shown groups";
+        let totalText = numberFormat.format(visibleTotal);
+        if (query && rangeTotal > 0) {
+          totalText += " (" + percentFormat.format(visibleTotal / rangeTotal) + ")";
+        }
+        panel.totalCell.textContent = totalText;
+      }
+
+      function updatePanel(panel, range) {
+        if (!panel.initialized || !range) return;
+        for (const row of panel.rows) {
+          row.currentCount = countInRange(
+            row.record.counts,
+            range[0],
+            range[1],
+          );
+          const countCell = row.cells.find(
+            (cell, index) =>
+              panel.definition.columns[index].key === "count",
+          );
+          countCell.textContent = numberFormat.format(row.currentCount);
+          countCell.dataset.value = String(row.currentCount);
+          row.element.hidden = row.currentCount === 0;
+        }
+        panel.rows.sort((left, right) => compareRows(panel, left, right));
+        for (const row of panel.rows) panel.tbody.append(row.element);
+        applySearch(panel);
+        updateSortIndicators(panel);
+      }
+
+      function updateMetrics(range) {
+        const first = range[0];
+        const last = range[1];
+        const statuses = report.dimensions.status_codes.rows;
+        let responses4xx = 0;
+        let responses5xx = 0;
+        for (const status of statuses) {
+          const count = countInRange(status.counts, first, last);
+          if (/^4\d\d$/.test(status.value)) responses4xx += count;
+          if (/^5\d\d$/.test(status.value)) responses5xx += count;
+        }
+
+        const clients = report.client_activity_days.reduce(
+          (total, [, activeDays]) =>
+            total + Number(activeDays.some((day) => day >= first && day <= last)),
+          0,
+        );
+        document.getElementById("metric-requests").textContent =
+          numberFormat.format(dailyTotal(report.daily.requests, first, last));
+        document.getElementById("metric-clients").textContent =
+          numberFormat.format(clients);
+        document.getElementById("metric-4xx").textContent =
+          numberFormat.format(responses4xx);
+        document.getElementById("metric-5xx").textContent =
+          numberFormat.format(responses5xx);
+        document.getElementById("metric-embedded").textContent =
+          numberFormat.format(dailyTotal(report.daily.embedded, first, last));
+        document.getElementById("metric-errors").textContent =
+          report.logs.error_available
+            ? numberFormat.format(dailyTotal(report.daily.error_events, first, last))
+            : "Not available";
+      }
+
+      // Timeline chart geometry in viewBox units, shared by the renderer and
+      // the hover tooltip so both compute identical point positions.
+      const CHART = { width: 900, left: 42, top: 18, bottom: 212, viewWidth: 960, viewHeight: 260 };
+      let timelineLayout = { points: [], max: 1 };
+      const chartSvg = document.getElementById("request-chart");
+      const chartTooltip = document.getElementById("chart-tooltip");
+      const chartHoverDot = document.getElementById("chart-hover-dot");
+      const chartHoverLine = document.getElementById("chart-hover-line");
+
+      /** Hide the timeline tooltip and its hover markers.
+       * @returns {void} Clears the dot, guide line, and tooltip bubble.
+       */
+      function hideChartTooltip() {
+        chartTooltip.hidden = true;
+        chartHoverDot.setAttribute("visibility", "hidden");
+        chartHoverLine.setAttribute("visibility", "hidden");
+      }
+
+      /** Show the date and request count for the day nearest the pointer.
+       * @param {PointerEvent} event - The pointer movement over the chart.
+       * @returns {void} Positions the hover dot, guide line, and tooltip.
+       */
+      function handleChartHover(event) {
+        const { points, max } = timelineLayout;
+        if (points.length === 0) return;
+
+        // Convert the pointer position to viewBox units, then snap to the
+        // nearest data point. The viewBox aspect ratio is preserved, so one
+        // scale factor per axis is exact.
+        const rect = chartSvg.getBoundingClientRect();
+        const scaleX = rect.width / CHART.viewWidth;
+        const scaleY = rect.height / CHART.viewHeight;
+        const viewX = (event.clientX - rect.left) / scaleX;
+        const step = points.length < 2 ? 0 : CHART.width / (points.length - 1);
+        const index = points.length < 2
+          ? 0
+          : Math.min(
+              points.length - 1,
+              Math.max(0, Math.round((viewX - CHART.left) / step)),
+            );
+        const point = points[index];
+        const x = points.length < 2 ? CHART.left + CHART.width / 2 : CHART.left + step * index;
+        const y = CHART.bottom - ((CHART.bottom - CHART.top) * point.count) / max;
+
+        chartHoverLine.setAttribute("x1", x);
+        chartHoverLine.setAttribute("x2", x);
+        chartHoverLine.setAttribute("visibility", "visible");
+        chartHoverDot.setAttribute("cx", x);
+        chartHoverDot.setAttribute("cy", y);
+        chartHoverDot.setAttribute("visibility", "visible");
+
+        chartTooltip.textContent =
+          formatDay(point.day) + " — " + numberFormat.format(point.count) + " requests";
+        chartTooltip.hidden = false;
+        // Flip the bubble below the dot when the point sits near the top of
+        // the chart, so it never escapes the scroll container.
+        chartTooltip.classList.toggle("below", y * scaleY < 56);
+        chartTooltip.style.left = Math.min(Math.max(x * scaleX, 56), rect.width - 56) + "px";
+        chartTooltip.style.top = y * scaleY + "px";
+      }
+
+      chartSvg.addEventListener("pointermove", handleChartHover);
+      chartSvg.addEventListener("pointerleave", hideChartTooltip);
+
+      function svgElement(tag, attributes) {
+        const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [name, value] of Object.entries(attributes)) {
+          node.setAttribute(name, String(value));
+        }
+        return node;
+      }
+
+      function renderTimeline(range) {
+        const points = [];
+        for (let index = range[0]; index <= range[1]; index += 1) {
+          points.push({ day: dates[index], count: report.daily.requests[index] || 0 });
+        }
+
+        const { width, left, top, bottom } = CHART;
+        const max = Math.max(1, ...points.map((point) => point.count));
+        timelineLayout = { points, max };
+        hideChartTooltip();
+        const tickCount = Math.min(4, max);
+        const line = document.getElementById("chart-line");
+        const labels = document.getElementById("chart-labels");
+        const grid = document.getElementById("chart-grid");
+        const scale = document.getElementById("chart-scale");
+        labels.replaceChildren();
+        grid.replaceChildren();
+        scale.replaceChildren();
+
+        for (let tick = 0; tick <= tickCount; tick += 1) {
+          const y = top + ((bottom - top) * tick) / tickCount;
+          grid.append(
+            svgElement("line", {
+              x1: left,
+              x2: width + left,
+              y1: y,
+              y2: y,
+              class: "grid-line",
+            }),
+          );
+          const scaleLabel = svgElement("text", {
+            x: 4,
+            y: y + 4,
+            class: "chart-label",
+          });
+          scaleLabel.textContent = numberFormat.format(
+            Math.round(max * (1 - tick / tickCount)),
+          );
+          scale.append(scaleLabel);
+        }
+
+        const coordinates = points.map((point, index) => {
+          const x = points.length < 2
+            ? left + width / 2
+            : left + (width * index) / (points.length - 1);
+          const y = bottom - ((bottom - top) * point.count) / max;
+          return x.toFixed(1) + "," + y.toFixed(1);
+        });
+        line.setAttribute("points", coordinates.join(" "));
+
+        const labelIndices = [...new Set([
+          0,
+          Math.floor((points.length - 1) / 2),
+          points.length - 1,
+        ])];
+        for (const index of labelIndices) {
+          if (index < 0) continue;
+          const x = points.length < 2
+            ? left + width / 2
+            : left + (width * index) / (points.length - 1);
+          const label = svgElement("text", {
+            x,
+            y: 242,
+            class: "chart-label",
+            "text-anchor": index === 0 ? "start" : index === points.length - 1 ? "end" : "middle",
+          });
+          label.textContent = formatDay(points[index].day);
+          labels.append(label);
+        }
+
+        const peak = points.reduce(
+          (best, point) => point.count > best.count ? point : best,
+          { day: "", count: -1 },
+        );
+        const description =
+          "Requests per day from " + formatDay(points[0].day) + " through " +
+          formatDay(points[points.length - 1].day) + ". Peak: " +
+          numberFormat.format(peak.count) + " requests on " + formatDay(peak.day) + ".";
+        document.getElementById("chart-description").textContent = description;
+        document.getElementById("chart-caption").textContent = description;
+      }
+
+      function renderDailyTable(range) {
+        const container = document.getElementById("daily-table-container");
+        container.replaceChildren();
+        const wrapper = element("div", "table-scroll table-responsive");
+        wrapper.tabIndex = 0;
+        wrapper.setAttribute("role", "region");
+        wrapper.setAttribute("aria-label", "Daily request and error counts");
+        const table = document.createElement("table");
+        table.className = "table table-vcenter table-sm";
+        table.append(element("caption", "", "Daily request, embedded request, and Nginx error counts"));
+        const head = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        for (const label of ["Date", "Requests", "Embedded requests", "Nginx error events"]) {
+          const cell = element("th", "", label);
+          cell.scope = "col";
+          headRow.append(cell);
+        }
+        head.append(headRow);
+        table.append(head);
+        const body = document.createElement("tbody");
+        // Most recent day first, so the newest activity is immediately visible.
+        for (let index = range[1]; index >= range[0]; index -= 1) {
+          const row = document.createElement("tr");
+          const dayHeader = element("th", "", formatDay(dates[index]));
+          dayHeader.scope = "row";
+          row.append(dayHeader);
+          for (const values of [
+            report.daily.requests,
+            report.daily.embedded,
+            report.daily.error_events,
+          ]) {
+            const cell = element("td", "numeric", numberFormat.format(values[index] || 0));
+            row.append(cell);
+          }
+          body.append(row);
+        }
+        table.append(body);
+
+        // Range totals pinned to the bottom of the scrolling table.
+        const foot = document.createElement("tfoot");
+        const totalRow = document.createElement("tr");
+        const totalHeader = element("th", "", "Total");
+        totalHeader.scope = "row";
+        totalRow.append(totalHeader);
+        for (const values of [
+          report.daily.requests,
+          report.daily.embedded,
+          report.daily.error_events,
+        ]) {
+          totalRow.append(
+            element(
+              "td",
+              "numeric",
+              numberFormat.format(dailyTotal(values, range[0], range[1])),
+            ),
+          );
+        }
+        foot.append(totalRow);
+        table.append(foot);
+
+        wrapper.append(table);
+        container.append(wrapper);
+      }
+
+      function updateReport(range) {
+        currentRange = range;
+        updateMetrics(range);
+        renderTimeline(range);
+        renderDailyTable(range);
+        for (const panel of tablePanels) {
+          if (panel.details.open) {
+            initializePanel(panel);
+            updatePanel(panel, range);
+          }
+        }
+        const firstDate = formatDay(dates[range[0]]);
+        const lastDate = formatDay(dates[range[1]]);
+        document.getElementById("range-summary").textContent =
+          "Showing " + firstDate + " to " + lastDate + " (" +
+          numberFormat.format(range[1] - range[0] + 1) + " dates).";
+        document.getElementById("announcement").textContent =
+          "Dashboard updated for " + firstDate + " through " + lastDate + ".";
+      }
+
+      let currentRange = [0, dates.length - 1];
+      const startDate = dates[0];
+      const endDate = dates[dates.length - 1];
+      fromInput.min = startDate;
+      fromInput.max = endDate;
+      fromInput.value = startDate;
+      toInput.min = startDate;
+      toInput.max = endDate;
+      toInput.value = endDate;
+
+      const parseWarning = document.getElementById("parse-warning");
+      const malformedCount =
+        report.logs.access_malformed + report.logs.error_malformed;
+      if (malformedCount > 0) {
+        parseWarning.hidden = false;
+        parseWarning.textContent =
+          numberFormat.format(malformedCount) +
+          " log lines could not be parsed and are excluded. Check the log format before relying on totals.";
+      }
+
+      // Lines dated outside the election's configured log window (from
+      // election.json) are excluded at generation time; say so here.
+      const outOfWindowCount =
+        (report.logs.access_out_of_window || 0) +
+        (report.logs.error_out_of_window || 0);
+      if (outOfWindowCount > 0 && report.log_window) {
+        const windowNote = document.getElementById("window-note");
+        windowNote.hidden = false;
+        windowNote.textContent =
+          numberFormat.format(outOfWindowCount) +
+          " log lines dated outside the election's log window (" +
+          formatDay(report.log_window[0]) + " \u2013 " +
+          formatDay(report.log_window[1]) +
+          ") were excluded from this report.";
+      }
+      if (!report.logs.error_available) {
+        const errorNote = document.getElementById("error-log-note");
+        errorNote.hidden = false;
+        errorNote.textContent =
+          "No Nginx error log was found for this election; error-event totals are unavailable.";
+      }
+
+      for (const definition of tableDefinitions) {
+        const panel = makeTablePanel(definition);
+        tablePanels.push(panel);
+        document.getElementById("table-panels").append(panel.details.parentElement);
+      }
+
+      document.getElementById("date-filter").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const error = document.getElementById("filter-error");
+        if (!fromInput.value || !toInput.value || fromInput.value > toInput.value) {
+          error.hidden = false;
+          toInput.setAttribute("aria-invalid", "true");
+          toInput.setAttribute("aria-describedby", "date-help filter-error");
+          toInput.focus();
+          return;
+        }
+        error.hidden = true;
+        toInput.removeAttribute("aria-invalid");
+        toInput.setAttribute("aria-describedby", "date-help");
+        const range = selectedIndices();
+        if (range) updateReport(range);
+      });
+
+      for (const input of [fromInput, toInput]) {
+        input.addEventListener("input", () => {
+          if (fromInput.value && toInput.value && fromInput.value <= toInput.value) {
+            document.getElementById("filter-error").hidden = true;
+            toInput.removeAttribute("aria-invalid");
+            toInput.setAttribute("aria-describedby", "date-help");
+          }
+        });
+      }
+
+      // --- Header year and section heading icons ------------------------------
+      // Dates throughout the report are shown without a year ("28 Nov"), so
+      // state the report year once in the header; a range spanning two years
+      // shows both.
+      const firstYear = dates[0].slice(0, 4);
+      const lastYear = dates[dates.length - 1].slice(0, 4);
+      document.getElementById("report-year").textContent =
+        firstYear === lastYear ? firstYear : firstYear + "\u2013" + lastYear;
+
+      addHeadingIcon(document.getElementById("overview-heading"), "#overview");
+      addHeadingIcon(document.getElementById("timeline-heading"), "#timeline");
+      addHeadingIcon(
+        document.querySelector("#daily-counts > summary"),
+        "#daily-counts",
+      );
+      addHeadingIcon(document.getElementById("breakdowns-heading"), "#breakdowns");
+
+      // --- Sidebar scrollspy ------------------------------------------------
+      // Highlight the nav link for the section currently on screen. Positions
+      // are re-measured on every update (throttled to animation frames)
+      // because section heights change as tables expand, collapse, and filter.
+      const navEntries = [...document.querySelectorAll(".dashboard-nav .nav-link")]
+        .map((link) => ({
+          link,
+          target: document.getElementById(decodeURIComponent(link.hash.slice(1))),
+        }))
+        .filter((entry) => entry.target);
+      let activeNavLink = null;
+      let scrollspyQueued = false;
+
+      /** Mark the nav link whose section was most recently scrolled past.
+       * @returns {void} Moves the active class and aria-current attribute.
+       */
+      function updateScrollspy() {
+        scrollspyQueued = false;
+        if (navEntries.length === 0) return;
+
+        // A section is "current" once its top passes a line a quarter of the
+        // way down the viewport; the last one to do so wins. Nav order
+        // matches page order, so a simple forward scan suffices.
+        const probeLine = window.innerHeight * 0.25;
+        let current = navEntries[0];
+        for (const entry of navEntries) {
+          if (entry.target.getBoundingClientRect().top <= probeLine) {
+            current = entry;
+          }
+        }
+
+        // When scrolled to the very bottom, the final section may be too
+        // short to ever reach the probe line, so force it active.
+        const scrollBottom = window.innerHeight + window.scrollY;
+        if (scrollBottom >= document.documentElement.scrollHeight - 2) {
+          current = navEntries[navEntries.length - 1];
+        }
+
+        if (current.link === activeNavLink) return;
+        if (activeNavLink) {
+          activeNavLink.classList.remove("active");
+          activeNavLink.removeAttribute("aria-current");
+        }
+        activeNavLink = current.link;
+        activeNavLink.classList.add("active");
+        activeNavLink.setAttribute("aria-current", "true");
+      }
+
+      /** Coalesce scroll/resize bursts into one update per animation frame.
+       * @returns {void} Schedules updateScrollspy if not already queued.
+       */
+      function queueScrollspy() {
+        if (scrollspyQueued) return;
+        scrollspyQueued = true;
+        requestAnimationFrame(updateScrollspy);
+      }
+
+      window.addEventListener("scroll", queueScrollspy, { passive: true });
+      window.addEventListener("resize", queueScrollspy, { passive: true });
+
+      updateReport(currentRange);
+      updateScrollspy();
+    </script>
+  </body>
+</html>

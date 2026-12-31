@@ -15,6 +15,20 @@
         "django/logs/**": true,
         ".pnpm-store/**": true
     },
+    // Setting this replaces Pylance's default excludes, so the first three entries restate them.
+    "python.analysis.exclude": [
+        "**/node_modules",
+        "**/__pycache__",
+        "**/.*",
+        "**/venv",
+        // Large local data directories that contain no Python source.
+        "db-pg",
+        "redis",
+        "logs",
+        "django/logs",
+        "db-a-logs-federal-election-2022",
+        "demsausage-logs-federal-2022"
+    ],
     "snyk.advanced.autoSelectOrganization": true,
     "python-envs.defaultEnvManager": "ms-python.python:system",
 }

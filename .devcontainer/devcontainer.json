@@ -1,12 +1,15 @@
 {
   "name": "Democracy Sausage",
-  "dockerComposeFile": ["../docker-compose.yml", "compose.yml"],
+  "dockerComposeFile": [
+    "../docker-compose.yml",
+    "compose.yml"
+  ],
   "service": "django",
   "runServices": [
     "db",
     "redis",
     "memcached",
-    "memcached_gui",
+    // "memcached_gui",
     "django",
     "python_rq_worker",
     "rq_dashboard",
@@ -49,16 +52,23 @@
         "ms-python.vscode-pylance",
         "ms-python.debugpy",
         "biomejs.biome",
-        "charliermarsh.ruff"
+        "charliermarsh.ruff",
+        "anthropic.claude-code"
       ],
       "settings": {
         "python.defaultInterpreterPath": "/usr/local/bin/python",
-        "python.analysis.extraPaths": ["/app"],
+        "python.analysis.extraPaths": [
+          "/app"
+        ],
         "python.analysis.typeCheckingMode": "basic",
         "python.testing.pytestEnabled": true,
-        "python.testing.pytestArgs": ["tests"],
+        "python.testing.pytestArgs": [
+          "tests"
+        ],
         "python.testing.cwd": "${workspaceFolder}/django",
-        "ruff.path": ["/usr/local/bin/ruff"],
+        "ruff.path": [
+          "/usr/local/bin/ruff"
+        ],
         "[python]": {
           "editor.defaultFormatter": "charliermarsh.ruff",
           "editor.formatOnSave": true,

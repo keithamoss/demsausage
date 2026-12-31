@@ -3,7 +3,10 @@ from urllib.parse import urlparse
 import pandas as pd
 
 # Define constants
-FILTERED_LOG = "processed/access_filtered_1Apr_4May.log"
+FILTERED_LOG = (
+    "elections/federal-election-2025/legacy/processed/"
+    "access_filtered_1Apr_4May.log"
+)
 
 # Step 2: Reload filtered log for further processing
 df = pd.read_csv(FILTERED_LOG, header=None, names=["log_entry"], engine="python")
@@ -30,11 +33,19 @@ table = domain_counts.to_markdown(index=False)
 
 # Print and save ASCII table for referrer domains
 print(table)
-with open("reports/referrer_domain/report.txt", "w") as f:
+with open(
+    "elections/federal-election-2025/legacy/reports/"
+    "referrer_domain/report.txt",
+    "w",
+) as f:
     f.write(table)
 
 # Step 7: Save domain counts to CSV for referrer domains
-domain_counts.to_csv("reports/referrer_domain/report.csv", index=False)
+domain_counts.to_csv(
+    "elections/federal-election-2025/legacy/reports/"
+    "referrer_domain/report.csv",
+    index=False,
+)
 
 # ##################
 # Referrer URL Report
@@ -55,8 +66,14 @@ table = url_counts.to_markdown(index=False)
 
 # Print and save ASCII table for referrer URLs
 print(table)
-with open("reports/referrer_url/report.txt", "w") as f:
+with open(
+    "elections/federal-election-2025/legacy/reports/referrer_url/report.txt",
+    "w",
+) as f:
     f.write(table)
 
 # Step 7: Save domain counts to CSV for referrer URLs
-url_counts.to_csv("reports/referrer_url/report.csv", index=False)
+url_counts.to_csv(
+    "elections/federal-election-2025/legacy/reports/referrer_url/report.csv",
+    index=False,
+)
