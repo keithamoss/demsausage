@@ -716,7 +716,7 @@ flowchart LR
 
 Every web request goes through Cloudflare. How a load is started (through the queue as drawn, or directly) is settled when the loader is built (doc 24 JB8). Migrations are started by the release workflow (§10). Emails, which the public, admin and jobs functions all send, are in §11.
 
-**Warm copies:** the public and admin functions each have a setting for how many copies to keep running: zero between elections, turned up before one.
+**No copies are kept warm**, before an election or between them, so the first request after a quiet spell is slow. Provisioned concurrency is added only if performance turns out really poor (doc 24 §9 Q13).
 
 **What goes away by this stage:** the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, cron, Mailgun, and `backend.` (kept only as a redirect for old opt-out links).
 

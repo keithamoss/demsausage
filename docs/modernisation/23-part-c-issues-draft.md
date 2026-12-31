@@ -22,7 +22,7 @@ Status: **draft, 2026-12-06.** For the maintainer to edit before any issues are 
 From doc 15 (with rounds) and the maintainer's answers (6 Dec 2026, including the architect review's decisions). Where they differ, the maintainer's newer answer wins and the round it replaces is named.
 
 **Shape**
-- **One function, for submits only** (maintainer, 6 Dec 2026, replacing doc 15 §6.1's five functions; narrowed 2026-12-24). It sends the confirmation email inline. One container image in ECR, keeping the last ~10 (rounds 78-79). Provisioned concurrency of 1 around polling day is a Terraform variable flipped by PR (rounds 79-80), without load-test sizing. There's **no separate notifier**, no async invoke, and no failure destination.
+- **One function, for submits only** (maintainer, 6 Dec 2026, replacing doc 15 §6.1's five functions; narrowed 2026-12-24). It sends the confirmation email inline. One container image in ECR, keeping the last ~10 (rounds 78-79). No provisioned concurrency (maintainer, 2026-12-31), replacing rounds 79-80. There's **no separate notifier**, no async invoke, and no failure destination.
 - **Edits and opt-outs go straight to the database, in Django's own code** (maintainer, 2026-12-24; see the decision record below). If the database is down, they fail with a friendly message. Submits still queue.
 - **Front door:** one Lambda function URL as one **path behaviour on the public site's own CloudFront distribution** (for example `/api/stalls/*`). It's same-origin, so there's no CORS, no extra hostname and no certificate. This reverses §14's "CloudFront or a Worker in the write path" (rounds 147-148) for part C. **The CloudFront Function isn't attached** to that behaviour.
 - **Secret header:** Cloudflare adds a secret header on the write paths (round 150's pattern), and the function rejects requests without it. The secret is in SSM. The visitor's IP comes from `CF-Connecting-IP`, which the header makes trustworthy. Cloudflare's rate-limit rule covers the write paths, 5 per 10 s per IP, all year (round 159).
@@ -267,7 +267,7 @@ sequenceDiagram
 - **A least-privilege database role:** `SELECT` on elections and polling places, `SELECT` and `UPDATE` on stalls, `INSERT` on the stalls history table; nothing on users, sessions or admin tables. Django's ORM may touch a little more; check in the PR.
 - **Reserved concurrency of about 5** caps connections. RDS Proxy isn't needed at this volume, and wouldn't front the Pi.
 - **Credentials:** a password in SSM. IAM database auth works only for RDS, not the Pi.
-- **Cold starts:** the Django image with GDAL/GEOS is large, so expect a few seconds on the edit page. Measure it in AD2; a little provisioned concurrency around polling day helps if it's too slow.
+- **Cold starts:** the Django image with GDAL/GEOS is large, so expect a few seconds on the edit page. Measure it in AD2. Provisioned concurrency only if it's really poor (maintainer, 2026-12-31).
 
 **Risks:**
 - **Public code with database credentials: no worse than today,** when Django on the VM serves public routes with the app's full credentials. The edit Lambda has a narrower role and no server to patch.
@@ -578,8 +578,7 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
   - No Origin Access Control: the function checks the secret header, which also avoids OAC's body-hash requirement for POSTs.
   - **No CloudFront Function on this behaviour.**
   - It forwards the body, the secret header, `CF-Connecting-IP` and the Turnstile token, and never caches.
-- Provisioned concurrency as a variable, default 0 (rounds 79-80). CloudWatch logs with no expiry (round 81).
-- **Runbook:** flipping provisioned concurrency the week before polling day and off the day after (round 80).
+- CloudWatch logs with no expiry (round 81).
 
 **Don't:** add WAF (§6.4), a VPC (§7.2) or Cloudflare records (C9).
 

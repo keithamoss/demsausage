@@ -346,7 +346,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - **Dead letters:** a message that can't be ingested goes to a dead-letter queue, raises a Discord alarm, and is retried from the AWS console after the fix (SQS's own redrive; maintainer, 2026-12-31).
 - **Queue retention: 14 days** for the main and dead-letter queues, so the design survives a Django or Postgres outage of up to 14 days.
 - **Secrets** (HMAC key, Mailgun key, Turnstile secret) in **SSM Parameter Store**, read at cold start and cached.
-- **Lambda functions ship as container images** (round 78), stored in ECR with a lifecycle rule keeping the last ~10 (round 79). The stall-submit function gets provisioned concurrency (1 instance) around polling day, as a Terraform variable flipped by PR (round 80).
+- **Lambda functions ship as container images** (round 78), stored in ECR with a lifecycle rule keeping the last ~10 (round 79). No provisioned concurrency (maintainer, 2026-12-31), replacing round 80: it's added only if real-world performance is really poor (doc 24 §9 Q13).
 - **Sentry in the functions** doesn't copy Django's `send_default_pii=True`, and strips `t` and `s` tokens from URLs before reporting.
 - **Turnstile in local dev and CI** uses Cloudflare's published test keys.
 - **Email-only pause switch:** a flag in a small config file in storage, read by the notifier (cached about 30 s) and flipped with a command. Submissions keep being accepted; only emails stop.
