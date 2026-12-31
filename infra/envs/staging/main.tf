@@ -1,9 +1,8 @@
 # The staging read stack (doc 20 D4): buckets, CloudFront and the VM's
-# publishing user, and the CloudFront Function (D5). The alias and certificate
-# come in D4 PR 2.
+# publishing user, the CloudFront Function (D5), and the staging. alias.
 
-# The secret origin header comes from infra/cloudflare, which applies before
-# this root (infra/README.md).
+# The secret origin header and the staging certificate come from
+# infra/cloudflare, which applies before this root (infra/README.md).
 data "terraform_remote_state" "cloudflare" {
   backend = "s3"
 
@@ -27,6 +26,11 @@ module "site" {
 
   env          = "staging"
   function_arn = module.function.arn
+
+  # D4 PR 2: CloudFront answers to staging. with the certificate D6 issued.
+  # DNS still points at the Pi until D6 PR 2.
+  aliases         = ["staging.democracysausage.org"]
+  certificate_arn = data.terraform_remote_state.cloudflare.outputs.staging_certificate_arn
 }
 
 module "publisher" {
