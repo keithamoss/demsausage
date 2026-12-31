@@ -90,7 +90,7 @@ Django after ingest ─► Discord ping with the pending count
   - `chance_of_sausage`, and `has_approved_subs` (computed with one annotated `Exists`, not today's per-booth history query);
   - the stall's `noms`, `name`, `description`, `opening_hours` and `website`.
   
-  Left out of site files: `extras`, `facility_type`, `stall.source`, `polling_place`, `deleted`, `favourited`, `extra_info`, `first_report`, `latest_report` and booth `opening_hours` (round 60). They stay in the compat copies where today's API returns them, except `stall.source`.
+  Left out of site files: `extras`, `facility_type`, `stall.source`, `polling_place`, `deleted`, `favourited`, `extra_info`, `first_report`, `latest_report` and booth `opening_hours` (round 60). With `export` dropped, no published file has them. The maintainer confirmed leaving out `facility_type` and booth `opening_hours` on 2026-12-31.
 - **For NSW, every version writes its card files in full.** Content-hashed files shared between versions are post-NSW (doc 18 triage), together with stable chunking (13).
 - **Publishing order** (round 128): write every file of the new version, then write `elections.json` last, in a single PUT (S3 replaces an object atomically, so readers see the old file or the new one, round 158). If a storage write fails, the whole publish is retried, 3 times with backoff; a half-written version is never visible. After the retries, `last_publish_error` is recorded and shown by the publish-lag runbook command (no alarm for NSW, round 155).
 - **Pruning** (round 134): after each publish, delete version folders superseded more than 24 hours ago (measured from the next folder's timestamp), never the current one. The 24 hours protect open tabs, which keep asking for their own version's card files. Rollback means republishing.
@@ -137,8 +137,10 @@ Django after ingest ─► Discord ping with the pending count
 
 ### 4.3 External API compatibility
 - **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `export`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
+- **`export` is dropped** (maintainer, 2026-12-31), reversing round 134 for that one route (PR #4796, not merged yet; doc 24 §9 Q14).
 - **The CloudFront Function maps their query strings to file paths,** since S3 ignores query strings (for example `/api/0.1/map/?election_id=58`). It ignores other parameters, such as the old site's `s=` cache-buster.
-- **Retired query reads** (`nearby`, `lookup`, `search`, `stall_lookup`) **return 410 Gone** with a short JSON body naming the replacement or saying the route is retired, and **help@democracysausage.org** (rounds 58, 59). That body is the only notice to outside users. They stay on the admin host behind login, for admin-redesign.
+- **Reversed for `search/` only (maintainer, 2026-12-31): it keeps working,** served by Django on the VM after the switchover, then by the public function from the published files (PR #4795, not merged yet; doc 24 §9 Q14). The other three stay retired as the next bullet says.
+- **Retired query reads** (`nearby`, `lookup`, `stall_lookup`) **return 410 Gone** with a short JSON body naming the replacement or saying the route is retired, and **help@democracysausage.org** (rounds 58, 59). That body is the only notice to outside users. They stay on the admin host behind login, for admin-redesign.
 - **The old write URLs on the public hostname just 404** (round 149): the site posts to `backend.` now.
 - **No CORS headers on the compat copies** (round 157), matching today's nginx-served responses. Round 137's edge CORS is dropped. Server-side callers aren't affected.
 - **Embeds** use the same files and bundle as the main site. Anyone may embed the map (`?embed=1`); embedding sites are tracked through the referrer analysis, not blocked.
@@ -146,7 +148,8 @@ Django after ingest ─► Discord ping with the pending count
   - **No other website calls the data API.** Requests with another site's referrer only ever fetch map images. Embeds load the `?embed` page (69K page loads in Federal 2025) and then call the API as the site itself.
   - **The map image routes are used widely by link previews** (Facebook, Twitter, Slack, Teams, Yammer, SharePoint, Outlook, Google): `current_map_image/` (up to 43K a period), `map_image/` and `map_image/{id}/`. All three keep working (4.5).
   - **"Monibot" is the maintainer's Cronitor check** (confirmed round 58): every 5 minutes since early 2025 it calls `lookup/?election_id=42&format=json&name=Quilpie&premises=Quilpie_State_College&state=QLD` and `current_map_image/`. At the switchover the lookup check is replaced by the `elections.json` check (8) and the map image check stays.
-  - **One unidentified script calls `polling_places/search/`** with no referrer: an empty user agent from 2023 to mid-2025 (60K in Federal 2025), then `node` from Tasmania 2025 (155K in Victoria 2026, 6K in SA 2026), from AWS Sydney addresses. It only ever sends `?polling_place_names=<every booth in one electorate>&election_id=`, so it's probably a per-electorate site such as a how-to-vote guide. It's the only sustained third-party use of a query route. **Retired with the 410 message** (round 58); found with `log_analysis/identify_callers.sh`.
+  - **The script below is an external API user's integration** (identified by the maintainer's log analysis, 2026-12-31). `polling_place_names` was added in March 2019 for this kind of use, and it calls once per electorate. It was still calling on Victoria's election day, 28 November 2026. So `search/` must keep working with no gap (doc 24 §9 Q14).
+  - **One unidentified script calls `polling_places/search/`** with no referrer: an empty user agent from 2023 to mid-2025 (60K in Federal 2025), then `node` from Tasmania 2025 (155K in Victoria 2026, 6K in SA 2026), from AWS Sydney addresses. It only ever sends `?polling_place_names=<every booth in one electorate>&election_id=`. It's the only sustained third-party use of a query route. **Retired with the 410 message** (round 58); found with `log_analysis/identify_callers.sh`.
   - **`elections/upcoming/` has no outside callers** (583 calls in Federal 2025, all but 2 from the site), so its compatibility copy only needs the election details.
   - Requests with no referrer but normal browser user agents on `map/` and `elections/public/` (about 5% in Federal 2025) are the site's own visitors with referrers stripped, not outside callers.
   - **The map-click lookup often hits the 20-id cap:** in Federal 2025, 14,486 of 38,245 `?ids=` requests asked for 16-20 ids. Relevant to the card-file layout (4.4).
@@ -276,6 +279,8 @@ Today (`django/demsausage/rq/jobs.py`, `signals.py`): `task_regenerate_cached_el
 - **Mailgun webhook:** moves from the public hostname to the admin host before the switchover (round 63; runbook step). Part A fixes its crash on a call with no signature (`mail_management_views.py:44-56`).
 
 ### 6.0a Part C: serverless write path (stretch for NSW, required before the federal election)
+> **Superseded where they differ (maintainer, 24 and 31 December 2026).** §6.0a-§6.6 describe the first design, with several small functions and copies of stalls outside the database. The plan is now one public function, Django in Lambda: [doc 23](23-part-c-issues-draft.md). The rules in §6.2, §6.3a and §6.4 still apply unless doc 23 says otherwise.
+
 The rest of section 6 is the full design. It's built for NSW only if parts A and B finish early (round 139); otherwise between NSW and the federal election (round 95). When it lands, the site's `VITE_API_BASE_URL` moves to the functions (for example API Gateway on its own hostname, decided then), and Django's public stall endpoints are removed.
 
 **Python:** if part C goes ahead for NSW, A2 (Django to Python 3.12) comes back into NSW scope with it, so the functions and Django share one version (round 155). Otherwise A2 stays after NSW.
@@ -322,7 +327,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 - Checked: `django-filter==21.1` still honours the old `filter_class` attribute (with a deprecation warning), so today's `election_id` filtering works; rename to `filterset_class` when touching those views.
 
 ### 6.4 Ids, links and security
-- **ULID public stall id**, used in edit and opt-out links and new permalinks. `stalls.id` stays internal. When part C lands, old numeric edit links, and edit links for stalls submitted before it, break. Those stalls are not backfilled into the store. (In the NSW baseline, today's links keep working.)
+- **ULID public stall id**, used in edit and opt-out links (ULID stall permalinks are out of scope: doc 23 Q13, maintainer, 6 Dec 2026). `stalls.id` stays internal. When part C lands, old numeric edit links, and edit links for stalls submitted before it, break. Those stalls are not backfilled into the store. (In the NSW baseline, today's links keep working.)
 - **Links** are signed with a **separate HMAC key** (not Django's `SECRET_KEY`), shared by Django and the functions. Use `secrets` for tokens and `hmac.compare_digest` for checks. **Edit links expire when the election ends; opt-out links never expire.**
 - **Edit link format: a new short path**, `/edit/{ulid}#t={token}&s={signature}` (the token and signature in the fragment, so they never reach a server log; round 65) (about 125 characters, against about 190 today). The token is `secrets.token_urlsafe(16)` (128 bits from a secure source). The signature is HMAC-SHA256 over the ULID, the token and the stall's election, in base64url. The ULID identifies the stall but grants nothing by itself; the signature does. Expiry needs no URL parameter: the function checks whether the signed election has finished, from the published election data. The edit page loads the election from the stall rather than from the path. Today's `/edit-stall/{election}/?stall_id&token&signature` route is retired.
 - **Opt-out link format:** `/opt-out/{ulid}#t={token}&s={signature}` on the public domain, the same scheme as edit links (token in the fragment, round 65) but never expiring. Since the fragment never reaches the server, `/opt-out/` is a site page that reads it and sends it to the opt-out function in a POST, which also stops email link scanners from opting people out by prefetching the link. Today's `/api/0.1/mail/opt_out/` route is retired.
@@ -340,10 +345,10 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 
 ### 6.6 Part C operations
 - **Ingest speed:** Django picks up queued submissions within seconds when it's up (long-poll).
-- **Dead letters:** a message that can't be ingested goes to a dead-letter queue, raises a Discord alarm, and is replayed by hand with a command after the fix.
+- **Dead letters:** a message that can't be ingested goes to a dead-letter queue, raises a Discord alarm, and is retried from the AWS console after the fix (SQS's own redrive; maintainer, 2026-12-31).
 - **Queue retention: 14 days** for the main and dead-letter queues, so the design survives a Django or Postgres outage of up to 14 days.
 - **Secrets** (HMAC key, Mailgun key, Turnstile secret) in **SSM Parameter Store**, read at cold start and cached.
-- **Lambda functions ship as container images** (round 78), stored in ECR with a lifecycle rule keeping the last ~10 (round 79). The stall-submit function gets provisioned concurrency (1 instance) around polling day, as a Terraform variable flipped by PR (round 80).
+- **Lambda functions ship as container images** (round 78), stored in ECR with a lifecycle rule keeping the last ~10 (round 79). No provisioned concurrency (maintainer, 2026-12-31), replacing round 80: it's added only if real-world performance is really poor (doc 24 §9 Q13).
 - **Sentry in the functions** doesn't copy Django's `send_default_pii=True`, and strips `t` and `s` tokens from URLs before reporting.
 - **Turnstile in local dev and CI** uses Cloudflare's published test keys.
 - **Email-only pause switch:** a flag in a small config file in storage, read by the notifier (cached about 30 s) and flipped with a command. Submissions keep being accepted; only emails stop.
@@ -631,7 +636,7 @@ Parked until after NSW 2027. Not in priority order. **Before the federal electio
 - **Security headers at the CDN** (Content-Security-Policy, starting report-only, allowing Google Analytics and Cloudflare Web Analytics; HSTS and the rest).
 - **Fully serverless admin on Mapa's pattern,** then **retire the VM**.
 - **Import existing infrastructure into Terraform** (round 77).
-- **A GitHub Actions "Run command" workflow** as the break-glass path for management commands when admin is down, and later EventBridge through a management Lambda for scheduled ones (rounds 85, 87).
+- **Scheduled commands** run by EventBridge through the jobs function (rounds 85, 87; doc 24 §9 Q12). The GitHub Actions "Run command" workflow is dropped (maintainer, 2026-12-31; doc 24 JB11).
 - **IPv4-only services from a no-NAT VPC** (round 85): Mailgun, Discord and Mapbox have no IPv6. Email moves to SES (dual-stack); urgent alarms go CloudWatch → SNS → a non-VPC Lambda → Discord (round 87). No NAT gateway.
 - **The ops dashboard's feed** from the new stack: an authenticated admin status endpoint, if the dashboard design wants one (rounds 88-89). Not for NSW: the laptop dashboard reads Postgres; decide once it's settled where the dashboard lives (round 160).
 - **Dependabot for Terraform providers and GitHub Actions** (round 152); **Dependabot auto-merge** only with the safe `on: pull_request` pattern (round 114); **Dependabot triage** after deleting legacy folders.

@@ -286,7 +286,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
   - **on `push`** to `staging`: apply in order **`infra/account` → `infra/cloudflare` → `infra/envs/staging`**, each only if changed (a module change applies its users). The `infra/cloudflare` job names the **`cloudflare-apply` environment** for the edit token and assumes `apply-staging` (its subject is the environment one, D1).
   - **on `push`** to `production`: apply `infra/envs/production` with `apply-production`.
   - Concurrency groups per root, so two applies never overlap.
-- Pin actions by version. No Dependabot for Terraform or Actions (round 152).
+- Pin actions to commit SHAs. Dependabot keeps the Actions current (maintainer, 6 Dec 2026, superseding round 152); no Dependabot for Terraform.
 - `infra/README.md`: the layout, which branch applies which root, the apply order, and the rule that a record needing an env output is added in a PR after that env has applied.
 
 **Acceptance:**
@@ -883,7 +883,7 @@ Details are in doc 15 §8a and §9.2, and in doc 18. In short:
 - **Routing:** each issue's **Suggested agent** line. Copilot gets the small isolated fixes (A3, A6+A10, A7+A20, A9, A18, A22, A26, B6, B7, B9, B11, B12); Claude sessions get the rest (round 118).
 - **At most 2-3 build sessions at once.**
 - **No weekly progress note** (round 113): ready PRs and blockers are announced in the coordinating session as they happen.
-- **Each PR** opens as a draft and is marked ready only when CI is green and the review agent's findings are addressed: fixed, or declined in a one-line reply saying why (the review brief is in doc 18's appendix). Then the coordinating session messages the maintainer (round 142).
+- **Each PR** opens as a draft and is marked ready only when CI is green and the review agent's and GitHub Copilot's findings are addressed: fixed, or declined in a one-line reply saying why (the review brief is in doc 18's appendix). After fixing Copilot's comments, Copilot reviews again, until a review has nothing new to act on (at most 4 rounds). Then the coordinating session messages the maintainer (round 142).
 - **Agents use synthetic data only and never hold staging or production credentials** (rounds 119, 139). Anything touching real infrastructure goes through CI after merge, or through the maintainer (§4.1).
 - **Releases (round 157):** everything merges to `staging`. Nothing goes to `production` until the switchover's release PR (§5).
 - **Hotfixes before the switchover:** only for something urgent on production, by cherry-pick:
