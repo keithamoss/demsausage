@@ -93,3 +93,11 @@ Agreed with the maintainer, 2026-12-31:
 - **`claude/nsw-merged-later`:** 638 Django tests passed, and its Terraform validates.
 - **`staging` as of 31 December is already merged in,** so moving there won't conflict. Its recent `log_analysis` note is carried into the election runbook.
 - **Not run:** any Terraform plan (no credentials here) or a real deploy.
+
+## To discuss next
+
+Logged by the maintainer, 2026-12-31. None started.
+
+1. **Go through what was pushed to `staging` on 31 December** and see what it changes here, probably in the later parts of the build: the log analysis tool and its planned improvements, the ops dashboard and its feasibility report, and the notes on email reputation services, map traffic tracking and hardening nginx.
+2. **Factor in the maintainer's comments from reviewing the diagrams** (doc 21). Not received yet.
+3. **Check that every open pull request has tests for the code it adds or changes.** If not, agree a testing strategy, conventions and architecture for this repo.
