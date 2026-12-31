@@ -340,7 +340,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 
 ### 6.6 Part C operations
 - **Ingest speed:** Django picks up queued submissions within seconds when it's up (long-poll).
-- **Dead letters:** a message that can't be ingested goes to a dead-letter queue, raises a Discord alarm, and is replayed by hand with a command after the fix.
+- **Dead letters:** a message that can't be ingested goes to a dead-letter queue, raises a Discord alarm, and is retried from the AWS console after the fix (SQS's own redrive; maintainer, 2026-12-31).
 - **Queue retention: 14 days** for the main and dead-letter queues, so the design survives a Django or Postgres outage of up to 14 days.
 - **Secrets** (HMAC key, Mailgun key, Turnstile secret) in **SSM Parameter Store**, read at cold start and cached.
 - **Lambda functions ship as container images** (round 78), stored in ECR with a lifecycle rule keeping the last ~10 (round 79). The stall-submit function gets provisioned concurrency (1 instance) around polling day, as a Terraform variable flipped by PR (round 80).
@@ -631,7 +631,7 @@ Parked until after NSW 2027. Not in priority order. **Before the federal electio
 - **Security headers at the CDN** (Content-Security-Policy, starting report-only, allowing Google Analytics and Cloudflare Web Analytics; HSTS and the rest).
 - **Fully serverless admin on Mapa's pattern,** then **retire the VM**.
 - **Import existing infrastructure into Terraform** (round 77).
-- **A GitHub Actions "Run command" workflow** as the break-glass path for management commands when admin is down, and later EventBridge through a management Lambda for scheduled ones (rounds 85, 87).
+- **Scheduled commands** run by EventBridge through a management Lambda (rounds 85, 87). The GitHub Actions "Run command" workflow is dropped (maintainer, 2026-12-31; doc 24 JB11).
 - **IPv4-only services from a no-NAT VPC** (round 85): Mailgun, Discord and Mapbox have no IPv6. Email moves to SES (dual-stack); urgent alarms go CloudWatch → SNS → a non-VPC Lambda → Discord (round 87). No NAT gateway.
 - **The ops dashboard's feed** from the new stack: an authenticated admin status endpoint, if the dashboard design wants one (rounds 88-89). Not for NSW: the laptop dashboard reads Postgres; decide once it's settled where the dashboard lives (round 160).
 - **Dependabot for Terraform providers and GitHub Actions** (round 152); **Dependabot auto-merge** only with the safe `on: pull_request` pattern (round 114); **Dependabot triage** after deleting legacy folders.

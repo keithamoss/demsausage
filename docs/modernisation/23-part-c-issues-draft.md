@@ -312,7 +312,7 @@ flowchart LR
   C3 --> C11[C11 Django takes the new edit and opt-out links]
   C10 --> C11
   C2 --> C15[C15 ingest]
-  C15 --> C17[C17 ingest runner, DLQ replay]
+  C15 --> C17[C17 ingest runner]
   C6 --> C17
   C9 --> C18[C18 site: Turnstile, write API]
   C10 --> C18
@@ -514,7 +514,7 @@ Stage 1 is doc 24's step 2, with A2 and A8 merged first. Steps in the same row c
     - the email pause switch (a plain String, default off).
 
     Placeholder values, which Terraform ignores afterwards. The maintainer sets the real ones (round 40).
-- Extend the VM's IAM user: receive and delete on its queue, and what C17's replay needs on the dead-letter queue. Nothing else.
+- Extend the VM's IAM user: receive and delete on its queue. Nothing else: dead letters are redriven from the AWS console (C17).
 - **Runbook:**
   - the IP sitting in the dead-letter queue for up to 14 days;
   - setting the SSM values.
@@ -744,16 +744,15 @@ Edits aren't queued (maintainer, 2026-12-24).
 
 ---
 
-## C17. Ingest runner on the VM and dead-letter replay
+## C17. Ingest runner on the VM
 
-**Goal:** Django pulls from the queue within seconds, and dead letters can be replayed after a fix (doc 15 §6.6, §7.2).
+**Goal:** Django pulls from the queue within seconds (doc 15 §6.6, §7.2).
 
 **Do:**
 - A management command that long-polls the queue, calls `process_batch()`, deletes the messages that succeeded, and logs a JSON line per batch with no personal data. It runs as its own long-lived process on the VM; the maintainer adds it to the VM's deploy config.
-- A `--json` command that moves dead-letter messages back to the main queue, with a count and a dry run.
 - A way to pause and resume ingest for a polling-place reload (stopping the runner may be enough; say which in the PR).
 - **Runbook:**
-  - dead letters: find the reason, fix, replay;
+  - dead letters: find the reason, fix, then use **Start DLQ redrive** on the dead-letter queue in the AWS console to retry them. There's no command of our own (maintainer, 2026-12-31). Do it within 14 days of the submission: a message keeps its original age when it moves between queues;
   - before a reload, drain the queue and pause ingest, then resume;
   - what still works when Django or Postgres is down (submits queue for up to 14 days; edits and opt-outs don't work until it's back).
 

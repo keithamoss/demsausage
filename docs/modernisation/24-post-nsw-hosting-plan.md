@@ -43,7 +43,7 @@ From doc 15 and the merged NSW work (`claude/nsw-trial`):
 | Publish trigger | Off RQ: SQS on commit plus a 1-minute scheduled sweep, no always-on process; remove Redis, the RQ worker and rq-dashboard (round 83). |
 | Map images | Doc 14's Pillow render replaces Selenium, reading the published points file, outside the VPC with Mapbox access (round 86). Apply to Mapbox's non-profit programme (doc 14 §4). |
 | Loader | **Lambda** (maintainer, 2026-12-06; Q3). JB7 still times a federal load; if it nears the 15-minute cap, the load is split rather than moved to Fargate. The `Import` model (doc 13 §4.6) is on the post-NSW list. |
-| Commands and schedules | Management commands underneath; a GitHub Actions "Run command" workflow as break-glass when admin is down; EventBridge through a management Lambda for scheduled ones (rounds 85, 87). |
+| Commands and schedules | Management commands underneath; EventBridge through a management Lambda for scheduled ones (rounds 85, 87). **No "Run command" workflow** (maintainer, 2026-12-31, replacing rounds 85 and 87): the maintainer has never needed to run one. If one is ever needed, invoke the management Lambda from the AWS console. |
 | Egress | Mailgun, Discord and Mapbox are IPv4-only (doc 16 §3.1). No NAT gateway (§14). Email moves to SES at the start of step 1 (Q8-Q9, §7.9); Discord goes through EventBridge API destinations (Q8). Urgent alarms go CloudWatch → EventBridge → Discord, with no Lambda (SM5). |
 | Admin | Fully serverless on Mapa's pattern, then retire the VM (doc 15 §13), **before the next federal election** (maintainer, 2026-12-06; Q2). The admin Lambda (maintainer, 2026-12-06; Q4): a function URL behind CloudFront with the Cloudflare secret header and no OAC, the same front door as part C (doc 23); one image for admin and the management Lambda; reserved concurrency about 10; database-backed sessions, OAuth callbacks on the admin hosts. |
 | Terraform | Import only Cloudflare's remaining settings; the managed database is built in Terraform from the start; the VM and the database EC2 aren't imported (maintainer, 2026-12-06; Q7), narrowing round 77. |
@@ -85,7 +85,7 @@ flowchart LR
   VP1 --> VP2["VP2 IPv6 pathfinder"]
   DB6 --> VP2
   VP2 --> JB14["JB14 Discord through EventBridge (Q8)"]
-  JB14 --> JB10["JB10-JB12 management Lambda,<br/>Run command, schedules"]
+  JB14 --> JB10["JB10, JB12 management Lambda,<br/>schedules"]
   JB14 --> JB5["JB5 publish trigger on SQS + sweep"]
   Z --> JB15["JB15 ingest Lambda"]
   JB14 --> JB15
@@ -234,8 +234,8 @@ One line each. Sizes: **S** under a day of agent work plus a short review; **M**
 - **JB7 (S, maintainer and agent):** measure a federal load: inputs §12's timings plus a `synthetic_federal` load on staging.
 - **JB8 (M):** the loader runner on Lambda (Q3). If JB7's federal load nears the 15-minute cap, split the load into parts rather than move to Fargate.
 - **JB9 (S):** turn `cron.py` into a non-interactive management command with `--json` (AGENTS.md).
-- **JB10 (M):** the management Lambda, invoked by EventBridge Scheduler and GitHub Actions through OIDC. Recommended (doc 16 §2): the Django image, an allowlist of commands, no URL.
-- **JB11 (S):** the "Run command" workflow: manual dispatch by the maintainer from the allowlist (rounds 85, 87).
+- **JB10 (M):** the management Lambda, invoked by EventBridge Scheduler, and by the deploy workflow through OIDC for migrations (AD6). Recommended (doc 16 §2): the Django image, an allowlist of commands, no URL.
+- **JB11:** dropped (maintainer, 2026-12-31): the "Run command" workflow.
 - **JB12 (S):** EventBridge schedules for JB9's command and JB5's sweep; remove crond and SM6's cron entry.
 - **JB13 (M):** remove Redis, the RQ workers, rq-dashboard, `django-rq`, their env vars, containers, CI services and entrypoint waits (doc 13 §5 step 6), once JB4, JB5 and JB8 are live.
 - **JB14 (S):** Discord for code in the VPC (Q8), first of the JB items, since every VPC job pings or alerts through it: Django's `discord.py` calls `PutEvents` over EventBridge's dual-stack endpoint, and a rule posts the event's `detail` unchanged through SM5's Discord API destination. Terraform plus a small change to the helper. Email needs nothing here: it already goes to SES (EM).
