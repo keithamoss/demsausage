@@ -137,9 +137,9 @@ Django after ingest ─► Discord ping with the pending count
 
 ### 4.3 External API compatibility
 - **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `export`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
-- **`export` is dropped** (maintainer, 2026-12-31), reversing round 134 for that one route (PR #4796, not merged yet; doc 24 §9 Q14).
+- **`export` is dropped** (maintainer, 2026-12-31), reversing round 134 for that one route (PR #4798, not merged yet; doc 24 §9 Q14).
 - **The CloudFront Function maps their query strings to file paths,** since S3 ignores query strings (for example `/api/0.1/map/?election_id=58`). It ignores other parameters, such as the old site's `s=` cache-buster.
-- **Reversed for `search/` only (maintainer, 2026-12-31): it keeps working,** served by Django on the VM after the switchover, then by the public function from the published files (PR #4795, not merged yet; doc 24 §9 Q14). The other three stay retired as the next bullet says.
+- **Reversed for `search/` only (maintainer, 2026-12-31): it keeps working,** served by Django on the VM after the switchover, then by the public function from the published files (PR #4797, not merged yet; doc 24 §9 Q14). The other three stay retired as the next bullet says.
 - **Retired query reads** (`nearby`, `lookup`, `stall_lookup`) **return 410 Gone** with a short JSON body naming the replacement or saying the route is retired, and **help@democracysausage.org** (rounds 58, 59). That body is the only notice to outside users. They stay on the admin host behind login, for admin-redesign.
 - **The old write URLs on the public hostname just 404** (round 149): the site posts to `backend.` now.
 - **No CORS headers on the compat copies** (round 157), matching today's nginx-served responses. Round 137's edge CORS is dropped. Server-side callers aren't affected.
