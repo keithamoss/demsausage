@@ -133,8 +133,8 @@ def test_diff_of_fresh_copies_is_empty(sink):
 
     report = json.loads(out.getvalue())
     assert report["differences"] == []
-    # Map, export and stats per election, and the two election lists.
-    assert report["files_compared"] == 3 * Elections.objects.count() + 2
+    # Map and stats per election, and the two election lists.
+    assert report["files_compared"] == 2 * Elections.objects.count() + 2
     assert "someone@example.com" not in out.getvalue()
 
 
@@ -143,22 +143,19 @@ def test_diff_reports_changed_missing_and_unexpected_copies(sink):
     booth = PollingPlaces.objects.filter(election_id=NSW).order_by("id").first()
     # .update(): no signal, so nothing republishes.
     PollingPlaces.objects.filter(id=booth.id).update(premises="Synthetic Changed Hall")
-    sink.delete("api/0.1/export/2.json")
+    sink.delete("api/0.1/map/2.json")
     sink.put("api/0.1/map/3.json", b"{}", "application/json", "")
     # A deleted election's copy.
     sink.put("api/0.1/elections/99/stats.json", b"{}", "application/json", "")
 
-    with pytest.raises(CommandError, match="5 compat copies differ"):
+    with pytest.raises(CommandError, match="4 compat copies differ"):
         call_command("backfill", "--sink", "local", "--diff", stdout=io.StringIO())
     differences = {d["key"]: d for d in diff()["differences"]}
 
     assert differences["api/0.1/map/1.json"]["paths"] == [
         f"features[id={booth.id}].properties.premises"
     ]
-    assert differences["api/0.1/export/1.json"]["paths"] == [
-        f"[id={booth.id}].premises"
-    ]
-    assert differences["api/0.1/export/2.json"]["difference"] == "missing"
+    assert differences["api/0.1/map/2.json"]["difference"] == "missing"
     assert differences["api/0.1/map/3.json"]["difference"] == "unexpected"
     assert differences["api/0.1/elections/99/stats.json"]["difference"] == "unexpected"
 

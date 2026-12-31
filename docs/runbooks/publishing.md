@@ -16,7 +16,7 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
 
 Each publish of a public election writes a new version folder, `data/{id}/v{n}-{yyyymmddHHMMSS}/`, holding `points.json`, `cards/{cf}.json` (about 100 booths per card file) and `stats.json` (Sausagelytics; none for elections 1 and 29, which the stats view refuses). They're stored brotli-only (`Content-Encoding: br`) and cached for a year, so they never change once written. Then `elections.json` is rewritten to point at the new folder.
 
-After that flip, the job writes the `/api/0.1` compatibility copies, uncompressed with the short cache: `api/0.1/map/{id}.json`, `api/0.1/export/{id}.json`, `api/0.1/elections/{id}/stats.json`, `api/0.1/elections/public.json` and `api/0.1/elections/upcoming.json`. They match today's API responses except: booths in id order, no `stall_source`, no test elections in `public`, and `upcoming` lists every future hidden election (no 12-week limit). If writing them (or pruning) fails, the error is recorded and the job's retry publishes again, even though the version is already listed.
+After that flip, the job writes the `/api/0.1` compatibility copies, uncompressed with the short cache: `api/0.1/map/{id}.json`, `api/0.1/elections/{id}/stats.json`, `api/0.1/elections/public.json` and `api/0.1/elections/upcoming.json`. They match today's API responses except: booths in id order, no test elections in `public`, and `upcoming` lists every future hidden election (no 12-week limit). If writing them (or pruning) fails, the error is recorded and the job's retry publishes again, even though the version is already listed.
 
 A folder is deleted once the folder after it is more than 24 hours old, so open tabs keep their card files for a day. To roll back, republish: there are no old versions to switch to.
 
@@ -64,8 +64,8 @@ Before the switchover (it's on the go/no-go list), check the `/api/0.1` copies a
 python manage.py backfill --sink s3 --diff
 ```
 - Publishes nothing, so the worker can keep running; run it after the backfill, with no publishes pending, or a newer change shows up as a difference. `--sink` must still match `PUBLISH_SINK`.
-- For each public election it reads `map/{id}.json`, `export/{id}.json` and `elections/{id}/stats.json` from the sink and compares each, byte for byte, with the old view's response; then `elections/public.json` and `elections/upcoming.json`. A hidden, test or deleted election's map, export or stats copy is reported as `unexpected` (deleting an election leaves its copies in the bucket). Map images aren't compared.
-- The documented differences are ignored: booths in id order, no `stall_source`, no test elections in `public`, and `upcoming` is compared only on hidden elections from today (Perth) to 12 weeks out (the view has no lower bound, the copy no upper one).
+- For each public election it reads `map/{id}.json` and `elections/{id}/stats.json` from the sink and compares each, byte for byte, with the old view's response; then `elections/public.json` and `elections/upcoming.json`. A hidden, test or deleted election's map or stats copy is reported as `unexpected` (deleting an election leaves its copies in the bucket). Map images aren't compared.
+- The documented differences are ignored: booths in id order, no test elections in `public`, and `upcoming` is compared only on hidden elections from today (Perth) to 12 weeks out (the view has no lower bound, the copy no upper one).
 - Prints a JSON report (indented; one line with `--json`): `files_compared` and `differences`, each with the `key` and `missing`, `unexpected` or `changed`. A changed file lists up to 20 changed paths (such as `features[id=12].properties.stall`) and the full count; it never prints values. A changed file with no paths has the same JSON rendered differently. The command exits non-zero if anything differs; explain each difference in the rehearsal notes.
 
 ## Settings
@@ -75,7 +75,7 @@ python manage.py backfill --sink s3 --diff
 
 ## The switchover clean-up (A25)
 
-A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/`, `nearby/`, `nearby_bbox/` and `elections/{id}/stats/`) now need a login. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
+A25 removes memcached, the public-only read routes (`map/`, `export/` (dropped, with nothing in its place), `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/`, `nearby/`, `nearby_bbox/` and `elections/{id}/stats/`) now need a login. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
 
 **Two steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
 
