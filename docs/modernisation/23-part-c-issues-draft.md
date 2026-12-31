@@ -17,7 +17,7 @@ Status: **draft, rewritten 2026-12-31** for the four-function design ([doc 24](2
 
 **Done when** no request from the public site, an embed or an external API user reaches the VM, and `backend.` is only a redirect for old opt-out links (C28).
 
-**To confirm: the order changes.** The earlier draft built a small separate function for submits first, then an edit function in Django later. Building one Django function once is simpler, but it needs Django's Lambda image, the upgrade to Django 5.2 and the private network's IPv6 to come **before** part C, not after. [What this rewrite changes](#what-this-rewrite-changes) lists the effects.
+**The order changed** (maintainer, 2026-12-31). The earlier draft built a small separate function for submits first, then an edit function in Django later. Building one Django function once is simpler, but it needs Django's Lambda image, the upgrade to Django 5.2 and the private network's IPv6 to come **before** part C, not after. [What this rewrite changes](#what-this-rewrite-changes) lists the effects.
 
 **What still reaches the VM on `claude/nsw-trial`** (audited 2026-12-06, search added 2026-12-31):
 - **Through `backend.`:** stall submit; the edit page's read and save; the opt-out link in emails; the health check; and, once its PR merges, `search/`, which CloudFront sends there.
@@ -98,7 +98,7 @@ Status: **draft, rewritten 2026-12-31** for the four-function design ([doc 24](2
 - **Alarms:** the dead-letter queue isn't empty, and the oldest queued message is too old, both to Discord (doc 24 SM5). Function errors and Turnstile failing open are Sentry rules. No custom metric.
 - **Discord:** one ping per batch of saved stalls, with the pending count (rounds 8, 39), through EventBridge (doc 24 JB14).
 
-**Questions:** the original 14 are answered, and each answer still standing is above. One is new: the order change at the top.
+**Questions:** the original 14 are answered, and each answer still standing is above. The order change at the top is agreed too (maintainer, 2026-12-31).
 
 ---
 
