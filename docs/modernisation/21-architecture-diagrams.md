@@ -103,7 +103,7 @@ flowchart LR
 | State | When | What it is | Outside view | Inside | Where it runs |
 |---|---|---|---|---|---|
 | **Now** | Until the NSW switchover | Everything goes through Django on the VM | §1 | §2 | in §2 |
-| **Midterm** | From the switchover (16-17 January 2027), through NSW and until the VM is retired | The public site reads published files. Django on the VM handles writes, lookups and admin | §1 | §4 | §5 |
+| **Midterm** | From the switchover (16-17 January 2027), through NSW and until the VM is retired | The public site reads published files. Django on the VM handles writes, the old booth search and admin | §1 | §4 | §5 |
 | **Final** | Before the next federal election | No VM. Four Lambda functions share one Django image | §7 | §8 | §9 |
 
 **Extras:** §3 staging while the NSW work is built; §6 step-by-step flows for the midterm state; §10 what deploys and watches the final state; §11 email in the final state.
@@ -317,7 +317,7 @@ What exists by the end of this stage (doc 20 §2): the AWS account baseline, Ter
 
 ## 4. Container diagram for Democracy Sausage, midterm (from the NSW switchover, 16-17 January 2027)
 
-Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The four old polling place lookups (`search/`, `nearby/`, `lookup/`, `stall_lookup/`) still go to Django, so outside users don't break (doc 24 §9 Q14; **decided 31 December, not in the NSW code yet**). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
+Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The old booth search (`search/`) still goes to Django, so the Greens' app doesn't break (doc 24 §9 Q14; **decided 31 December, not in the NSW code yet**). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
 
 ```mermaid
 ---
@@ -334,7 +334,7 @@ flowchart TB
     EDGE("<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old API URLs and app routes to files<br/><i>★ changed in this stage</i>"):::changed
     FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Site build, versioned election data,<br/>compat copies, map images<br/><i>★ changed in this stage</i>")]:::changed
     ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
-    NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall, opt-out, health and<br/>old lookup routes only<br/><i>★ changed in this stage</i>"):::changed
+    NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall, opt-out, health and<br/>old search routes only<br/><i>★ changed in this stage</i>"):::changed
     API("<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Admin API, stall writes"):::container
     Q[("<b>Job queue</b><br/>[Container: Redis]")]:::container
     W("<b>Worker</b><br/>[Container: RQ, Python]<br/><br/>publish_election writes files to S3;<br/>second queue: screenshots, loader<br/><i>★ changed in this stage</i>"):::changed
@@ -352,7 +352,7 @@ flowchart TB
   WEB -->|"Reads files<br/>[via Cloudflare]"| EDGE
   TP -->|"Reads /api/0.1<br/>[HTTPS via Cloudflare cache]"| EDGE
   EDGE -->|"Reads objects<br/>[S3 API, OAC]"| FILES
-  EDGE -->|"Old lookups only<br/>[backend.; not built yet]"| NG
+  EDGE -->|"Old booth search only<br/>[backend.; not built yet]"| NG
   WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare, backend.]"| NG
   ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| NG
   NG -->|"Proxies allowed routes<br/>[HTTP]"| API
@@ -381,7 +381,7 @@ flowchart TB
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-If Django or Postgres is down in this stage, the map and every published read keep working, at the last published version. Submissions, edits, admin and the old polling place lookups fail until it's back (doc 15 §1).
+If Django or Postgres is down in this stage, the map and every published read keep working, at the last published version. Submissions, edits, admin and the old booth search fail until it's back (doc 15 §1).
 
 ---
 
@@ -431,7 +431,7 @@ flowchart TB
   H1 -->|"Forwards cache misses<br/>[HTTPS]"| EDGE
   EDGE -->|"Reads<br/>[S3 API, OAC]"| SITE
   EDGE -->|"Reads<br/>[S3 API, OAC]"| DATA
-  EDGE -->|"Old polling place lookups<br/>[HTTPS; not built yet]"| H2
+  EDGE -->|"Old booth search<br/>[HTTPS; not built yet]"| H2
   LP -.->|"Writes gzipped logs<br/>[S3 API]"| LOGS
   H2 -->|"Forwards<br/>[HTTPS]"| NG
   H3 -->|"Forwards<br/>[HTTPS]"| NG
@@ -519,7 +519,7 @@ sequenceDiagram
   API-->>P: CORS headers (corsheaders), cached for the preflight max age
   P->>CF: POST /api/0.1/stalls/ [HTTPS, JSON]
   CF->>NG: Forwards
-  NG->>API: Proxies (only stall, opt-out, health and old lookup routes on backend.)
+  NG->>API: Proxies (only stall, opt-out, health and old search routes on backend.)
   API->>DB: Saves the pending stall
   API-)MG: Sends the confirmation email (links to the booth URL)
   API-->>P: Success response
@@ -528,7 +528,7 @@ sequenceDiagram
 
 ### 6.3 The VM is down during NSW
 
-This is the reason for the NSW design: if the DigitalOcean VM (or Postgres) fails, reads carry on from S3 and only writes, admin and the old polling place lookups stop.
+This is the reason for the NSW design: if the DigitalOcean VM (or Postgres) fails, reads carry on from S3 and only writes, admin and the old booth search stop.
 
 ```mermaid
 ---
@@ -563,7 +563,7 @@ sequenceDiagram
   CF-xVM: Can't connect
   CF-->>CR: 5xx, so the health check fails
   CR-)DC: Alerts the maintainers
-  Note over P,DC: Admin, submissions and the old polling place lookups stay down until the VM is back. Nothing new is published, so the map stays at the last version.
+  Note over P,DC: Admin, submissions and the old booth search stay down until the VM is back. Nothing new is published, so the map stays at the last version.
 ```
 
 Both S3-served Cronitor checks keep passing during a VM outage, and the map image alarm runs on the VM itself. So a third Cronitor check hits a health route on `backend.` that touches the database, and alerts Discord within about 5 minutes (doc 20 §10 question 9, D13 and A23).
@@ -672,7 +672,7 @@ flowchart LR
     WEB("<b>Public site</b><br/>[Container: SPA on S3 + CloudFront]"):::container
     ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
     FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Map data, old API copies,<br/>map images")]:::container
-    PF("<b>Public function</b><br/>[Container: Django in Lambda]<br/><br/>New stalls, edits, opt-outs,<br/>polling place lookups<br/><i>★ changed in this stage</i>"):::changed
+    PF("<b>Public function</b><br/>[Container: Django in Lambda]<br/><br/>New stalls, edits, opt-outs,<br/>old booth search<br/><i>★ changed in this stage</i>"):::changed
     AF("<b>Admin function</b><br/>[Container: Django in Lambda]<br/><br/>Everything the admin site does<br/><i>★ changed in this stage</i>"):::changed
     Q[("<b>Queues</b><br/>[Container: SQS]<br/><br/>New stalls (with dead-letter<br/>queue); publish requests<br/><i>★ changed in this stage</i>")]:::changed
     JF("<b>Jobs function</b><br/>[Container: Django in Lambda]<br/><br/>Saves queued stalls, publishes,<br/>loads polling places,<br/>reminder emails, migrations<br/><i>★ changed in this stage</i>"):::changed
@@ -686,12 +686,13 @@ flowchart LR
   PUB -->|"Views the map,<br/>reports stalls"| WEB
   ADM -->|"Runs elections"| ADMUI
   TP -->|"Map data,<br/>images"| FILES
-  TP -->|"Polling place<br/>lookups"| PF
+  TP -->|"Old booth<br/>search"| PF
   WEB -->|"Reads"| FILES
   WEB -->|"Submits, edits,<br/>opts out"| PF
   ADMUI -->|"Admin API"| AF
   PF -.->|"Queues new stalls"| Q
-  PF -->|"Edits, opt-outs,<br/>lookups [SQL]"| DB
+  PF -->|"Edits, opt-outs<br/>[SQL]"| DB
+  PF -->|"Reads, for<br/>booth search"| FILES
   AF -->|"Reads and writes<br/>[SQL]"| DB
   AF -.->|"Asks for a publish<br/>or a load"| Q
   Q -.->|"Starts"| JF
@@ -767,7 +768,7 @@ flowchart LR
   CF1 -->|"Reads"| SITE
   H1 -->|"Forwards cache misses<br/>[HTTPS]"| CF1
   H3 -->|"Forwards<br/>[HTTPS]"| CF2
-  CF1 -->|"Stalls, edits, opt-outs, lookups<br/>[function URL]"| PF
+  CF1 -->|"Stalls, edits, opt-outs, search<br/>[function URL]"| PF
   CF2 -->|"Reads"| ASITE
   CF2 -->|"Admin API<br/>[function URL]"| AF
   PF -.->|"Queues new stalls"| Q
@@ -930,7 +931,8 @@ The confirmation email carries an edit link only. EventBridge is drawn twice bec
 | Map and other public reads | Django, memcached | **Files on S3** | Files on S3 |
 | New stalls | Django on the VM | Django on the VM | **Public function, then a queue, then the jobs function** |
 | Edits and opt-outs | Django on the VM | Django on the VM | **Public function** |
-| Old polling place lookups | Django on the VM | Django on the VM (not built yet) | **Public function** |
+| Old booth search (the Greens' app) | Django on the VM | Django on the VM (not built yet) | **Public function, from the published files** |
+| Other old lookups (`lookup/`, `nearby/`, `stall_lookup/`) | Django on the VM | **Retired** | Retired |
 | Admin | VM | VM | **Admin function + S3** |
 | Publishing, loads, reminder emails, migrations | VM | VM (publishes to S3) | **Jobs function** |
 | Map images | Selenium | Selenium | **Map images function** |
@@ -938,8 +940,8 @@ The confirmation email carries an edit link only. EventBridge is drawn twice bec
 | Email | Mailgun | Mailgun, then **SES after NSW** | SES |
 | Request logs | nginx on the VM | **Cloudflare Logpush to S3** | Logpush |
 | Infrastructure | By hand | **Terraform for the new pieces** | Terraform |
-| If the VM is down | Everything stops | **The map still works.** Submissions, edits, lookups and admin stop | No VM |
-| If the database is down | Most things stop | The map still works. Submissions, edits, lookups and admin stop | The map **and new stalls** still work. Edits, lookups and admin stop |
+| If the VM is down | Everything stops | **The map still works.** Submissions, edits, the old search and admin stop | No VM |
+| If the database is down | Most things stop | The map still works. Submissions, edits, the old search and admin stop | The map, **new stalls and the old search** still work. Edits, opt-outs and admin stop |
 
 ## How these were drawn
 
