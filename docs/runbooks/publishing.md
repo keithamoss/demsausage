@@ -74,7 +74,7 @@ python manage.py backfill --sink s3 --diff
 
 ## The switchover clean-up (A25)
 
-A25 removes memcached, the public-only read routes (`map/`, `export/` (dropped, with nothing in its place), `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/`, `nearby/`, `nearby_bbox/` and `elections/{id}/stats/`) now need a login. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
+A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/`, `nearby/`, `nearby_bbox/` and `elections/{id}/stats/`) now need a login. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
 
 **Two steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
 
