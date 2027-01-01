@@ -13,7 +13,7 @@ Decisions this follows (doc 15):
 Tick each step as you go. **Don't paste any key, password or account email into chat or the repo.**
 
 ## 1. Take stock of the existing account
-The maintainer already has a personal AWS account for this project, with a few old S3 buckets in it. It isn't in an AWS Organization, and it stays that way (2027-01-01). The steps below replace the original "create a new account".
+The maintainer already has a personal AWS account for this project, with a few old S3 buckets in it. Everything is built in it, after a clean-up, and it becomes the only account in a new AWS Organization (2027-01-01). The live database server isn't in this account. The steps below replace the original "create a new account".
 
 - [ ] Sign in, open **CloudShell** (the terminal icon in the console's top bar) with the region set to Sydney, and run this. It only reads, and prints names and settings, no keys or file contents:
 
@@ -51,8 +51,12 @@ echo "== Cost by service, last 30 days (US$)"; aws ce get-cost-and-usage --time-
 - [ ] Set the account's alternate contacts (billing, operations, security) to addresses you read.
 
 ## 3. Your day-to-day login
-- [ ] One **IAM user** for you, with `AdministratorAccess`, console access, MFA and **no access keys**. Reuse your existing one if it fits that. (IAM Identity Center can only give access to an AWS account if the account is in an Organization, which isn't worth setting up for one person.)
-- [ ] For the command line, use [`aws login`](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) (AWS CLI 2.32 or later). It signs in through the browser and gives temporary credentials, so there's still no access key to look after.
+Do this after steps 1 and 2.
+- [ ] With the region set to Sydney, open **IAM Identity Center** and choose **Enable**, then the option that sets it up **with AWS Organizations**. That creates the Organization, with this account as its management account. Both are free. (The other option, an account instance, can't give access to AWS accounts.)
+- [ ] AWS may send a verification email to the account's address. Confirm it.
+- [ ] In Identity Center, create your user with MFA, and a permission set with `AdministratorAccess`. Assign both to this account.
+- [ ] Sign in through the AWS access portal address it gives you, and bookmark it. For the command line, run `aws configure sso` once, then `aws sso login`.
+- [ ] Once that works, delete your old IAM user, or at least its access keys, if nothing else uses them.
 - [ ] From now on, use this login, never root.
 
 ## 4. Billing guardrails
@@ -89,7 +93,7 @@ CI needs a role before it can run Terraform. This one role is made by hand (or b
 The agent's first Terraform PR covers:
 - a CloudTrail trail for management events (all regions) into a locked S3 bucket;
 - the access-log bucket for Cloudflare Logpush, kept forever, with a bucket policy letting Cloudflare's Logpush principal write (Access Analyzer will flag it; that's expected);
-- a region lock through an SCP (if you use Organizations) or IAM conditions, allowing `ap-southeast-2` plus `us-east-1` (for CloudFront certificates and global services);
+- a region lock on the CI roles through IAM conditions (an Organization's SCPs don't apply to its management account, which this is), allowing `ap-southeast-2` plus `us-east-1` (for CloudFront certificates and global services);
 - S3 Block Public Access at account level;
 - default EBS encryption (no EC2 planned, but cheap insurance);
 - IAM Access Analyzer;
@@ -97,7 +101,7 @@ The agent's first Terraform PR covers:
 
 ## 8. Send back
 - The account id. It isn't secret, but keep it out of public issues if you prefer.
-- Whether you used Organizations or standalone, and Identity Center or an IAM user.
+- That the Organization and your Identity Center login work.
 - The state bucket name.
 - That root MFA is done and the budget and anomaly alerts are set.
 
