@@ -54,7 +54,7 @@ CI needs a role before it can run Terraform. This one role is made by hand (or b
   - a `plan` role that PRs in `keithamoss/demsausage` and pushes to `staging` and `production` can assume, read-only plus state access;
   - `apply-staging` and `apply-production` roles trusted only from the GitHub environments `terraform-staging` and `terraform-production` (`repo:keithamoss/demsausage:environment:terraform-staging`, and the same for production). The apply jobs run under these environments, so their OIDC subject is the environment, not the branch. Each environment allows only its branch and the production one needs the maintainer's approval, so create them before applying (`infra/bootstrap/README.md`);
   - the per-environment **site-deploy** roles for D7, trusted only from the `site-staging` and `site-production` environments, each writing only its site bucket;
-  - the `plan` role is read-only, with an explicit deny on `s3:GetObject` for the Logpush, CloudFront log and CloudTrail buckets and on `cloudtrail:LookupEvents`, so PR plans can't read logs (they hold visitor IPs).
+  - the `plan` role is read-only, with an explicit deny on `s3:GetObject` and `s3:GetObjectVersion` for the Logpush, CloudFront log and CloudTrail buckets and on `cloudtrail:LookupEvents`, so PR plans can't read logs (they hold visitor IPs).
 
   Then nothing else is clicked by hand, except the VM's and the Pi's publisher access keys. They are the one exception to "no long-lived keys": the publishing job runs on the VM and can't use GitHub's OIDC, so each environment has a publisher IAM user that can only write its own data bucket, with a key created by hand (`infra/bootstrap/README.md`, D4/D8).
 

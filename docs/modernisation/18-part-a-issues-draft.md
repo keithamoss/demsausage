@@ -24,7 +24,7 @@ Status: **draft, 2026-12-05,** updated for doc 15 rounds 157-158. For the mainta
 
 ---
 
-## Triage for the 16-17 January switchover (rounds 115, 157)
+## Triage for the January switchover (rounds 115, 157)
 
 It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a week plus the Christmas block.
 
@@ -94,7 +94,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 - A18's dry-run removal needs A11.
 - Everything else stands alone.
 
-**If bucket 1 still slips:** move to 30-31 January rather than cut more. That's the last weekend before submissions open.
+**The switchover is now 30-31 January** (maintainer, 2026-12-31; 16-17 January only if the rehearsal is clean by Wednesday 13 January). That's the last weekend before submissions open.
 
 ---
 
@@ -114,7 +114,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
   - `uv` for `/django`;
   - `npm` (which handles pnpm) for `/public-redesign` and `/admin-redesign`;
   - drop the legacy `/admin` and `/public` entries;
-  - no `github-actions` or `terraform` entries until after NSW (doc 15 round 152);
+  - a `github-actions` entry (maintainer, 2026-12-06), and no `terraform` entry until after NSW (doc 15 round 152);
   - `target-branch: staging`;
   - group patch and minor updates, with a sensible `open-pull-requests-limit`.
 - **Auto-merge:** already gone (PR #4646, round 114). Every Dependabot PR gets a manual review.
@@ -581,12 +581,12 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 **Do:**
 - Publish exact copies of today's public responses, without `stall.source`, for external users, at the keys in A14's module:
-  - `/api/0.1/map/?election_id=N` and `/api/0.1/export/?election_id=N`;
+  - `/api/0.1/map/?election_id=N` (`export/` was dropped, maintainer, 2026-12-31);
   - `elections/public/` (dropping test elections);
   - `elections/upcoming/` (public details only);
   - `elections/{id}/stats/` (today's shape).
 - **No CORS headers** on these copies, matching today (round 157).
-- Publish stats (Sausagelytics) with each publish, into the version folder (for the site) and as the compat copy. Time the query; if it pushes freshness past the target, run it after the `elections.json` flip in the same job.
+- Publish stats (Sausagelytics) with each publish, into the version folder (for the site) and as the compat copy. Time the query; if it pushes freshness past the target, run it after the `elections.json` flip in the same job, and write it to a stable, short-cached key outside the version folder (doc 15 §5.2), because a listed version folder never changes.
 - Map images are A24.
 
 **Acceptance:** tests compare each copy with the live view's response for the same fixture data; they must be byte-identical apart from documented differences.
@@ -774,7 +774,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 - **`PUBLIC_API_BASE_URL`** (round 157): set to `https://backend.democracysausage.org/api` for production and `https://staging-backend.democracysausage.org/api` for staging in the env templates and `ENVIRONMENTS.md`. The values change on each server's env file (staging now, production in the switchover window). Old opt-out links break after the switchover (accepted).
 - **nginx:** commit the server block as `nginx-prod/nginx/backend_server.conf` (outside `conf.d/`, so the image doesn't load it by itself). It:
   - serves the `backend.` hostnames, includes `cloudflare_real_ip.conf`, and uses the VM's existing TLS setup (say in the PR which certificate it expects; the runbook checks it covers `backend.`);
-  - proxies only `/api/0.1/stalls` and below (submit, the token-checked `GET` for the edit page, `update_and_resubmit`), `/api/0.1/mail/opt_out/` and `/api/0.1/health/` to Django through `django_proxy.conf`;
+  - proxies only `/api/0.1/stalls` and below (submit, the token-checked `GET` for the edit page, `update_and_resubmit`), `/api/0.1/mail/opt_out/` and `/api/0.1/health/` to Django through `django_proxy.conf` (PR #4797 adds `GET /api/0.1/polling_places/search/`, which external API users call);
   - returns 404 for everything else.
 - **Test in CI:** a small job (or a step in A1's workflow) runs `nginx -t` in the `nginx-prod` image with the block included, a stub `demsausage-backend` upstream, and a self-signed certificate generated in the job.
 - **Health route** (round 160, doc 20 question 9): `GET`/`HEAD /api/0.1/health/`, anonymous, runs `SELECT 1` and returns 200 `{"ok": true}`, or 503 if the database can't be reached. No details in the body. Cronitor checks it (D13). Keep it out of the rate-limit rule.
@@ -844,7 +844,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`) and its calls in `apps.py:19` and `rq/init.py:15`.
 - **nginx:** `nginx-prod/nginx/django_memcached.conf`; `ADD build/public-redesign.tgz` in `nginx-prod/Dockerfile:14`; the `public-redesign` build steps in `prod_cicd.yml` and `staging_cicd.yml` (the site deploys through D7 now).
 - **Public-only read views to remove:** `map/` (`PollingPlacesGeoJSONViewSet`), `export/` (`PollingPlacesJSONViewSet`), `elections/public/` and `elections/upcoming/` (actions on `ElectionsViewSet`), `map_image/` (`ElectionMapStaticImageViewSet`) and `current_map_image/` (`ElectionMapStaticImageCurrentDefaultElectionViewSet`, `urls.py:125-129`). admin-redesign calls none of them (grep checked 2026-12-05).
-- **Lookups that now require login** (all `AllowAny` today): `polling_places/search/` (`PollingPlacesSearchViewSet`), `polling_places/lookup/`, `polling_places/stall_lookup/`, `polling_places/nearby_bbox/` (actions on `PollingPlacesViewSet`), `polling_places/nearby/` (`PollingPlacesNearbyViewSet`) and `elections/{id}/stats/`.
+- **Lookups that now require login** (all `AllowAny` today; PR #4797 then reopens `search/` to logged-out callers, by name only): `polling_places/search/` (`PollingPlacesSearchViewSet`), `polling_places/lookup/`, `polling_places/stall_lookup/`, `polling_places/nearby_bbox/` (actions on `PollingPlacesViewSet`), `polling_places/nearby/` (`PollingPlacesNearbyViewSet`) and `elections/{id}/stats/`.
 
 **Do:**
 - `CACHES` becomes `django.core.cache.backends.locmem.LocMemCache`; delete every other memcached use above, and the `PUBLISH_TO_SINK` switch with the old job body (the publisher is always on).

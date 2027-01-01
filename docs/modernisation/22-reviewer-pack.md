@@ -25,7 +25,7 @@ A volunteer-run website that maps sausage sizzles and cake stalls at Australian 
 
 Today everything, the public map included, is served by Django on one DigitalOcean VM. If that VM has a bad morning on polling day, the whole site is down when it matters most.
 
-For NSW the public map becomes a **static site reading published files** from Amazon S3, behind Cloudflare and CloudFront. Django stays for submissions, admin and publishing. If the VM fails, the map and every read keep working at the last published version; only submissions and admin stop. The switchover is the weekend of 16-17 January 2027, before NSW submissions open.
+For NSW the public map becomes a **static site reading published files** from Amazon S3, behind Cloudflare and CloudFront. Django stays for submissions, admin and publishing. If the VM fails, the map and every read keep working at the last published version; only submissions and admin stop. The switchover is the weekend of 30-31 January 2027, before NSW submissions open.
 
 ### 1.3 Constraints
 
@@ -33,7 +33,7 @@ For NSW the public map becomes a **static site reading published files** from Am
 |---|---|
 | People | One maintainer, part-time. Code is mostly written by AI agents (Claude, GitHub Copilot) from drafted issues, reviewed by the maintainer. |
 | Budget | Estimated AWS cost is well under US$1 a month, even in an election month (doc 15 §7). The new account has a US$20 monthly budget alert and a cost-anomaly alert. |
-| Deadline | Switchover by 16-17 January 2027; polling day 27 March 2027 can't move. |
+| Deadline | Switchover by 30-31 January 2027; polling day 27 March 2027 can't move. |
 | Load | Near zero most of the year, with a sharp spike on polling day. Estimate for NSW, scaled from Victoria's November 2026 election by population (about 1.2x: Victoria about 7.2M, NSW about 8.8M by March 2027, ABS): about 2.6M requests and 70 GB at Cloudflare in the election month, a third of it on polling day. CloudFront sees about 0.5M requests, because Cloudflare serves the rest from cache. |
 | Outages | Reads must survive a VM or database outage. Submissions may fail during one for NSW. |
 | Freshness | Ideally 5-15 seconds from an admin approval to the public map; 30-60 seconds is acceptable. |

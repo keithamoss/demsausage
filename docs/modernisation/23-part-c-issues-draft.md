@@ -400,7 +400,7 @@ Steps in the same row can run in parallel.
 
 **Do:**
 - **SQS** standard queue and **dead-letter queue**: 14 days' retention, SQS-managed encryption, `maxReceiveCount` 1,000, and a visibility timeout of at least the jobs function's 15-minute limit.
-- **SSM** parameters: the link key, the Turnstile secret, the secret header's value, and the email pause switch (plain, off by default). Placeholders, which Terraform then ignores; the maintainer sets the real values (round 40).
+- **SSM** parameters: the link key, the Turnstile secret, the secret header's value, and the email pause switch (plain, off by default). The maintainer sets the real values (round 40). Terraform uses the write-only `value_wo` argument, because with a plain `value` every refresh reads the real secret into its state, even with `ignore_changes`.
 - **Runbook:** setting the values; visitors' IPs sit in the queues for up to 14 days.
 
 **Acceptance:** `validate`, `fmt -check` and the PR plan are clean for staging.
@@ -677,7 +677,7 @@ Steps in the same row can run in parallel.
 - Find the election in `elections.json`, match names or ids in its points file, and read only the card files those booths are in. Keep parsed files in memory: a published version never changes.
 - Answer in today's layout. Send these empty, because the card files don't hold them: `extras`, `facility_type`, the booth's `opening_hours`, and the stall's `extra_info`, `favourited`, `first_report` and `latest_report`.
 - Match today's behaviour for names that match nothing, several booths with one name, `election_id=0` and a missing filter.
-- `polling_place_names` and `ids` both work. `search_term` is what admin uses, through its own route: check the request logs for outside use before leaving it out here.
+- Only `polling_place_names` works here, and only for public elections that aren't tests (maintainer, 2027-01-01; #4797 already does this on the VM). `ids` and `search_term` are for admin, through its own route.
 - Accept long lists of names, up to CloudFront's 8,192-character limit for a URL.
 
 **Don't:** publish a new file; read the database; revive the other lookups.

@@ -10,7 +10,8 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
    ```
    One line per non-hidden election: data and published versions, when it last published, when its data last changed, the lag if it has unpublished changes, and the last error.
 2. For scripts or the dashboard, add `--json`.
-3. A lag that keeps growing means the worker is stuck or failing. Check `last_publish_error`, the RQ dashboard and Sentry.
+3. A lag that keeps growing means the worker is stuck or failing. Check `last_publish_error`, the RQ dashboard and Sentry. The lag is how long the oldest unpublished change has waited.
+4. After a Redis outage, run `python manage.py republish_all`: changes saved while it was down weren't queued, and this publishes the elections that are behind.
 
 ## What a publish writes
 
@@ -76,9 +77,10 @@ python manage.py backfill --sink s3 --diff
 
 A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. `polling_places/search/` stays public, for external API users. The other lookups admin uses (`polling_places/lookup/`, `stall_lookup/`, `nearby/`, `nearby_bbox/` and `elections/{id}/stats/`) now need a login. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
 
-**Two steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
+**Three steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
 
-- **Step 6, the restart** of the Django, worker and cron containers on the new images: there's no `PUBLISH_TO_SINK` to set any more, because the new image always publishes. So don't restart them before the backfill (step 4) is done. From then on the old site's lookups need a login, except `polling_places/search/`.
+- **Step 6, the restart** of the Django, worker and cron containers on the new images: there's no `PUBLISH_TO_SINK` to set any more, because the new image always publishes. So don't restart them before the backfill (step 4) is done. From then on the old site's lookups need a login (it finds booths by id, and only `polling_places/search/` by name stays open), and its map is empty for any election that isn't still in memcached.
+- **After step 9, the DNS flip: run `republish_all --force` again.** Map images are screenshots of the public site, so any drawn between steps 6 and 9 come from the old one and can be empty maps, with no error shown. This redraws them all from the new site.
 - **Step 10, the VM clean-up, in this order.** The hand-maintained public server blocks `include /etc/nginx/django_memcached.conf`, which the new nginx image no longer has, so nginx won't start until they're gone:
   1. Remove the public server blocks (the ones with that `include`) from the VM's nginx config. Keep the admin and `backend.` blocks (`backend_server.conf`, A23).
   2. Pull and start the new nginx image, then check it: `docker exec <nginx container> nginx -t`.

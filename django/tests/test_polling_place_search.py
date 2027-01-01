@@ -1,5 +1,7 @@
 """`polling_places/search/`: who can search which election, and how much. Synthetic data only."""
 
+from unittest.mock import patch
+
 import pytest
 from django.contrib.auth.models import User
 from django.contrib.gis.geos import Point
@@ -10,6 +12,16 @@ from demsausage.app.filters import NamePremisesOrAddressFilter
 from demsausage.app.models import PollingPlaceFacilityType, PollingPlaces
 
 URL = "/api/0.1/polling_places/search/"
+
+
+@pytest.fixture(autouse=True)
+def no_side_effects(settings):
+    """Saving elections and polling places queues real jobs and clears the shared cache."""
+    settings.CACHES = {
+        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+    }
+    with patch("demsausage.rq.custom_classes.CustomQueue.enqueue_call"):
+        yield
 
 
 @pytest.fixture

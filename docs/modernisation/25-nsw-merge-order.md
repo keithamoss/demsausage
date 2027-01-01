@@ -1,22 +1,47 @@
 # NSW 2027: merge order
 
-Written 2026-12-31. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
+Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it and #4799 was added. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
 
 ## How it works
 
-- **Batches 1-5 merge into `claude/nsw-build`,** then go to `staging` as one pull request.
-- **Batches 6-9 go to `staging` one batch at a time.** Terraform only shows a plan on a pull request into `staging`, and merging there applies it. Each batch needs the one before it applied.
-- **Use "Create a merge commit", never squash or rebase.** The pull requests are stacked, and squashing one breaks those above it.
-- **Within a batch, merge in the order listed.** Point each pull request at `claude/nsw-build` before merging it.
-- **Bold** means read it closely: logins, personal data, migrations, DNS or cloud permissions. The rest are lower risk.
+Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-## Before the rehearsal (45)
+- **`claude/nsw-merged-2`** has batches 1-9, #4745 and #4756. #4797 is based on it.
+- **`claude/nsw-merged-later-2`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+
+They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of date: don't use those.
+
+**For each batch:**
+1. The maintainer reviews its pull requests and approves the batch in chat.
+2. Claude points them at `claude/nsw-build` and moves that branch forward to the batch's commit below. GitHub then marks them as merged.
+3. Any review fixes go on top, then into both merged branches.
+4. The maintainer merges `claude/nsw-build` into `staging`: once after batch 5, then once per batch. Use "Create a merge commit", never squash or rebase.
+
+**Terraform** only shows a plan on a pull request into `staging`, and merging there applies it. So each of batches 6-9 needs the one before it applied.
+
+**Undo:** `staging-snapshot-2026-12-31-before-nsw` is `staging` as it was before any of this (`08a7e729`).
+
+**Bold** means read it closely: logins, personal data, migrations, DNS or cloud permissions.
+
+| Batch | Commit on `claude/nsw-merged-2` |
+|---|---|
+| 1 | `7f2f6770` |
+| 2 | `431c371b` |
+| 3 | `4927a763` |
+| 4 | `9ab21a10` |
+| 5 | `be4211d3` |
+| 6 | `6a4d79e3` |
+| 7 | `b0488445` |
+| 8 | `cb8f6d13` |
+| 9 | `07b07ba6` |
+
+## Before the rehearsal (46)
 
 | Batch | Pull requests, in order | What it does |
 |---|---|---|
 | 0 | #4646 (not one of the 58) | The design docs into `staging`. Then make `staging` the default branch |
 | 1. Checks and test data | #4673, #4676, #4672, **#4677** | Tests on every pull request, the shared "is the election open" rule, synthetic data. #4677 edits old migrations so a new database can be built |
-| 2. Django fixes | #4653, **#4674**, **#4670**, #4671, #4700, **#4675**, #4701, **#4758**, **#4706** | Stall forms, emails, admin login, and the `backend.` address |
+| 2. Django fixes | #4653, **#4674**, **#4670**, #4671, #4700, **#4675**, #4701, **#4758**, **#4706**, **#4799** | Stall forms, emails, admin login, the `backend.` address, and the polling place search |
 | 3. Publishing | **#4705**, **#4710**, #4734, #4738, #4739, #4740, #4744 | Django writes each election's files to storage. #4705 has the only new migration |
 | 4. Public site | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4708, #4742, #4743, #4702, **#4703**, #4726 | The site reads the published files. #4703 is the privacy wording, which needs the maintainer's approval |
 | 5. Runbooks | #4746, #4749 | Election, polling day and switchover runbooks |
@@ -26,15 +51,14 @@ Written 2026-12-31. The order for the 58 open `claude/nsw-*` pull requests, chec
 | 8. Cloudflare | **#4732**, #4750, #4753 | Certificates, rules, log delivery; the staging checks and load test scripts |
 | 9. Rest of the edge | **#4733**, #4747, #4731, and one new small pull request | The CloudFront Function, staging's certificate, production's plan. The new one adds the four DNS settings lines to `terraform.yml`, so no window merge changes that file |
 
-## At the rehearsal (5)
+## At the rehearsal (4)
 
-1. **#4745**: Django stops serving the public reads.
-2. #4756: architecture docs. #4795 needs it.
-3. #4795: the old search keeps working.
-4. #4796: the export endpoint goes.
-5. **#4752**: points `staging.` at CloudFront. Last, and timed.
+1. **#4745**: Django stops serving the public reads, and the export endpoint goes.
+2. #4756: architecture docs. #4797 needs it.
+3. **#4797**: the old search keeps working for external API users, by name only.
+4. **#4752**: points `staging.` at CloudFront. Last, and timed.
 
-**Don't merge #4795 or #4796 as they stand.** They're built on `claude/nsw-trial`, which also holds the DNS change and work meant for after NSW, so merging either would bring all of it in. Copy only their own commits (`a1e3ea8f`; `75dd6a7a` and `ecdda08c`) onto `claude/nsw-build` once #4756 is in.
+#4797 replaces #4795, whose branch also held the DNS change and after-NSW work. #4798 (and #4796 before it) removed the export file that earlier pull requests added; those no longer add it, so it was closed.
 
 ## Later (8)
 
@@ -56,16 +80,25 @@ Written 2026-12-31. The order for the 58 open `claude/nsw-*` pull requests, chec
 
 ## Dates
 
-- **The first five batches need only review.** Batches 6-9 have to go one after another, each applied and checked.
-- **The rehearsal in the week of 4 January is unlikely.** Aim for 11-13 January.
-- **Suggested switchover: 30-31 January,** the fallback weekend in doc 20. It leaves about a week before submissions open (about 6-13 February). Keep 16-17 January only if the rehearsal is clean by Wednesday 13 January.
+Agreed with the maintainer, 2026-12-31:
 
-## What the trial merge showed
+- **Switchover: 30-31 January,** the fallback weekend in doc 20. Keep 16-17 January only if the rehearsal is clean by Wednesday 13 January.
+- **Rehearsal: aim for 11-13 January.** None of the AWS or Cloudflare setup was done on 31 December, and batches 6-9 go one after another.
+- Submissions open about 6-13 February, a week after the switchover.
 
-- **Conflicts:** about 15 of the merges up to the rehearsal conflict. All are small: neighbouring lines, doc tables, imports, lockfiles.
-- **Two need care:** in `signals.py`, keep both #4701's and #4677's changes to the same function. In `terraform.yml`, keep #4728's line that applies the push's own commit.
-- **Carry over one fix that is only on `claude/nsw-trial`:** `82c9f1b8`, for a site test that fails once #4743 is in.
-- **`staging` has moved on:** the move there also conflicts in `FEDERAL_ELECTIONS.md`, `STATE_ELECTIONS.md` and `docker-compose.yml`.
-- **Django tests pass at both points:** 627 with everything up to batch 9, and 632 with #4745, #4756, #4795 and #4796 added. Lint found only import tidying left by the conflicts.
-- **Public site:** type checks pass at both points, and all 163 tests pass once the fix above is in (162 without it).
-- **Not run:** any Terraform plan (no credentials here), the slow tests on these combinations, or a real deploy.
+## Checks
+
+- **Django:** 625 passed at batch 5, the first staging deploy. 632 passed with everything up to the rehearsal except #4752, which is Terraform only. The 7 slow tests pass on the second, and lint is clean at both.
+- **Public site:** 163 tests, type checks and lint pass on both merged branches.
+- **Terraform:** every root validates up to the rehearsal, and the CloudFront Function's 76 tests pass.
+- **`claude/nsw-merged-later`:** 638 Django tests passed, and its Terraform validates.
+- **`staging` as of 31 December is already merged in,** so moving there won't conflict. Its recent `log_analysis` note is carried into the election runbook.
+- **Not run:** any Terraform plan (no credentials here) or a real deploy.
+
+## To discuss next
+
+Logged by the maintainer, 2026-12-31. None started.
+
+1. **Go through what was pushed to `staging` on 31 December** and see what it changes here, probably in the later parts of the build: the log analysis tool and its planned improvements, the ops dashboard and its feasibility report, and the notes on email reputation services, map traffic tracking and hardening nginx.
+2. **Factor in the maintainer's comments from reviewing the diagrams** (doc 21). Not received yet.
+3. **Check that every open pull request has tests for the code it adds or changes.** If not, agree a testing strategy, conventions and architecture for this repo.

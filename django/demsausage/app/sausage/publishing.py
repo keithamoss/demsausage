@@ -18,9 +18,10 @@ import brotli
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, transaction
-from django.db.models import Exists, F, OuterRef, QuerySet
+from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, When
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont
+from redis.exceptions import RedisError
 from rest_framework.renderers import JSONRenderer
 
 from demsausage.app.enums import StallStatus
@@ -62,6 +63,10 @@ FALLBACK_CARD_TEXT_COLOUR = "#6740b4"
 # Round 65: the third failed render in a row raises one Discord alarm.
 MAP_IMAGE_ALARM_FAILURES = 3
 
+# `last_publish_error` between listing a new version and finishing the run. If the
+# worker is killed there, it stays, so the retry runs again instead of skipping.
+PUBLISH_UNFINISHED = "The last publish started but didn't finish"
+
 # About 100 booths per card file (doc 15 §4.1, rounds 83, 131).
 CARD_FILE_SIZE = 100
 
@@ -95,6 +100,9 @@ class Sink(Protocol):
 
     def delete(self, key: str) -> None:
         """Delete the file at `key`; a missing file is not an error."""
+
+    def delete_folder(self, folder: str) -> None:
+        """Delete every file under `folder`, a key prefix ending in "/"."""
 
     def list(self, prefix: str) -> list[str]:
         """Return every key starting with `prefix`, sorted."""
@@ -167,6 +175,10 @@ class LocalFolderSink:
             os.rmdir(folder)
             folder = os.path.dirname(folder)
 
+    def delete_folder(self, folder: str) -> None:
+        for key in self.list(folder):
+            self.delete(key)
+
     def list(self, prefix: str) -> list[str]:
         keys = []
         for dirpath, _, filenames in os.walk(self.root):
@@ -224,6 +236,19 @@ class S3Sink:
 
     def delete(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=self.prefix + key)
+
+    def delete_folder(self, folder: str) -> None:
+        # 1,000 files a request, S3's limit: one at a time, a busy day's old
+        # versions could outlast the publish job's 90 seconds.
+        keys = self.list(folder)
+        for start in range(0, len(keys), 1000):
+            batch = [{"Key": self.prefix + k} for k in keys[start : start + 1000]]
+            response = self.client.delete_objects(
+                Bucket=self.bucket, Delete={"Objects": batch, "Quiet": True}
+            )
+            # Files S3 couldn't delete are in the response, not an exception.
+            if response.get("Errors"):
+                raise OSError(f"S3 couldn't delete {response['Errors'][0]}")
 
     def list(self, prefix: str) -> list[str]:
         keys = []
@@ -284,6 +309,14 @@ def queue_election_publish(election_id: int) -> None:
     job always reads committed data. If the transaction rolls back, nothing
     happens. Outside a transaction the callback runs straight away.
 
+    `data_changed_at` is when the oldest unpublished change was made: it's only
+    stamped when nothing is waiting already, so a stuck publisher shows a lag
+    that keeps growing however many changes arrive.
+
+    If Redis is down the change is already saved, so the error goes to Sentry
+    rather than failing the request. The election stays behind until its next
+    change, or `republish_all`.
+
     The bump happens after commit rather than inside the caller's transaction:
     an update inside would row-lock the election until the caller commits, and
     `approve` (which sends email) and the loader (one long transaction) would
@@ -311,10 +344,20 @@ def queue_election_publish(election_id: int) -> None:
         return
 
     def bump_and_enqueue() -> None:
-        Elections.objects.filter(id=election_id).update(
-            data_version=F("data_version") + 1, data_changed_at=timezone.now()
+        nothing_waiting = Q(data_version__lte=F("published_version")) | Q(
+            data_changed_at=None
         )
-        task_regenerate_cached_election_data.delay(election_id=election_id)
+        Elections.objects.filter(id=election_id).update(
+            data_version=F("data_version") + 1,
+            data_changed_at=Case(
+                When(nothing_waiting, then=timezone.now()),
+                default=F("data_changed_at"),
+            ),
+        )
+        try:
+            task_regenerate_cached_election_data.delay(election_id=election_id)
+        except RedisError:
+            logger.exception("Couldn't queue a publish of election %s", election_id)
 
     bump_and_enqueue.election_id = election_id
     transaction.on_commit(bump_and_enqueue)
@@ -548,12 +591,6 @@ def _version_folders(
     return sorted(folders)
 
 
-def _delete_folder(sink: Sink, folder: str) -> None:
-    """Delete every file under `folder`, a key prefix ending in "/"."""
-    for key in sink.list(folder):
-        sink.delete(key)
-
-
 def _delete_unlisted_versions(
     sink: Sink, election_id: int, previous: tuple[datetime, int] | None
 ) -> None:
@@ -589,7 +626,7 @@ def _delete_unlisted_versions(
     election_folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
     for order, name in _version_folders(sink, election_folder):
         if listed is None or order > listed:
-            _delete_folder(sink, f"{election_folder}{name}/")
+            sink.delete_folder(f"{election_folder}{name}/")
 
 
 def _prune_superseded_versions(
@@ -615,7 +652,7 @@ def _prune_superseded_versions(
     folders = _version_folders(sink, election_folder)
     for (_, name), ((successor_published, _), _) in zip(folders, folders[1:]):
         if name != current and now - successor_published > PRUNE_AFTER:
-            _delete_folder(sink, f"{election_folder}{name}/")
+            sink.delete_folder(f"{election_folder}{name}/")
 
 
 def _elections_json_entry(
@@ -832,12 +869,13 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         timings[name] = round(time.monotonic() - stage_started, 3)
         stage_started = time.monotonic()
 
+    version_read_at = timezone.now()
     versions = Elections.objects.values(
         "data_version", "published_version", "last_publish_error"
     ).get(id=election_id)
     version = versions["data_version"]
-    # A run that failed after recording its version (writing the compat copies
-    # or pruning) left an error; its retry must run again, not skip.
+    # A run that failed or was killed after recording its version (writing the
+    # compat copies or pruning) left an error; its retry must run again, not skip.
     if (
         not force
         and versions["published_version"] >= version
@@ -981,11 +1019,20 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         # is retried rather than skipped as up to date.
         # .update(), not .save(): a save would fire the Elections post_save
         # signal and queue another publish.
+        recorded = {
+            "published_version": version,
+            # Changes made during this run are still waiting: the oldest of
+            # them can't be older than this run's read of the version.
+            "data_changed_at": Case(
+                When(data_version__gt=version, then=version_read_at),
+                default=F("data_changed_at"),
+            ),
+            "last_publish_error": "",
+        }
         if is_public:
             Elections.objects.filter(id=election_id).update(
-                published_version=version,
                 published_at=published_at,
-                last_publish_error="",
+                **{**recorded, "last_publish_error": PUBLISH_UNFINISHED},
             )
 
             # Doc 15 §5.2: the screenshot runs in its own job after the flip,
@@ -1012,8 +1059,7 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
             )
         else:
             folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
-            for key in sink.list(folder):
-                sink.delete(key)
+            sink.delete_folder(folder)
             for template in publish_keys.ELECTION_COMPAT_KEYS:
                 sink.delete(template.format(election_id=election_id))
             # The current copy is this election's image while it's primary.
@@ -1021,9 +1067,11 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
                 sink.delete(publish_keys.CURRENT_MAP_IMAGE)
         end_stage("prune")
 
-        if not is_public:
+        if is_public:
+            Elections.objects.filter(id=election_id).update(last_publish_error="")
+        else:
             Elections.objects.filter(id=election_id).update(
-                published_version=version, published_at=None, last_publish_error=""
+                published_at=None, **recorded
             )
     except Exception as err:
         error = f"{type(err).__name__}: {err}"

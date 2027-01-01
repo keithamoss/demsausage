@@ -26,8 +26,8 @@ Issue drafts use doc 18's format and rules ("Rules for every issue" in doc 18 ap
 | M4 | **Publishing chain complete on staging** | By Sun 3 Jan 2027 | A26, A12+A11, A14, A15, A24 and A17 merged; staging Django (with `PUBLISH_TO_SINK` on) publishes every election and its map image to the staging data bucket; A15's golden files committed |
 | M5 | **Part B and the edge ready on staging** | By Sun 3 Jan | B1-B8 merged and checked locally against the golden files; D5, D6's first PR and D7 live; the new site deployed to the staging site bucket; `staging-backend.` accepting writes (A23) |
 | M6 | **Staging rehearsal done** | Week of Mon 4 Jan | A16, A27, A25, B9, B10, B11 and B13 merged; D8's plan reviewed; D6's `staging.` flip done as the timed rehearsal (D12); D9 and D10 done on the flipped staging |
-| M7 | **Go/no-go, part 1** | By Fri 15 Jan | The part 1 list below all ticked |
-| M8 | **Switchover** | Sat 16 - Sun 17 Jan 2027 (fallback Sat 30 - Sun 31 Jan) | M7 passed; the part 2 list ticked inside the window before the DNS flip (§5) |
+| M7 | **Go/no-go, part 1** | By Fri 29 Jan | The part 1 list below all ticked |
+| M8 | **Switchover** | Sat 30 - Sun 31 Jan 2027 (Sat 16 - Sun 17 Jan only if the rehearsal is clean by Wed 13 Jan; maintainer, 2026-12-31) | M7 passed; the part 2 list ticked inside the window before the DNS flip (§5) |
 | M9 | **NSW submissions open** | About Sat 6 - Sat 13 Feb | M8 done; the `elections.json` Cronitor check live (D13); NSW election set up |
 | M10 | **NSW polling places loaded** | About Sat 20 Feb | Loaded on staging, then production |
 | M11 | **Dress rehearsal** | Sat 20 - Sun 21 Feb, on staging | Includes a federal-size load (doc 15 §9.2); D11's sizing result applied to the NSW VM and database sizes; D14's runbooks used and fixed from what breaks |
@@ -118,8 +118,8 @@ A23 + D6 (`staging-backend.`) ─► writes checked on staging ───┤
 | **Mon 14 Dec** | A4+A5; A9; A6+A10; A3+A21 | — | D2 account baseline; D4 static-site module and staging env | §4.1, including the Cloudflare tokens; review about 5 PRs | M3 |
 | **Mon 21 Dec to Sun 3 Jan** (holiday block) | A26 (first), A12+A11, A14, A15, A24, A17, A22, A23 | B1-B8 (core read path) | D6 PR 1; D4 PR 2; D5 CloudFront Function; D7 site deploys | §4.1; more reviews (holiday pace) | M4, M5 |
 | **Mon 4 Jan** | A16, A27; A25 at the rehearsal | B9 stats; B10 embeds and map images; B11 Sentry; B13 privacy wording | D8 production root (plan only); D12 runbook and rehearsal (D6 PR 2, the `staging.` flip); then D9, D10 | §4.1; run the timed rehearsal; review its notes | M6 |
-| **Mon 11 Jan** | Buffer: fixes from the rehearsal | Buffer | D12 runbook final | Final go/no-go by Fri 15 Jan | M7 |
-| **Sat 16 - Sun 17 Jan** | **Switchover** (§5): the one release; A17 on production | | D8 applied; D6 PRs 3 and 4 | Runs the switchover with the coordinating session | M8 |
+| **Mon 11 Jan** | Buffer: fixes from the rehearsal | Buffer | D12 runbook final | Final go/no-go by Fri 29 Jan | M7 |
+| **Sat 30 - Sun 31 Jan** | **Switchover** (§5): the one release; A17 on production | | D8 applied; D6 PRs 3 and 4 | Runs the switchover with the coordinating session | M8 |
 | **Mon 18 Jan to Fri 5 Feb** | A13; rest of A18 | B12 clean-up | D6 PR 5 (remove `preview.`); D13 Cronitor check; D11 sizing load test; D14 runbooks (draft) | Apply D11's sizing; set up the NSW election | M9 |
 | **Feb** | Fixes | Fixes | D14 fixed from the dress rehearsal | NSW polling places loaded (~20 Feb); dress rehearsal 20-21 Feb | M10, M11, M12 |
 | **March** | Freeze: fixes only; urgent fixes only from Sat 20 Mar to Mon 29 Mar | | | Polling-day runbook (D14); on call 27 Mar | M12a, M13 |
@@ -177,7 +177,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 
 | # | Step | Estimate |
 |---|---|---|
-| 1 | **Release:** open and merge the PR from `staging` into `production`. CI applies `infra/envs/production` (D8: buckets, CloudFront with the apex and `preview.` aliases, the IAM user), deploys the site to the production bucket (D7), and builds the images. | 30-45 min |
+| 1 | **Release:** open and merge the PR from `staging` into `production`. CI applies `infra/envs/production` (D8: buckets, CloudFront with the apex and `preview.` aliases, the IAM user), deploys the site to the production bucket (D7), and builds the images. The site deploy can run before Terraform has made the bucket and fail: re-run it once the apply is green. | 30-45 min |
 | 2 | **VM prep** (in parallel with 3): record the running image digests (for a rollback before the flip); create the production IAM key in the console and add it, the S3 settings and the new `PUBLIC_API_BASE_URL` and `ALLOWED_HOSTS` to the VM's secrets env file, with `PUBLISH_TO_SINK` still off; install `backend_server.conf`, `nginx -t`, reload. | 20 min |
 | 3 | **D6 PR 3:** the `preview.` and `backend.` records. Merge into `staging`; the shared root applies. | 10 min |
 | 4 | **Backfill:** `docker compose pull`, then, with a one-off container on the new image (the running containers stay on the old one): `migrate`, then `backfill --force` to the production bucket. The old site keeps working meanwhile. | **T_backfill** (5.3) |
@@ -189,7 +189,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 | 10 | **VM clean-up:** remove the public server blocks (they include `django_memcached.conf`), then pull and start the new nginx image; stop memcached; pause the Cronitor `lookup/` check. | 15 min |
 | 11 | **Checks after:** the site, map, cards, permalinks, compat routes, map images, writes, admin, Logpush files arriving. | 30-45 min |
 
-**Total:** about 3.5-4.5 hours plus T_backfill. Start Saturday 16 January after lunch (question 3); Sunday is spare. No rollback to Django for reads after step 9 (doc 15 §9.4).
+**Total:** about 3.5-4.5 hours plus T_backfill. Start on the Saturday (30 January) after lunch (question 3); Sunday is spare. No rollback to Django for reads after step 9 (doc 15 §9.4).
 
 ### 5.3 How long will the backfill take? (the window's main unknown)
 
@@ -230,7 +230,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 **Do:**
 - Create `infra/bootstrap/` (its own state key in the hand-made state bucket) with:
   - the GitHub OIDC provider (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`), unless the maintainer already created it (import it then);
-  - a **`plan`** role that PRs and the `staging` and `production` refs in `keithamoss/demsausage` can assume: read-only (`ReadOnlyAccess`, or a narrower custom policy), read on all Terraform state, read/write on the lock files, and an **explicit deny on `s3:GetObject`** for the Logpush, CloudFront log and CloudTrail buckets, which hold visitor IPs (by name pattern, since `infra/account` creates them later) (round 158);
+  - a **`plan`** role that PRs and the `staging` and `production` refs in `keithamoss/demsausage` can assume: read-only (`ReadOnlyAccess`, or a narrower custom policy), read on all Terraform state, read/write on the lock files, and an **explicit deny on `s3:GetObject` and `s3:GetObjectVersion`** for the Logpush, CloudFront log and CloudTrail buckets, which hold visitor IPs (by name pattern, since `infra/account` creates them later) (round 158);
   - **`apply-staging`** and **`apply-production`**, trusted only from `repo:keithamoss/demsausage:environment:terraform-staging` and `...:environment:terraform-production` (the subject a job gets when it names that environment; round 158). The four GitHub environments (`terraform-staging`, `terraform-production`, `site-staging`, `site-production`) each allow only their branch and must exist before the apply. Start with admin-level permissions limited to `ap-southeast-2` and `us-east-1`, and note in the PR what a tighter policy would need;
   - the **site-deploy** roles used by D7 (one per environment, write access to that environment's site bucket only, trusted from its `site-staging` or `site-production` environment). They can be added in D7 instead if the bucket names aren't known yet; say which in the PR.
 - A `README.md` in `infra/bootstrap/` with the exact commands for the maintainer: `terraform init` with the backend, `plan`, `apply`.
@@ -344,10 +344,10 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 - `infra/cloudfront-function/index.js` (runtime `cloudfront-js-2.0`, under 10 KB), on viewer request, attached to every behaviour. Terraform builds it with `templatefile`, filling in the secret header and the route table from `infra/cloudfront-function/publish_keys.json` (written by A14's key module).
 - **Rules, in this order:**
   1. **403** if the secret origin header is missing or wrong. The value comes from `random_password` in `infra/cloudflare`, read by each env root through `terraform_remote_state`.
-  2. **Compat rewrites** (`/api/0.1/...` with query strings), using the key table: `map/?election_id=N`, `export/?election_id=N`, `elections/public/`, `elections/upcoming/`, `elections/{id}/stats/`, `map_image/{id}/` and `map_image/?election_id=N` → that election's image, `map_image/` and `current_map_image/` → the current copy. Ignore other parameters (such as `s=`). A missing or non-numeric `election_id` passes through to a 404.
-  3. **410** with the JSON body (doc 15 §4.3, help@democracysausage.org) for the retired third-party GETs: `polling_places/nearby/`, `lookup/`, `search/`, `stall_lookup/`. Old write URLs aren't matched: they fall through to a plain 404 (round 149).
+  2. **Compat rewrites** (`/api/0.1/...` with query strings), using the key table: `map/?election_id=N`, `elections/public/`, `elections/upcoming/`, `elections/{id}/stats/`, `map_image/{id}/` and `map_image/?election_id=N` → that election's image, `map_image/` and `current_map_image/` → the current copy. Ignore other parameters (such as `s=`). A missing or non-numeric `election_id` passes through to a 404.
+  3. **410** with the JSON body (doc 15 §4.3, help@democracysausage.org) for the retired third-party GETs: `polling_places/nearby/`, `lookup/`, `stall_lookup/`. `search/` passes through to Django (maintainer, 2026-12-31; PR #4797). Old write URLs aren't matched: they fall through to a plain 404 (round 149).
   4. **`/data/*`** passes through unchanged.
-  5. **Known app routes → `/index.html`,** matched against the route shapes in `public-redesign/src/app/routing/routes.tsx`: `/`, `/elections`, `/sausagelytics/...`, `/embed`, `/about`, `/media`, `/add-stall/...`, `/edit-stall/...`, `/debug`, and the election routes (`/:election_name`, `/:election_name/m/...`, `/place/...`, `/gps/...`, `/by_ids/...`, `/search/...`, `/polling_places/...`, `/stalls/:stall_id/`). **These are matched before any extension check**, because map URLs carry dots (for example `/federal_election_2025/m/-33.86,151.21,z12.5/`).
+  5. **Known app routes → `/index.html`,** matched against the route shapes in `public-redesign/src/app/routing/routes.tsx`: `/`, `/elections`, `/sausagelytics/...`, `/embed`, `/about`, `/media`, `/add-stall/...`, `/edit-stall/...`, `/debug`, and the election routes (`/:election_name`, `/:election_name/m/...`, `/place/...`, `/gps/...`, `/by_ids/...`, `/search/...`, `/polling_places/...`, `/stalls/:stall_id/`). **These are matched before any extension check**, because map URLs carry dots (for example `/federal_election_2025/m/-33.86,151.21,z12.5/`). The exception is a one-segment path ending in one of rule 6's extensions, such as `/robots.txt`, which is a file, not an election.
   6. **Real asset extensions pass through** (`.js`, `.css`, `.map`, `.png`, `.svg`, `.ico`, `.webp`, `.jpg`, `.woff2`, `.json`, `.txt`, `.xml`, `.html`, `.webmanifest`).
   7. Anything else passes through, so S3 returns 404 and CloudFront serves `404.html`.
 - **Unit tests** in CI (Node's built-in test runner, no new dependencies), table-driven over every rule, reading the same `publish_keys.json`, plus `aws cloudfront test-function` against the published function in the PR's plan job where possible.
@@ -405,7 +405,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 **Goal:** deploy `public-redesign` to the site bucket on merge (rounds 145, 150, 158).
 
 **Do:**
-- `.github/workflows/site_deploy.yml`: on push to `staging` or `production` touching `public-redesign/`:
+- `.github/workflows/site_deploy.yml`: on push to `staging` or `production` touching `public-redesign/` or this workflow (it holds `VITE_API_BASE_URL`, which C22 and C25 change):
   1. build with that environment's settings (`VITE_API_BASE_URL` = `https://staging-backend.democracysausage.org/api` or `https://backend.democracysausage.org/api`, B1);
   2. upload hashed assets with `public, max-age=31536000, immutable`;
   3. upload the unhashed files from `public/` (`robots.txt`, `manifest.json`, `logo/`, `app-icon/`, `media/`, `BingSiteAuth.xml`, the Google verification file) and `404.html` with the short class (`public, max-age=5, stale-while-revalidate=30, stale-if-error=86400`);
@@ -441,7 +441,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 
 **Suggested agent:** Claude.
 
-**Week:** 4 Jan (written, planned, merged to `staging`); applied 16 Jan.
+**Week:** 4 Jan (written, planned, merged to `staging`); applied in the switchover.
 
 ---
 
@@ -534,7 +534,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 
 **Suggested agent:** Claude (the runbook and coordinating the rehearsal; the maintainer runs it).
 
-**Week:** 4 Jan (rehearsal), 11 Jan (final), 16-17 Jan (switchover).
+**Week:** 4 Jan (rehearsal), 30-31 Jan (switchover).
 
 ---
 
@@ -905,9 +905,9 @@ Details are in doc 15 §8a and §9.2, and in doc 18. In short:
 | Risk | Signal | Fallback |
 |---|---|---|
 | Bucket 1 slips | M4 or M5 not met by 3 Jan | Move the switchover to 30-31 Jan rather than cut more (doc 18) |
-| A16 slips | Not merged by about 11 Jan | Switch over on 16-17 January without the compat copies (doc 15 §9, round 68); third-party `/api/0.1` reads fail until A16 lands, then `republish_all` fills them in. (The earlier fallback, sending those GETs to `backend.`, can't work: A23's nginx block refuses them and A25 deletes the views; round 161.) |
+| A16 slips | Not merged by about 11 Jan | Switch over without the compat copies (doc 15 §9, round 68); third-party `/api/0.1` reads fail until A16 lands, then `republish_all` fills them in. (The earlier fallback, sending those GETs to `backend.`, can't work: A23's nginx block refuses them and A25 deletes the views; round 161.) |
 | **The backfill is long** | The rehearsal's T_backfill over 60 minutes | §5.3: parallel elections, stats after the flip, or an earlier start |
-| **Something fails in the window before the DNS flip** | A step in §5.2 fails | Restart the containers on the recorded digests; the old site carries on; retry the next day or on 30-31 Jan. A12's migration only adds columns |
+| **Something fails in the window before the DNS flip** | A step in §5.2 fails | Restart the containers on the recorded digests; the old site carries on; retry the next day. A12's migration only adds columns, and keeps their defaults in the database so the old code can still create elections |
 | **The production apply fails in the window** | Step 1's Terraform job fails | Fix on `staging`, release again; the old site is untouched until step 6 |
 | Security fixes wait on staging until the switchover | Any sign of exploitation of a known hole | Hotfix by cherry-pick (§7; question 2) |
 | The rate-limit rule blocks real submitters behind a shared IP (mobile carrier, school wifi) | 429s in the Cloudflare dashboard or submitter complaints on polling day | Raise the threshold with a one-line PR (it's one rule, applied to both environments) |
