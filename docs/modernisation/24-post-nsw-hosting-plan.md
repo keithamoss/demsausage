@@ -274,7 +274,7 @@ AD1, AD2 and AD6 are in step 2; the rest are in step 3c.
 - **AD4 (M):** the admin SPA on S3 and CloudFront through the static-site module, with `/api/*` on the same host so cookies and CSRF are unchanged (doc 16 §2).
 - **AD5 (S):** check the federal CSV export against Lambda's limits (AWS Lambda quotas: 6 MB each for a buffered request and response, about 4.5 MB effective for base64 binaries; streamed responses up to 200 MB, the first 6 MB uncapped, then 2 MB/s); for big files, write to S3 and redirect to a signed link (Q4).
 - **AD6:** merged into JB10: migrations run in the jobs function, and the release waits for them.
-- **AD7 (S):** login callbacks (Google, and Microsoft if A19 kept it) on the new admin origin, checked on staging.
+- **AD7 (S):** login callbacks (Google) on the new admin origin, checked on staging.
 - **AD8 (M):** staging admin on Lambda against staging's database on the Pi; the admin-host flip rehearsed and timed on staging (DR5).
 - **AD9 (S):** flip the production admin host, never during a campaign (Q2); the VM stays up a week as the fallback.
 - **AD10 (M):** retire the VM, after doc 23's C28, Z3 and a week of admin on Lambda (AD9): copy its remaining nginx logs to the log bucket; remove its nginx config, deploy workflows and IAM user; destroy the droplet.

@@ -16,7 +16,7 @@ Everything the plan is waiting on from the maintainer, each listed once. [Doc 20
 | 8 | Visitor browser and OS versions (GA4) | The browser floor (A20) | Week of 14 Dec |
 | 9 | Can the Free plan push full request logs? | Logpush (D6) | Week of 14 Dec |
 | 10 | How is the Pi's Cloudflare Tunnel managed? | The `staging-backend.` route (D6) | Week of 14 Dec |
-| 11 | Microsoft (Azure AD) login counts | A19: fix or remove | Week of 7 Dec |
+| 11 | ~~Microsoft (Azure AD) login counts~~ | Not needed: nobody uses it (2027-01-01), so #4758 removes it | Done |
 | 12 | Federal loader run time | Lambda vs Fargate for the loader (post-NSW) | Week of 14 Dec |
 | 13 | Postgres TLS on production and the Pi | `DB_SSLMODE=require` (A18) | Before 18 Jan |
 | 14 | Push the ops dashboard branch | The dashboard design (doc 15 §10) | ✅ pushed to `staging` 2026-12-31 |
@@ -162,11 +162,7 @@ Staging Django runs on the Pi behind Cloudflare Tunnel. `staging-backend.` needs
 
 ## 11. Who uses Microsoft login? (round 108)
 
-Run `docs/modernisation/experiments/azure_login_usage.sql` (read-only) against production. Its output lists admin emails: keep it on your screen.
-
-**Send back:** per provider, the number of accounts and the latest sign-in date. No emails. If nobody uses Microsoft, A19 removes it; otherwise A19 fixes it with `oid`/`tid` and a pinned tenant.
-
----
+**Answered 2027-01-01:** nobody, so #4758 removes it. Nothing to run.
 
 ## 12. How long do big loads take? (round 84)
 

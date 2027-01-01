@@ -141,7 +141,7 @@ flowchart LR
     MB("<b>Mapbox</b><br/>[Map tiles, address search]"):::external
     GA("<b>Google Analytics</b>"):::external
     SEN("<b>Sentry</b><br/>[Errors]"):::external
-    LOGIN("<b>Google and Microsoft</b><br/>[Admin sign-in]"):::external
+    LOGIN("<b>Google</b><br/>[Admin sign-in]"):::external
     GEO("<b>Google Maps</b><br/>[Finds missing polling<br/>place locations]"):::external
     MAIL("<b>Mailgun</b><br/>[Email]"):::external
     DIS("<b>Discord</b><br/>[Alerts and pings]"):::external
@@ -180,7 +180,7 @@ flowchart LR
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-**If one of these goes down:** with Mapbox down, the base map and address search stop, while polling place data still loads. With Google or Microsoft down, admins using that sign-in can't start a new session. With Mailgun down, emails stop. Sentry, Cronitor, Discord and Google Analytics going down doesn't affect voters. **Cloudflare is in front of every request**, so if it's down, so are we. Hosting: Cloudflare, a DigitalOcean VM, and AWS (the database now; the public files too from the midterm state).
+**If one of these goes down:** with Mapbox down, the base map and address search stop, while polling place data still loads. With Google down, admins can't start a new session. With Mailgun down, emails stop. Sentry, Cronitor, Discord and Google Analytics going down doesn't affect voters. **Cloudflare is in front of every request**, so if it's down, so are we. Hosting: Cloudflare, a DigitalOcean VM, and AWS (the database now; the public files too from the midterm state).
 
 Google Fonts, which both sites also load, is left out.
 
@@ -600,7 +600,7 @@ flowchart LR
     GA("<b>Google Analytics</b>"):::external
     TUR("<b>Cloudflare Turnstile</b><br/>[Blocks bots submitting stalls]"):::external
     SEN("<b>Sentry</b><br/>[Errors]"):::external
-    LOGIN("<b>Google and Microsoft</b><br/>[Admin sign-in]"):::external
+    LOGIN("<b>Google</b><br/>[Admin sign-in]"):::external
     GEO("<b>Google Maps</b><br/>[Finds missing polling<br/>place locations]"):::external
     MAIL("<b>Amazon SES</b><br/>[Email]"):::external
     DIS("<b>Discord</b><br/>[Alerts and pings]"):::external
@@ -644,7 +644,7 @@ flowchart LR
 
 | Outside service | Who calls whom | Works over IPv6? |
 |---|---|---|
-| Google and Microsoft sign-in, Google Maps, Sentry, Turnstile | We call them | Yes, so Django can call them from the private network |
+| Google sign-in, Google Maps, Sentry, Turnstile | We call them | Yes, so Django can call them from the private network |
 | Discord | We call it | No, so messages go through EventBridge |
 | Mapbox | Browsers call it; the map images function calls it | No, so map images run outside the private network |
 | Amazon SES | We call it, and it sends delivery events back | Yes |

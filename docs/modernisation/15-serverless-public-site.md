@@ -411,7 +411,7 @@ On the Free plan, Cloudflare's Origin Rules can only override the destination po
 - **`www.democracysausage.org` redirects to the apex** with a Cloudflare redirect rule, set up at the switchover (round 67). No other hostname serves the public site.
 - **`preview.democracysausage.org`** points at production CloudFront, behind Access, for the go/no-go checks inside the switchover window, and is removed after the switchover (round 157).
 - **`backend.democracysausage.org`** (and `staging-backend.`): Cloudflare → nginx on the VM, public write routes only (round 148).
-- **The admin host** (`admin.democracysausage.org`, plus `staging-admin.` and `admin.test.`) stays pointing at the VM through Cloudflare, untouched by AWS: the admin site, the admin API, Google and Azure AD login, and the Mailgun webhook (moved there before the switchover). Checked (round 64): admin-redesign's API base is the admin host and the OAuth callbacks are on the admin hosts only.
+- **The admin host** (`admin.democracysausage.org`, plus `staging-admin.` and `admin.test.`) stays pointing at the VM through Cloudflare, untouched by AWS: the admin site, the admin API, Google login, and the Mailgun webhook (moved there before the switchover). Checked (round 64): admin-redesign's API base is the admin host and the OAuth callbacks are on the admin hosts only.
 - **The lookups kept for admin require login** after the switchover (`lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today). `search/` stays open to logged-out callers for searches by name only, in public elections (PR #4797).
 - **Staging** keeps today's hostnames (round 53). Django runs on the Raspberry Pi through Cloudflare Tunnel; the cloud side is a second stack in the same AWS account. It goes behind **Cloudflare Access** with part D's Terraform (rounds 139, 141), since it holds real personal data.
 
@@ -576,7 +576,7 @@ Then point the public hostname at CloudFront. **No rollback to Django** for read
 | **Logpush on our account:** HTTP requests dataset, S3 destination, and whether a payment method is needed (round 145) | The maintainer's dashboard check (inputs §9) |
 | **Stale serving when Cloudflare can't connect at all (52x), and `max-age=0` behaviour** (round 144) | The part D staging test: cache a file, make the origin return 503, check Cloudflare serves stale for `index.html` and a short-cache file, repeat with the origin unreachable, check `max-age=0` is cached and revalidated |
 | **Brotli to gzip:** whether Cloudflare re-encodes br as gzip for gzip-only clients (round 126) | The part D staging check (either outcome is readable) |
-| **Microsoft login:** keep and fix (`oid`/`tid`, pinned tenant) or remove (round 108) | `experiments/azure_login_usage.sql` counts; decides A19. Switching it off as a stopgap was skipped (round 109) |
+| **Microsoft login:** keep and fix, or remove (round 108) | **Decided 2027-01-01: removed** in #4758. Nobody uses it, and the new admin site has no button for it |
 | **Other inputs** (inputs file) | Mapbox token URL restriction (§6), GA browser and OS versions (§8), `loader_duration.sql` (federal loader run time, §12), Postgres `ssl = on` on production and the Pi (§13) |
 
 ## 11. Trade-offs accepted

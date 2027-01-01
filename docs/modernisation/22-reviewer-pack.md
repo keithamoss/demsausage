@@ -231,7 +231,7 @@ flowchart TB
 
   subgraph DOZ[DigitalOcean VM]
     NG("<b>nginx</b><br/><br/>backend.: only stall, opt-out<br/>and health routes"):::changed
-    DJ("<b>Django</b><br/><br/>Admin needs Google or Microsoft<br/>login, allowlisted users, CSRF"):::container
+    DJ("<b>Django</b><br/><br/>Admin needs Google<br/>login, allowlisted users, CSRF"):::container
     W("<b>RQ worker</b>"):::container
   end
 
@@ -285,7 +285,7 @@ Every boundary box is a place where something is checked. The red dotted box is 
 | GitHub OIDC roles | Plan or apply Terraform; deploy the site | GitHub Actions workflows, by branch or environment | No long-lived AWS keys in GitHub. The plan role is denied the log and CloudTrail buckets. |
 | Cloudflare API tokens | Read the zone (plans) or edit it (applies) | GitHub secrets; the edit token only in the `cloudflare-apply` environment, limited to `staging` | |
 | Edit link token and signature | Edit one stall | The submitter's email inbox | Sent in the "thanks" email. Doesn't expire until the election closes. |
-| Admin login | Triage stalls, manage elections | Google or Microsoft accounts on an allowlist | A19 removes a possible Microsoft login takeover |
+| Admin login | Triage stalls, manage elections | Google accounts on an allowlist | A19 removes Microsoft login, which nobody uses |
 | Mailgun webhook signing key | Post delivery events | Mailgun, checked by Django | |
 | Database password | Read and write everything | The VM's and Pi's secrets files | Plus the IP allowlist |
 | Cloudflare Access service token | Get past Access to staging, which holds a copy of production's personal data | The Pi's secrets file (the screenshot job uses it) | New for NSW; created by hand |
@@ -361,7 +361,7 @@ flowchart LR
 | Visitor IP address | CloudFront logs (Cloudflare's cache misses only; the visitor's IP is in the `X-Forwarded-For` field) | 30 days | |
 | Errors with IP and user | Sentry | Sentry's retention | Django sends personal data to Sentry (`send_default_pii=True`). The browser SDK doesn't turn that on, but its feedback dialog lets a visitor add their name and email. |
 | Session recordings | Sentry Session Replay, from the public site | Sentry's retention | **On today** (0.5% of sessions, all sessions with an error), with all text masked. Removed by B11, because the stall form holds names and emails |
-| Admin identity | Postgres (users; who triaged each stall) | Indefinitely | From Google or Microsoft login |
+| Admin identity | Postgres (users; who triaged each stall) | Indefinitely | From Google login |
 | Venue contact emails | Postgres (the polling-place contacts register) | Indefinitely | Admin only |
 | Email delivery events | Postgres (Mailgun webhook payloads, which include the recipient address) | Indefinitely | |
 | Stall details | Published files, public | Forever, as a record | Name, description, opening hours, website, the food on offer. Submitter-only fields are hidden (A9). |

@@ -134,7 +134,6 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
 - **Week of 7 Dec:**
   - merge #4646; make `staging` the default branch; tag and delete `main` (A0);
   - doc 19 steps 1-5, then apply D1 from the laptop;
-  - run `azure_login_usage.sql` (counts only) for A19 (inputs §11);
   - after A0 merges, revoke the token behind `GH_PERSONAL_ACCESS_TOKEN` and delete the secret.
 - **Week of 14 Dec:**
   - the two Cloudflare tokens and the `cloudflare-apply` environment (doc 19 §9);
@@ -916,14 +915,12 @@ Details are in doc 15 §8a and §9.2, and in doc 18. In short:
 | Federal-size publish too slow | A15's timing well over about 6 s | The maintainer is consulted before choosing a fallback (doc 15 §9.3) |
 | Doc 19 not done in the week of 7 Dec | M1 missed | Part D slips day for day. Part A and B1-B7 carry on. M5 is then at risk |
 | Logpush needs a payment method or isn't offered | The inputs §9 check | Add a payment method, or the Worker fallback (doc 15 §7.5) |
-| Microsoft login is used by admins | The Azure counts | A19 fixes it (`oid`/`tid`, pinned tenant) rather than removing it; a bigger PR in the week of 7 Dec |
 | Agent PRs pile up | More than about 5 waiting for review | Pause starting new sessions; the holiday block has more review time |
 | The Pi as staging is slow or offline | Staging checks fail | Fix the Pi first; the rehearsal needs staging |
 
 ## 9. Open items that affect delivery
 
 See doc 15 §10. The ones that gate dates here:
-- the Microsoft login counts (A19, week of 7 Dec);
 - the Logpush account check (D6);
 - the doc 19 steps (M1) and the Cloudflare tokens (week of 14 Dec);
 - the Pi's tunnel management (inputs §10; D6);

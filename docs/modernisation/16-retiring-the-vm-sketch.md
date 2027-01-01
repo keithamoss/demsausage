@@ -32,7 +32,7 @@ Most of the NSW plan is unaffected. A few seams are cheaper to get right now, an
 |---|---|---|---|---|
 | Admin API (DRF) | gunicorn under supervisord | Django in a Lambda container (Lambda Web Adapter), dual-stack no-NAT VPC, behind CloudFront with **OAC on the function URL** (not Mapa's `authType: NONE`) | IPv6 to Postgres; egress (section 3); 6 MB payload; origin timeouts | M |
 | Admin SPA | nginx on the VM | S3 + CloudFront, the same module as public; `/api/*` on the same host, so cookies and CSRF are unchanged | none | S |
-| Login (Google, Azure AD) | social-django, DB sessions | Unchanged inside the Django Lambda | token-endpoint egress (**verify** IPv6) | S |
+| Login (Google) | social-django, DB sessions | Unchanged inside the Django Lambda | token-endpoint egress (**verify** IPv6) | S |
 | Publish | RQ worker | VPC Lambda from SQS plus a 1-minute EventBridge sweep; S3 via a free gateway endpoint | ~6 s federal | S-M |
 | Loader | RQ job, CSV pickled into Redis, admin polls every 3 s | S3 presigned upload; a Lambda if a federal run is well under 15 min, otherwise Fargate; progress in a DB row (doc 13 Import model) | one transaction per run (`loader.py:2091`) | M-L |
 | Map image | Selenium + Firefox in the Django image | Doc 14's Pillow render in a non-VPC Lambda reading published files | browser size and flakiness | M |
@@ -49,7 +49,7 @@ Cap the Django Lambda's reserved concurrency (about 10), so it can't exhaust con
 
 ## 3. The central constraint: egress from a no-NAT VPC
 
-A Lambda in Mapa's VPC shape can reach Postgres over IPv6, S3 and DynamoDB through free gateway endpoints, and any host with an AAAA record. Nothing else. Check each outbound host for IPv6 (**verify**): Mailgun, Sentry, Google OAuth and Geocoding, Microsoft login, Discord, Mapbox, SSM and SQS endpoints. If some are IPv4-only:
+A Lambda in Mapa's VPC shape can reach Postgres over IPv6, S3 and DynamoDB through free gateway endpoints, and any host with an AAAA record. Nothing else. Check each outbound host for IPv6 (**verify**): Mailgun, Sentry, Google OAuth and Geocoding, Discord, Mapbox, SSM and SQS endpoints. If some are IPv4-only:
 - **(a) Outbox split (recommended):** VPC code touches only Postgres and S3/DynamoDB, and writes "send this" records that a non-VPC function acts on.
 - **(b) A NAT instance:** about US$7-8 a month, but a small server again.
 - **(c) Interface endpoints:** about US$7-10 a month each. Over budget.
@@ -66,11 +66,10 @@ AAAA lookups through Google's DNS-over-HTTPS resolver, from a cloud session. The
 | SQS, classic endpoint | `sqs.ap-southeast-2.amazonaws.com` | **No** (use the dual-stack name below) |
 | Sentry ingest | `o<n>.ingest.us.sentry.io`, `o<n>.ingest.sentry.io` | Yes |
 | Google OAuth, accounts, Geocoding | `oauth2.googleapis.com`, `accounts.google.com`, `maps.googleapis.com` | Yes |
-| Microsoft login | `login.microsoftonline.com` | Yes |
 | Cloudflare API | `api.cloudflare.com` | Yes |
 | AWS dual-stack endpoints | `sqs`, `ssm`, `email` (SES), `sts`, `logs`, `lambda` `.ap-southeast-2.api.aws`; `s3.dualstack.ap-southeast-2.amazonaws.com` | Yes (the AWS SDK needs `use_dualstack_endpoint`) |
 
-**What it means:** from a no-NAT VPC, Django could log in users (Google, Microsoft), report to Sentry and reach AWS. It **couldn't** send Mailgun email, post Discord alerts or call Mapbox.
+**What it means:** from a no-NAT VPC, Django could log in users (Google), report to Sentry and reach AWS. It **couldn't** send Mailgun email, post Discord alerts or call Mapbox.
 - Email is solved by the planned post-NSW move to SES (dual-stack).
 - Mapbox is only needed by the map image renderer, which runs outside the VPC anyway (row 11).
 - That leaves Discord. Either an outbox to a non-VPC notifier, or alarms through CloudWatch → SNS → a non-VPC function. No NAT is needed.

@@ -642,6 +642,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 ## A19. Azure AD login: stop using the email claim as the user id (round 106)
 
+**Decided 2027-01-01: removed.** Nobody signs in with Microsoft, so #4758 takes it out and refuses Google logins whose email isn't verified. The rest of this issue is kept for the record.
+
 **Goal:** close a likely admin account takeover ("nOAuth").
 
 **Where:** `django/demsausage/app/auth.py` `social_uid`: for `AzureADOAuth2` it returns `{"uid": response["email"]}`.
