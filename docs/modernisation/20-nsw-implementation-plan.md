@@ -36,7 +36,7 @@ Issue drafts use doc 18's format and rules ("Rules for every issue" in doc 18 ap
 | M13 | **NSW polling day** | Sat 27 Mar 2027 | The polling-day runbook ready (D14); the maintainer on call |
 | M14 | **Post-NSW review** | Week after polling day | Drafted by Claude against the four success measures (doc 15 §8) |
 
-**Go/no-go, part 1, by Friday 15 January** (doc 15 §9.4; checked on staging):
+**Go/no-go, part 1, by Friday 29 January** (doc 15 §9.4; checked on staging):
 - the rehearsal (D12) done and timed, the runbook fixed, and the production backfill's time estimated (§5);
 - A27's diff clean, or each difference explained;
 - D9's staging checks and D10's basic load test done;
@@ -77,7 +77,7 @@ A23 + D6 (`staging-backend.`) ─► writes checked on staging ───┤
                                                               ▼
                      A25 + D6 PR 2 (`staging.` flip) = D12 timed rehearsal ─► D9, D10
                                                               ▼
-                                 go/no-go part 1 (Fri 15 Jan) ─► switchover window (§5)
+                                 go/no-go part 1 (Fri 29 Jan) ─► switchover window (§5)
 ```
 
 **Dependencies:**
@@ -164,7 +164,7 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
 ### 5.1 No release until the switchover
 
 **Nothing is released from `staging` to `production` until the switchover weekend.** Consequences:
-- **Part A's fixes, security fixes included** (A3-A7, A9, A10, A19), run only on staging until 16 January. Production keeps today's behaviour, including the holes they fix, unless a fix is hotfixed (§7; question 2).
+- **Part A's fixes, security fixes included** (A3-A7, A9, A10, A19), run only on staging until the switchover (30 January). Production keeps today's behaviour, including the holes they fix, unless a fix is hotfixed (§7; question 2).
 - **The production stack is created inside the window.** `infra/envs/production` applies only on a push to `production` (D3), so D8 is written and planned in the week of 4 January and applied by the release. The production certificate is issued earlier, by the shared root (D6), so the window doesn't wait on DNS validation.
 - **The production backfill (A17), the publisher setting flip, `republish_all --force` (current elections first) and the preview checks all happen inside the window.**
 - **Doc 15's "local and staging only" rule** for storage writes holds until the switchover weekend.
