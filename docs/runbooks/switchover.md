@@ -116,6 +116,12 @@ curl -s -w '\n%{http_code}\n' 'https://staging.democracysausage.org/api/0.1/poll
 
 **Send it again with a long list** (about 100 names from one election, roughly 3,000 characters), so the whole path is tested with a longer address than any electorate needs.
 
+**And once as if from behind a proxy**, by adding this to the first command. It should still be a 200 with both booths; a Cloudflare error 1000 means the CloudFront Function isn't dropping the header. (The addresses are documentation examples. Keep the value under 100 characters, or Cloudflare refuses it on the first pass.)
+
+```
+-H 'X-Forwarded-For: 2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff, 2001:db8:aaaa:bbbb:cccc:dddd:eeee:fffe, 203.0.113.10'
+```
+
 **The full write flow, staging only:** in `staging-admin.`, make a test election with a future polling day public (not hidden, `is_test` off) for a few minutes, so the site lists it. Submit a stall to it on `staging.` with an obvious test name and an allowlisted email, open its edit link from the email and change something, follow an opt-out link. Then delete the stall and hide or delete the election again.
 
 Then D9 and D10 run on the flipped staging.

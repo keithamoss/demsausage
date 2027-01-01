@@ -255,9 +255,11 @@ resource "aws_cloudfront_cache_policy" "origin_headers" {
 # be served for a different search. CloudFront only allows that when max_ttl is
 # above 0, hence the 1 second.
 #
-# No headers are forwarded: the request goes back through Cloudflare to reach
-# the VM, and Cloudflare refuses (error 1000) one that already carries its
-# CF-Connecting-IP header. It also keeps the secret origin header here.
+# None of the caller's headers are added: the request goes back through
+# Cloudflare to reach the VM, and Cloudflare refuses (error 1000) one that
+# already carries its CF-Connecting-IP header. It also keeps the secret origin
+# header here. CloudFront forwards X-Forwarded-For whatever this says, so the
+# function drops it (infra/cloudfront-function).
 resource "aws_cloudfront_cache_policy" "search" {
   name        = "demsausage-${var.env}-search"
   comment     = "polling_places/search/: every query string, no headers or cookies, not cached"
