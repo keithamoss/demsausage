@@ -69,6 +69,23 @@ describe('navigateToElectionAndReplace', () => {
 		expect(navigate).toHaveBeenCalledWith('/nsw_2027/m/@-33.86880,151.2093,z12.00000/?embed=1', { state: undefined });
 	});
 
+	it("keeps an embed's query string when a booth is clicked", async () => {
+		vi.stubGlobal('window', { location: { search: '?embed=1' } });
+		// The map's icons are drawn with the browser's DOM, and the link doesn't use them.
+		vi.doMock('../icons/iconHelpers', () => ({ getAllFoodsAvailableOnStalls: () => [] }));
+		const { navigateToPollingPlaceFromFeature } = await import(
+			'../../app/routing/navigationHelpers/navigationHelpersPollingPlace'
+		);
+		const { default: Feature } = await import('ol/Feature');
+		const navigate = vi.fn();
+		const params = { election_name: 'nsw_2027', map_lat_lon_zoom: '@-33.86880,151.2093,z12.00000' };
+		const booth = new Feature({ name: 'Harbourview', premises: 'Harbourview Hall', state: 'NSW' });
+
+		navigateToPollingPlaceFromFeature(params, navigate, booth);
+
+		expect(navigate.mock.calls[0][0]).toMatch(/\/m\/@-33\.86880,151\.2093,z12\.00000\/\?embed=1$/);
+	});
+
 	it("keeps an embed's query string when a cluster of booths is clicked", async () => {
 		vi.stubGlobal('window', { location: { search: '?embed=1' } });
 		const { navigateToSearchPollingPlacesByIds } = await import(
@@ -82,5 +99,19 @@ describe('navigateToElectionAndReplace', () => {
 		expect(navigate.mock.calls[0][0]).toBe(
 			'/nsw_2027/search/by_ids/5001,5002/m/@-33.86880,151.2093,z12.00000/?embed=1',
 		);
+	});
+});
+
+describe('map image URLs', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it('are full addresses on the public site, which link previews need', async () => {
+		vi.stubEnv('VITE_SITE_BASE_URL', 'https://site.example');
+		const { getCurrentMapImageURL, getMapImageURL } = await import('../../app/utils');
+
+		expect(getMapImageURL(58)).toBe('https://site.example/api/0.1/map_image/58/');
+		expect(getCurrentMapImageURL()).toBe('https://site.example/api/0.1/current_map_image/');
 	});
 });
