@@ -6,7 +6,7 @@ Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was fold
 
 Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it.
+- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well.
 - **`claude/nsw-merged-later-3`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
 
 They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versions, which are out of date: don't use those.

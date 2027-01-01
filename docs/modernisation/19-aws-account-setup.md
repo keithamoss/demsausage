@@ -40,7 +40,7 @@ echo "== Cost by service, last 30 days (US$)"; aws ce get-cost-and-usage --time-
 
 - [ ] For each old bucket, decide: delete it, or keep it. Look before deleting. What matters here:
   - **Public buckets stop being public.** Our Terraform turns on Block Public Access for the whole account (§7), so anything still linking to a file in an old public bucket breaks.
-  - **Pull request checks could read old buckets' files.** The `plan` role can read every bucket except the log ones, so don't leave database dumps or personal data there.
+  - **Pull request checks can't read old buckets' files.** The `plan` role is limited to the Terraform state bucket (#4727). It can still see bucket names and settings.
 - [ ] Delete or deactivate old IAM users and access keys nothing uses.
 - [ ] If there's already a CloudTrail trail, note it: the first copy of management events is free, and a second one isn't.
 
