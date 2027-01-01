@@ -1,0 +1,151 @@
+{
+	"features": [
+		{
+			"geometry": {
+				"coordinates": [151.209295, -33.86882],
+				"type": "Point"
+			},
+			"id": 5001,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10001,
+				"name": "Harbourview Public School",
+				"noms": {
+					"bbq": true,
+					"cake": true,
+					"free_text": true
+				},
+				"premises": "Harbourview Public School Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": {
+				"coordinates": [151.21561, -33.87411],
+				"type": "Point"
+			},
+			"id": 5002,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10002,
+				"name": "Harbourview Community Centre",
+				"noms": {
+					"bbq": true,
+					"vego": true
+				},
+				"premises": "Main Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": {
+				"coordinates": [151.18025, -33.89044],
+				"type": "Point"
+			},
+			"id": 5003,
+			"properties": {
+				"cf": "0",
+				"ec_id": null,
+				"name": "St Example's Church",
+				"noms": null,
+				"premises": "Parish Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": {
+				"coordinates": [151.15003, -33.91077],
+				"type": "Point"
+			},
+			"id": 5004,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10004,
+				"name": "Wattle Creek Public School",
+				"noms": {
+					"nothing": true
+				},
+				"premises": "Wattle Creek Public School",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": {
+				"coordinates": [151.16048, -33.92015],
+				"type": "Point"
+			},
+			"id": 5005,
+			"properties": {
+				"cf": "0",
+				"ec_id": 10005,
+				"name": "Wattle Creek Public School",
+				"noms": {
+					"cake": true,
+					"run_out": true
+				},
+				"premises": "Wattle Creek Public School Annexe",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": {
+				"coordinates": [150.89311, -34.42493],
+				"type": "Point"
+			},
+			"id": 5006,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10006,
+				"name": "Seaside Surf Club",
+				"noms": {
+					"bacon_and_eggs": true,
+					"bbq": true,
+					"coffee": true
+				},
+				"premises": "Clubhouse",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": {
+				"coordinates": [149.13121, -35.28061],
+				"type": "Point"
+			},
+			"id": 5007,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10007,
+				"name": "Border Hill Hall",
+				"noms": {
+					"halal": true
+				},
+				"premises": "Border Hill Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		},
+		{
+			"geometry": {
+				"coordinates": [141.4678, -31.9535],
+				"type": "Point"
+			},
+			"id": 5008,
+			"properties": {
+				"cf": "1",
+				"ec_id": 10008,
+				"name": "Saltbush Plains Hall",
+				"noms": null,
+				"premises": "Saltbush Plains Hall",
+				"state": "NSW"
+			},
+			"type": "Feature"
+		}
+	],
+	"type": "FeatureCollection"
+}
