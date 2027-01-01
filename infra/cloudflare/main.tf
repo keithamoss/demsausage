@@ -1,7 +1,7 @@
 # The shared Cloudflare root (doc 20 D6; doc 15 §7.4). Staging and production
 # share one zone, which already holds production's hand-made records and
 # settings. This root manages only what it creates below; it never imports or
-# changes the other records (doc 22).
+# changes the other records (doc 22), except the staging. record (D6 PR 2).
 
 locals {
   domain = "democracysausage.org"
@@ -27,6 +27,18 @@ data "terraform_remote_state" "account" {
   config = {
     bucket = var.state_bucket
     key    = "account/terraform.tfstate"
+    region = "ap-southeast-2"
+  }
+}
+
+# Staging's CloudFront name, for the staging. record (D6 PR 2). infra/envs/staging
+# applies after this root, so its state must already exist (infra/README.md).
+data "terraform_remote_state" "staging" {
+  backend = "s3"
+
+  config = {
+    bucket = var.state_bucket
+    key    = "envs/staging/terraform.tfstate"
     region = "ap-southeast-2"
   }
 }
@@ -113,6 +125,26 @@ resource "cloudflare_dns_record" "staging_backend" {
   ttl     = 1
   proxied = true
   comment = "The Pi's tunnel (infra/cloudflare)"
+}
+
+# --- staging.: staging's CloudFront (D6 PR 2, the timed rehearsal of the DNS flip) ---
+# The hand-made record pointing at the Pi is imported and changed in place, so
+# there's no gap unless the plan shows a replace (README). Behind Access (below).
+
+import {
+  for_each = var.staging_record_id == "" ? {} : { this = var.staging_record_id }
+  to       = cloudflare_dns_record.staging
+  id       = "${var.zone_id}/${each.value}"
+}
+
+resource "cloudflare_dns_record" "staging" {
+  zone_id = var.zone_id
+  name    = local.staging_host
+  type    = "CNAME"
+  content = data.terraform_remote_state.staging.outputs.cloudfront_domain_name
+  ttl     = 1
+  proxied = true
+  comment = "Staging CloudFront (infra/cloudflare)"
 }
 
 # --- Rules (one entry-point ruleset per phase, so each owns its phase) ---

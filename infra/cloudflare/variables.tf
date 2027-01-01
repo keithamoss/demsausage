@@ -42,3 +42,9 @@ variable "existing_ratelimit_ruleset_id" {
   type        = string
   default     = ""
 }
+
+variable "staging_record_id" {
+  description = "Id of the hand-made staging. record, so Terraform imports it instead of failing to create a duplicate. Empty if it was deleted just before the apply."
+  type        = string
+  default     = ""
+}
