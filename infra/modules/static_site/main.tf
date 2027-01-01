@@ -249,6 +249,40 @@ resource "aws_cloudfront_cache_policy" "origin_headers" {
   }
 }
 
+# For polling_places/search/, which Django answers. Django sends no
+# Cache-Control, so nothing is cached. The query string is in the key (which
+# also forwards it), so an error that CloudFront holds for a few seconds can't
+# be served for a different search. CloudFront only allows that when max_ttl is
+# above 0, hence the 1 second.
+#
+# None of the caller's headers are added: the request goes back through
+# Cloudflare to reach the VM, and Cloudflare refuses (error 1000) one that
+# already carries its CF-Connecting-IP header. It also keeps the secret origin
+# header here. CloudFront forwards X-Forwarded-For whatever this says, so the
+# function drops it (infra/cloudfront-function).
+resource "aws_cloudfront_cache_policy" "search" {
+  name        = "demsausage-${var.env}-search"
+  comment     = "polling_places/search/: every query string, no headers or cookies, not cached"
+  min_ttl     = 0
+  default_ttl = 0
+  max_ttl     = 1
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    headers_config {
+      header_behavior = "none"
+    }
+    query_strings_config {
+      query_string_behavior = "all"
+    }
+  }
+}
+
 data "aws_cloudfront_cache_policy" "caching_disabled" {
   name = "Managed-CachingDisabled"
 }
@@ -279,6 +313,19 @@ resource "aws_cloudfront_distribution" "this" {
     origin_access_control_id = aws_cloudfront_origin_access_control.this.id
   }
 
+  # Django, through Cloudflare (A23's nginx block). Only search/ uses it.
+  origin {
+    origin_id   = "backend"
+    domain_name = var.backend_domain
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   default_cache_behavior {
     target_origin_id       = "site"
     viewer_protocol_policy = "redirect-to-https"
@@ -306,6 +353,26 @@ resource "aws_cloudfront_distribution" "this" {
     cached_methods         = ["GET", "HEAD"]
     compress               = true
     cache_policy_id        = data.aws_cloudfront_cache_policy.caching_disabled.id
+
+    dynamic "function_association" {
+      for_each = local.function_associations
+      content {
+        event_type   = "viewer-request"
+        function_arn = function_association.value
+      }
+    }
+  }
+
+  # External API users look up polling places by name here, so it keeps working
+  # at its old address (doc 24 §9 Q14). Before /api/0.1/*, which would match it.
+  ordered_cache_behavior {
+    path_pattern           = "/api/0.1/polling_places/search/"
+    target_origin_id       = "backend"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    compress               = true
+    cache_policy_id        = aws_cloudfront_cache_policy.search.id
 
     dynamic "function_association" {
       for_each = local.function_associations

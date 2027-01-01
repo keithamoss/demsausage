@@ -110,10 +110,32 @@ for (const [uri, params] of passThrough) {
   });
 }
 
+test("search/ goes on to Django with its query string untouched", () => {
+  const params = qs({ polling_place_names: "Anstey,St Mary's Hall", election_id: "42" });
+  const request = run("/api/0.1/polling_places/search/", params);
+  assert.equal(request.statusCode, undefined);
+  assert.equal(request.uri, "/api/0.1/polling_places/search/");
+  assert.equal(request.querystring, params);
+});
+
+test("X-Forwarded-For is dropped for search/ only", () => {
+  const headers = () => ({
+    [HEADER]: { value: SECRET },
+    "x-forwarded-for": { value: "2001:db8::1, 192.0.2.1" },
+    accept: { value: "application/json" },
+  });
+  const search = run("/api/0.1/polling_places/search/", {}, headers());
+  assert.deepEqual(Object.keys(search.headers), [HEADER, "accept"]);
+  assert.ok(run("/data/elections.json", {}, headers()).headers["x-forwarded-for"]);
+});
+
+test("search/ still needs the secret header", () => {
+  assert.equal(run("/api/0.1/polling_places/search/", {}, {}).statusCode, 403);
+});
+
 for (const uri of [
   "/api/0.1/polling_places/nearby/",
   "/api/0.1/polling_places/lookup/",
-  "/api/0.1/polling_places/search/",
   "/api/0.1/polling_places/stall_lookup/",
 ]) {
   test(`410 for retired ${uri}`, () => {

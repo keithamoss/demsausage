@@ -7,7 +7,7 @@ from django.db.models import F, Func
 from django.http import HttpResponseNotFound
 from rest_framework import generics, mixins, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework_csv.renderers import CSVRenderer
@@ -25,6 +25,7 @@ from demsausage.app.filters import (
     LonLatFilter,
     PollingPlacesBaseFilter,
     PollingPlacesNearbyFilter,
+    PollingPlacesSearchByNameFilter,
     PollingPlacesSearchFilter,
 )
 from demsausage.app.models import (
@@ -470,18 +471,29 @@ class PollingPlacesNearbyViewSet(generics.ListAPIView):
 class PollingPlacesSearchViewSet(generics.ListAPIView):
     """
     Search the polling places for an election.
+
+    Public: external API users look up polling places by name here, and that's
+    all a logged-out search can do. The serializer leaves out the stall's
+    `source`.
     """
 
     queryset = get_active_polling_place_queryset().select_related("facility_type")
     serializer_class = PollingPlacesSerializer
-    permission_classes = (IsAuthenticated,)
-    filter_class = PollingPlacesSearchFilter
+    permission_classes = (AllowAny,)
+
+    @property
+    def filter_class(self):
+        if self.request.user.is_authenticated:
+            return PollingPlacesSearchFilter
+        return PollingPlacesSearchByNameFilter
 
     def get_queryset(self):
-        """Only logged-in admins can search a hidden election."""
+        """Only logged-in admins can search a hidden or test election."""
         queryset = super().get_queryset()
         if not self.request.user.is_authenticated:
-            queryset = queryset.filter(election__is_hidden=False)
+            queryset = queryset.filter(
+                election__is_hidden=False, election__is_test=False
+            )
         return queryset
 
 

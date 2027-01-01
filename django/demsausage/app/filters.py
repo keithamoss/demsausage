@@ -108,6 +108,14 @@ class PollingPlacesSearchFilter(PollingPlacesBaseFilter):
         return super(PollingPlacesSearchFilter, self).is_valid()
 
 
+class PollingPlacesSearchByNameFilter(PollingPlacesBaseFilter):
+    """The only search open to logged-out callers: a list of exact names."""
+
+    polling_place_names = StringInFilter(
+        field_name="name", lookup_expr="in", required=True
+    )
+
+
 class PollingPlacesNearbyFilter(PollingPlacesBaseFilter):
     lonlat = LonLatFilter(field_name="lonlat")
 
