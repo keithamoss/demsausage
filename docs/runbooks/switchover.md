@@ -68,7 +68,7 @@ On the Pi:
 
 ### 3. Merge A25, and clean up the Pi's nginx first
 
-1. Merge A25 into `staging`, then the architecture docs (#4756), then the polling place search (#4797). `staging_cicd.yml` builds the new Django image (it builds no nginx image), and #4797 also changes staging's CloudFront. **Wait for the last merge's `staging_cicd.yml` run and its `apply-staging` to finish green** before pulling, or the pull gets a previous image.
+1. Merge A25 into `staging`, then the architecture docs (#4756), then the polling place search (#4797). `staging_cicd.yml` builds the new Django image (it builds no nginx image), and #4797 also changes staging's CloudFront. **After each merge, wait for both of its `staging_cicd.yml` runs to finish green before merging the next one:** they all write the same `latest-staging` image, so a slower, older run can overwrite a newer one. After #4797, wait for its `apply-staging` too, then pull.
 2. Restart the Django-image containers on it:
    ```
    docker compose pull $APP
