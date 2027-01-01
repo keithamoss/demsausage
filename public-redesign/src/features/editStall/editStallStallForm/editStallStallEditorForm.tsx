@@ -48,6 +48,16 @@ function EntrypointLayer1() {
 		);
 	}
 
+	// 403: the link's token or signature doesn't match the stall, for example an old or mistyped link.
+	if (isGetStallErrored === true && error !== undefined && 'status' in error && error.status === 403) {
+		return (
+			<Alert severity="error">
+				<AlertTitle>This link has expired or isn&apos;t valid</AlertTitle>
+				Please use the link from the most recent email we sent you about this stall.
+			</Alert>
+		);
+	}
+
 	if (isGetStallErrored === true || (isGetStallSuccessful === true && stall === undefined)) {
 		return <ErrorElement />;
 	}
