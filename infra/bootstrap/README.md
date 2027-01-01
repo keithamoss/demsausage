@@ -58,7 +58,7 @@ terraform output
 
 The plan should show only the OIDC provider, the five roles, three policy attachments (`ReadOnlyAccess` on `plan`, `AdministratorAccess` on each apply role) and nine inline policies: `region-lock` on all five roles, `state-and-log-deny` on `plan`, `site-bucket-write` on each site-deploy role, and `production-guard` on `apply-staging`.
 
-Then put the outputs in GitHub (Settings → Secrets and variables → Actions → Variables): `site_deploy_role_arns` as `SITE_DEPLOY_ROLE_ARN_STAGING` and `SITE_DEPLOY_ROLE_ARN_PRODUCTION`, for D7.
+Then put the outputs in GitHub (Settings → Secrets and variables → Actions → Variables): `plan_role_arn`, `apply_staging_role_arn` and `apply_production_role_arn` as `PLAN_ROLE_ARN`, `APPLY_STAGING_ROLE_ARN` and `APPLY_PRODUCTION_ROLE_ARN`, and the state bucket as `TF_STATE_BUCKET`, for the Terraform workflow ([infra/README.md](../README.md)); `site_deploy_role_arns` as `SITE_DEPLOY_ROLE_ARN_STAGING` and `SITE_DEPLOY_ROLE_ARN_PRODUCTION`, for D7.
 
 ## Check it
 Push a branch with a throwaway workflow and open a PR from it (delete both afterwards):
