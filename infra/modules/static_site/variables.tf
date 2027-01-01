@@ -30,3 +30,9 @@ variable "function_arn" {
   type        = string
   default     = null
 }
+
+variable "waf_enabled" {
+  description = "Whether the AWS firewall is in front of CloudFront. On around an election only: it costs about US$7 a month."
+  type        = bool
+  default     = false
+}

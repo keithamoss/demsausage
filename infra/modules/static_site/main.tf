@@ -260,6 +260,7 @@ resource "aws_cloudfront_distribution" "this" {
   http_version    = "http2and3"
   is_ipv6_enabled = true
   aliases         = var.aliases
+  web_acl_id      = var.waf_enabled ? aws_wafv2_web_acl.this[0].arn : null
 
   # A request for "/" would otherwise list the site bucket, since CloudFront may
   # ListBucket. The function rewrites "/" to /index.html too, once it exists.

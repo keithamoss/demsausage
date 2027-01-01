@@ -39,6 +39,14 @@ Load on **staging, then production, the same day, with the same file**, so they 
 
 **Federal:** once the election is called, refresh the overseas polling places (they may take a few days to appear), merge them with the official list, then load.
 
+### Turn on the AWS firewall (about a month before polling day)
+
+It costs about US$7 a month, plus US$0.60 per million requests. Staging first, then production.
+
+1. Set `waf_enabled = true` in `infra/envs/staging/main.tf` by pull request. Once it's applied, check the map, a stall and a booth search on staging, and a search with a whole electorate's booths.
+2. Set it back to `false` for staging, and to `true` in `infra/envs/production/main.tf`. Repeat the checks on production.
+3. Over the next few days, look for real visitors being blocked: AWS console → WAF → **Global (CloudFront)** → `demsausage-production` → sampled requests. If any are, turn it off the same way and fix the rules in `infra/modules/static_site/waf.tf`.
+
 ### Resize (the weekend before polling day)
 
 Resize the weekend before, to miss the peak. **NSW 2027:** use the sizes from D11's sizing load test (doc 20 D11). The history:
@@ -60,7 +68,7 @@ Follow [polling-day.md](polling-day.md). The change freeze runs from the Saturda
 ## After
 
 1. **Stats final:** once the last edits are in (the Monday after), republish the election (admin → **Republish**) so its published stats are final, and check the stats page.
-2. **Resize down** the VM and database to the normal size above.
+2. **Resize down** the VM and database to the normal size above, and **turn off the AWS firewall**: `waf_enabled = false` in `infra/envs/production/main.tf`.
 3. Remove volunteer access:
    ```
    UPDATE demsausage.auth_user SET is_active = False WHERE is_staff = False;

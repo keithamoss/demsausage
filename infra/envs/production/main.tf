@@ -33,6 +33,10 @@ module "site" {
   # week after (D6 PR 5); the apex takes over at the DNS flip (D6 PR 4).
   aliases         = ["democracysausage.org", "preview.democracysausage.org"]
   certificate_arn = data.terraform_remote_state.cloudflare.outputs.production_certificate_arn
+
+  # The AWS firewall: true from about a month before polling day until the week
+  # after, otherwise false (infra/modules/static_site/waf.tf).
+  waf_enabled = false
 }
 
 module "publisher" {

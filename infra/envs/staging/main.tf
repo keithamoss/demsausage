@@ -31,6 +31,10 @@ module "site" {
   # DNS still points at the Pi until D6 PR 2.
   aliases         = ["staging.democracysausage.org"]
   certificate_arn = data.terraform_remote_state.cloudflare.outputs.staging_certificate_arn
+
+  # The AWS firewall. Set to true here first, to check it before production
+  # (infra/modules/static_site/waf.tf).
+  waf_enabled = false
 }
 
 module "publisher" {
