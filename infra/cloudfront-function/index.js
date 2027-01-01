@@ -27,6 +27,8 @@ var RETIRED = [
   "/api/0.1/polling_places/stall_lookup/",
 ];
 
+var SEARCH = "/api/0.1/polling_places/search/";
+
 // The route shapes in public-redesign/src/app/routing/routes.tsx, matched in
 // full so an unknown path still gets a 404. ":" is one path segment and a
 // trailing "?" makes a segment optional. The one-segment election route,
@@ -179,6 +181,13 @@ function handler(event) {
         headers: { "content-type": { value: "application/json" } },
         body: { encoding: "text", data: RETIRED_BODY },
       };
+    }
+
+    // search/ goes back through Cloudflare to reach Django, and Cloudflare
+    // refuses (error 1000) an X-Forwarded-For over 100 characters. CloudFront
+    // always forwards that header, so start it afresh.
+    if (uri === SEARCH) {
+      delete request.headers["x-forwarded-for"];
     }
     return request;
   }
