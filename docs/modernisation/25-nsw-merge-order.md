@@ -1,6 +1,6 @@
 # NSW 2027: merge order
 
-Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it. The order for the 57 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
+Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it and #4799 was added. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
 
 ## How it works
 
@@ -25,23 +25,23 @@ They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of
 
 | Batch | Commit on `claude/nsw-merged-2` |
 |---|---|
-| 1 | `c791ab5d` |
-| 2 | `b54c27d8` |
-| 3 | `21d84730` |
-| 4 | `9871c9cb` |
-| 5 | `2c1feaee` |
-| 6 | `499cb68f` |
-| 7 | `6d60de5f` |
-| 8 | `1b5dc74d` |
-| 9 | `00f14c79` |
+| 1 | `7f2f6770` |
+| 2 | `431c371b` |
+| 3 | `4927a763` |
+| 4 | `9ab21a10` |
+| 5 | `be4211d3` |
+| 6 | `6a4d79e3` |
+| 7 | `b0488445` |
+| 8 | `cb8f6d13` |
+| 9 | `07b07ba6` |
 
-## Before the rehearsal (45)
+## Before the rehearsal (46)
 
 | Batch | Pull requests, in order | What it does |
 |---|---|---|
-| 0 | #4646 (not one of the 57) | The design docs into `staging`. Then make `staging` the default branch |
+| 0 | #4646 (not one of the 58) | The design docs into `staging`. Then make `staging` the default branch |
 | 1. Checks and test data | #4673, #4676, #4672, **#4677** | Tests on every pull request, the shared "is the election open" rule, synthetic data. #4677 edits old migrations so a new database can be built |
-| 2. Django fixes | #4653, **#4674**, **#4670**, #4671, #4700, **#4675**, #4701, **#4758**, **#4706** | Stall forms, emails, admin login, and the `backend.` address |
+| 2. Django fixes | #4653, **#4674**, **#4670**, #4671, #4700, **#4675**, #4701, **#4758**, **#4706**, **#4799** | Stall forms, emails, admin login, the `backend.` address, and the polling place search |
 | 3. Publishing | **#4705**, **#4710**, #4734, #4738, #4739, #4740, #4744 | Django writes each election's files to storage. #4705 has the only new migration |
 | 4. Public site | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4708, #4742, #4743, #4702, **#4703**, #4726 | The site reads the published files. #4703 is the privacy wording, which needs the maintainer's approval |
 | 5. Runbooks | #4746, #4749 | Election, polling day and switchover runbooks |
@@ -55,7 +55,7 @@ They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of
 
 1. **#4745**: Django stops serving the public reads, and the export endpoint goes.
 2. #4756: architecture docs. #4797 needs it.
-3. #4797: the old search keeps working.
+3. **#4797**: the old search keeps working for external API users, by name only.
 4. **#4752**: points `staging.` at CloudFront. Last, and timed.
 
 #4797 replaces #4795, whose branch also held the DNS change and after-NSW work. #4798 (and #4796 before it) removed the export file that earlier pull requests added; those no longer add it, so it was closed.
