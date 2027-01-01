@@ -835,54 +835,6 @@ class PollingPlacesGeoJSONSerializer(GeoFeatureModelSerializer):
         return props
 
 
-class PollingPlacesFlatJSONSerializer(PollingPlacesSerializer):
-    def to_representation(self, obj):
-        representation = super().to_representation(obj)
-
-        geom_representation = representation.pop("geom")
-        if geom_representation is not None and geom_representation["type"] == "Point":
-            representation["lon"] = geom_representation["coordinates"][0]
-            representation["lat"] = geom_representation["coordinates"][1]
-
-        stall_representation = representation.pop("stall")
-        if stall_representation is not None:
-            if "noms" in stall_representation and (
-                "deleted" not in stall_representation["noms"]
-                or stall_representation["noms"]["deleted"] is not True
-            ):
-                noms_representation = stall_representation.pop("noms")
-                for noms_name, prop in noms_schema["properties"].items():
-                    if noms_name == "free_text":
-                        representation[f"stall_noms_{noms_name}"] = (
-                            noms_representation[noms_name]
-                            if "free_text" in noms_representation
-                            else ""
-                        )
-                    else:
-                        representation[f"stall_noms_{noms_name}"] = (
-                            1
-                            if noms_name in noms_representation
-                            and noms_representation[noms_name] is True
-                            else 0
-                        )
-
-            for key in stall_representation:
-                representation[f"stall_{key}"] = stall_representation[key]
-
-        extras_representation = representation.pop("extras")
-        if extras_representation is not None:
-            for key in extras_representation:
-                representation[f"extras_{key.lower()}"] = extras_representation[key]
-
-        representation["divisions"] = (
-            ", ".join(representation["divisions"])
-            if representation["divisions"] is not None
-            else ""
-        )
-
-        return representation
-
-
 class DistanceFieldKilometres(serializers.CharField):
     """
     Make the result of the distance calculation friendlier for humans to read.
