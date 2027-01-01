@@ -17,7 +17,7 @@ from botocore.stub import Stubber
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage import publish_keys
@@ -396,6 +396,13 @@ def test_republish_action_queues_a_publish(synthetic_small, queued_task):
     assert response.status_code == 200
     assert Elections.objects.get(id=NSW).data_version == 1
     queued_task.delay.assert_called_once_with(election_id=NSW)
+
+
+def test_republish_action_needs_a_login(synthetic_small, queued_task):
+    response = APIClient().post(f"/api/0.1/elections/{NSW}/republish/", secure=True)
+
+    assert response.status_code == 403
+    queued_task.delay.assert_not_called()
 
 
 def test_republish_all_queues_current_elections_first(synthetic_small):
