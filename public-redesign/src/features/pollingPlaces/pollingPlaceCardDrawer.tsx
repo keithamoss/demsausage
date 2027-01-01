@@ -1,4 +1,4 @@
-import { Alert, AlertTitle, Button, Drawer, LinearProgress } from '@mui/material';
+import { Drawer, LinearProgress } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { Box } from '@mui/system';
 import React, { useCallback } from 'react';
@@ -7,12 +7,12 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAppSelector } from '../../app/hooks';
 import { navigateToMapUsingURLParamsWithoutUpdatingTheView } from '../../app/routing/navigationHelpers/navigationHelpersMap';
 import { getStringParamOrUndefined } from '../../app/routing/routingHelpers';
-import { isCardFileVersionPruned } from '../../app/services/cardFiles';
 import type { Election } from '../../app/services/elections';
 import { useGetPollingPlaceByUniqueDetailsLookupQuery } from '../../app/services/pollingPlaces';
 import { getDefaultElection } from '../elections/electionHelpers';
 import { selectAllElections } from '../elections/electionsSlice';
 import PollingPlaceCard from './pollingPlaceCard';
+import PollingPlaceLoadError from './pollingPlaceLoadError';
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const StyledInteractableBoxFullHeight = styled(Box)(({ theme }) => ({
@@ -120,35 +120,14 @@ function PollingPlaceCardDrawer(props: Props) {
 			<StyledInteractableBoxFullHeight>
 				{isFetching === true && <LinearProgress color="secondary" />}
 
-				{/* The tab's data version has been pruned: only a reload gets the current one (doc 15 §4.2). */}
-				{isCardFileVersionPruned(error) && (
-					<Alert
-						severity="info"
-						action={
-							<Button color="inherit" size="small" onClick={() => window.location.reload()}>
-								Reload
-							</Button>
-						}
-					>
-						<AlertTitle>There&lsquo;s newer information about this polling place.</AlertTitle>
-						Please reload the page to see it.
-					</Alert>
-				)}
-
-				{/* Handles not found and all other types of error */}
-				{error !== undefined && !isCardFileVersionPruned(error) && (
-					<Alert
-						severity="error"
-						action={
-							<Button color="inherit" size="small" onClick={refetch} disabled={isFetching}>
-								Try again
-							</Button>
-						}
-					>
-						<AlertTitle>Sorry, we&lsquo;ve hit a snag.</AlertTitle>
-						Something went awry when we tried to load this polling place.
-					</Alert>
-				)}
+				<PollingPlaceLoadError
+					error={error}
+					isFetching={isFetching}
+					onTryAgain={refetch}
+					prunedTitle="There’s newer information about this polling place."
+				>
+					Something went awry when we tried to load this polling place.
+				</PollingPlaceLoadError>
 
 				{isSuccess === true && pollingPlace !== undefined && (
 					<React.Fragment>
