@@ -52,6 +52,14 @@ def patch_task_regenerate():
 
 
 @pytest.fixture(autouse=True)
+def patch_task_screenshot():
+    with patch(
+        "demsausage.app.sausage.publishing.task_generate_election_map_screenshot"
+    ):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def patch_save_logs():
     with patch("demsausage.app.sausage.loader.PollingPlacesIngestBase.save_logs"):
         yield
