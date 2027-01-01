@@ -9,7 +9,7 @@ import re
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
@@ -18,10 +18,11 @@ import brotli
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, transaction
-from django.db.models import Case, Exists, F, OuterRef, Q, When
+from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, When
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont
 from redis.exceptions import RedisError
+from rest_framework.renderers import JSONRenderer
 
 from demsausage.app.enums import StallStatus
 from demsausage.app.models import Elections, PollingPlaces, Stalls
@@ -29,7 +30,12 @@ from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.discord import send_discord_webhook_message
 from demsausage.app.sausage.elections import PERTH, get_polling_date
 from demsausage.app.sausage.polling_places import get_active_polling_place_queryset
-from demsausage.app.serializers import NomsBooleanJSONField
+from demsausage.app.sausage.sausagelytics import get_sausagelytics
+from demsausage.app.serializers import (
+    ElectionsSerializer,
+    NomsBooleanJSONField,
+    PollingPlacesGeoJSONSerializer,
+)
 from demsausage.app.webdriver import get_map_screenshot
 from demsausage.rq.jobs import (
     task_generate_election_map_screenshot,
@@ -56,6 +62,10 @@ FALLBACK_CARD_TEXT_COLOUR = "#6740b4"
 
 # Round 65: the third failed render in a row raises one Discord alarm.
 MAP_IMAGE_ALARM_FAILURES = 3
+
+# `last_publish_error` between listing a new version and finishing the run. If the
+# worker is killed there, it stays, so the retry runs again instead of skipping.
+PUBLISH_UNFINISHED = "The last publish started but didn't finish"
 
 # About 100 booths per card file (doc 15 §4.1, rounds 83, 131).
 CARD_FILE_SIZE = 100
@@ -263,14 +273,31 @@ class S3Sink:
         return sorted(names)
 
 
-def get_sink() -> Sink:
-    """Return the sink named by the `PUBLISH_SINK` setting ("local" or "s3")."""
-    if settings.PUBLISH_SINK == "s3":
+def get_sink(name: str | None = None) -> Sink:
+    """
+    Return a sink by name: "local" (`PUBLISH_LOCAL_FOLDER`) or "s3"
+    (`PUBLISH_S3_BUCKET`, `PUBLISH_S3_PREFIX`).
+
+    Args:
+        name: the sink to use; defaults to the `PUBLISH_SINK` setting. The
+            backfill names it on the command line (A17, doc 16 row 9).
+    """
+    name = name or settings.PUBLISH_SINK
+    if name == "s3":
         return S3Sink(settings.PUBLISH_S3_BUCKET, settings.PUBLISH_S3_PREFIX)
-    if settings.PUBLISH_SINK == "local":
+    if name == "local":
         return LocalFolderSink(settings.PUBLISH_LOCAL_FOLDER)
     # A typo mustn't publish to a local folder and mark the election published.
-    raise ImproperlyConfigured(f"Unknown PUBLISH_SINK {settings.PUBLISH_SINK!r}")
+    raise ImproperlyConfigured(f"Unknown PUBLISH_SINK {name!r}")
+
+
+def elections_in_publish_order() -> QuerySet[Elections]:
+    """
+    Return every election in the order bulk publishes run: the primary first,
+    then by polling day, newest first, so current elections come before past
+    ones (`republish_all`, A14; `backfill`, A17).
+    """
+    return Elections.objects.order_by("-is_primary", "-election_day")
 
 
 def queue_election_publish(election_id: int) -> None:
@@ -629,7 +656,7 @@ def _prune_superseded_versions(
 
 
 def _elections_json_entry(
-    election: Elections, version: int, published_at: datetime
+    election: Elections, version: int, published_at: datetime, has_stats: bool
 ) -> dict:
     """
     Return an election's entry in `elections.json`: its public details and
@@ -637,7 +664,8 @@ def _elections_json_entry(
 
     `polling_day` is the plain polling date (A26); with `jurisdiction` it gives
     the site the time zone for the "open" rule. There's no submissions-open
-    flag (round 129).
+    flag (round 129). `has_stats` says whether its version folder holds a
+    stats file (A16).
     """
     parts = _folder_parts(election.id, version, published_at)
     return {
@@ -658,13 +686,39 @@ def _elections_json_entry(
         ),
         # The folder's name, for example v143-20270116093012 (round 158).
         "version_folder": "v{version}-{timestamp}".format(**parts),
-        # Same-origin paths (round 51). A15 writes the points and card files.
+        # Same-origin paths (round 51). A15 writes the points and card files,
+        # A16 the stats file; elections without stats have none.
         "files": {
             "points": "/" + publish_keys.POINTS.format(**parts),
             "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
+            "stats": "/" + publish_keys.STATS.format(**parts) if has_stats else None,
         },
         # The compat route, which serves the election's map image (A24, doc 15 §4.5).
         "map_image_url": f"/api/0.1/map_image/{election.id}/",
+    }
+
+
+def _listed_stats(sink: Sink) -> dict[tuple[int, str], bool]:
+    """
+    Return whether each version listed in the sink's `elections.json` has a
+    stats file, keyed by (election id, version folder name).
+
+    Whether a folder holds `stats.json` is a fact about that folder: a stats
+    failure (`_build_stats`) or a folder from before A16 has none. Rebuilding
+    another election's entry from Postgres can't tell, so it's carried over
+    from the entry that listed the same folder, or checked in the sink when
+    no entry lists it.
+
+    Example:
+        >>> _listed_stats(sink)
+        {(1, 'v143-20270116093012'): False, (2, 'v3-20270116093012'): True}
+    """
+    manifest = sink.get(publish_keys.ELECTIONS)
+    return {
+        (entry["id"], entry["version_folder"]): bool(
+            entry.get("files", {}).get("stats")
+        )
+        for entry in (json.loads(manifest) if manifest else [])
     }
 
 
@@ -678,6 +732,92 @@ def _upcoming_entry(election: Elections) -> dict:
     }
 
 
+def _build_stats(election: Elections) -> bytes | None:
+    """
+    Return an election's stats as the stats view renders them, or None if it
+    has none or they can't be built.
+
+    Stats are an extra (A16): an election whose vote counts break the
+    Sausagelytics queries (the stats view returns a 500 for it today) still
+    gets its points and card files. The error is logged, so it reaches Sentry.
+    """
+    try:
+        # A savepoint: a failed stats query mustn't abort the publish's
+        # transaction.
+        with transaction.atomic():
+            sausagelytics = get_sausagelytics(election)
+            return _api_json_bytes(sausagelytics.get_stats()) if sausagelytics else None
+    except Exception:
+        logger.exception(f"Stats for election {election.id} failed; publishing without")
+        return None
+
+
+def _api_json_bytes(data) -> bytes:
+    """
+    Render `data` as today's `/api/0.1` views do (DRF's JSONRenderer: compact,
+    UTF-8), so a compat copy is byte-identical to the view's response (A16).
+    """
+    return JSONRenderer().render(data)
+
+
+def build_compat_copies(
+    election: Elections, stats: bytes | None, today: date
+) -> dict[str, bytes]:
+    """
+    Build the `/api/0.1` compatibility copies (A16, doc 15 §4.3): today's
+    public responses, byte for byte, built with the views' own serializers.
+
+    Documented differences from the views:
+    - `map/` lists booths in id order (the view's order is whatever Postgres
+      returns);
+    - `elections/public/` leaves out test elections (doc 15 §4.1);
+    - `elections/upcoming/` lists hidden, non-test elections from `today` on,
+      with no 12-week limit: the copy only changes on a publish, so the window
+      would go stale (doc 15 §4.3; the site applies it, rounds 129-130).
+
+    Args:
+        election: the election being published. A hidden or test election
+            gets only the two election lists, which no longer show it.
+        stats: its stats as the stats view renders them, or None if it has
+            none (or isn't public).
+        today: the publish date in Perth, the lower bound for upcoming.
+
+    Returns:
+        A dict of storage key to file body.
+    """
+    copies = {}
+
+    if not (election.is_hidden or election.is_test):
+        booths = (
+            get_active_polling_place_queryset()
+            .filter(election_id=election.id)
+            .order_by("id")
+        )
+        copies[publish_keys.COMPAT_MAP.format(election_id=election.id)] = (
+            _api_json_bytes(PollingPlacesGeoJSONSerializer(booths, many=True).data)
+        )
+
+        if stats is not None:
+            copies[publish_keys.COMPAT_STATS.format(election_id=election.id)] = stats
+
+    public = Elections.objects.filter(is_hidden=False, is_test=False).order_by(
+        "-election_day"
+    )
+    copies[publish_keys.COMPAT_ELECTIONS_PUBLIC] = _api_json_bytes(
+        ElectionsSerializer(public, many=True).data
+    )
+
+    hidden = Elections.objects.filter(is_hidden=True, is_test=False).order_by(
+        "-election_day"
+    )
+    upcoming = [e for e in hidden if get_polling_date(e) >= today]
+    copies[publish_keys.COMPAT_ELECTIONS_UPCOMING] = _api_json_bytes(
+        ElectionsSerializer(upcoming, many=True).data
+    )
+
+    return copies
+
+
 def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip, prune)
     election_id: int,
     force: bool = False,
@@ -688,16 +828,22 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     Publish an election's files and rewrite `elections.json` (A14, doc 15 §5.2).
 
     For a public election this writes a new version folder holding the points
-    file and card files (A15), and the map image's fallback card until the
-    first render and the current copy for the primary election (A24); lists
-    the folder in `elections.json`, prunes superseded folders, and queues the
-    map screenshot. For a hidden or test election it deletes the
-    election's files and drops it from `elections.json` (round 161). Either
-    way the upcoming file is rewritten.
+    file, card files (A15) and stats (A16), and the map image's fallback card
+    until the first render and the current copy for the primary election
+    (A24); lists the folder in `elections.json`, queues the map screenshot,
+    writes the `/api/0.1` compat copies (A16), then prunes superseded
+    folders. For a hidden or test election it deletes the election's files
+    and drops it from `elections.json` (round 161). Either way the upcoming
+    file and the election list compat copies are rewritten.
 
-    Only the publish worker calls this: `elections.json` is rebuilt from
+    Only one publisher may run at a time: `elections.json` is rebuilt from
     Postgres each time, so a second writer with an older read could roll it
-    back. There's one worker on the publish queue.
+    back. There's one worker on the publish queue, and the runbook stops it
+    while the backfill (A17) calls this directly.
+
+    The compat copies are built and written after the `elections.json` flip,
+    from a fresh read: on a federal election they take a few seconds, which
+    would otherwise delay the site's files (doc 15 §5.2).
 
     Version rule: `data_version` is read first, then every query runs in one
     REPEATABLE READ transaction, and that number names the folder and becomes
@@ -707,7 +853,8 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
 
     Args:
         election_id: the election to publish.
-        force: publish even when `published_version >= data_version`.
+        force: publish even when `published_version >= data_version` and the
+            last run didn't fail.
         sink: where to write; defaults to the `PUBLISH_SINK` setting.
         now: the publish time, for tests; defaults to now.
 
@@ -723,11 +870,17 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         stage_started = time.monotonic()
 
     version_read_at = timezone.now()
-    versions = Elections.objects.values("data_version", "published_version").get(
-        id=election_id
-    )
+    versions = Elections.objects.values(
+        "data_version", "published_version", "last_publish_error"
+    ).get(id=election_id)
     version = versions["data_version"]
-    if not force and versions["published_version"] >= version:
+    # A run that failed or was killed after recording its version (writing the
+    # compat copies or pruning) left an error; its retry must run again, not skip.
+    if (
+        not force
+        and versions["published_version"] >= version
+        and not versions["last_publish_error"]
+    ):
         logger.info(
             json.dumps(
                 {
@@ -747,10 +900,9 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         body: bytes,
         cache_control: str,
         content_encoding: str | None = None,
-        content_type: str = JSON_CONTENT_TYPE,
     ) -> None:
         nonlocal files_written, bytes_written
-        sink.put(key, body, content_type, cache_control, content_encoding)
+        sink.put(key, body, JSON_CONTENT_TYPE, cache_control, content_encoding)
         files_written += 1
         bytes_written += len(body)
 
@@ -766,6 +918,9 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
             election = Elections.objects.get(id=election_id)
             is_public = not (election.is_hidden or election.is_test)
             booths = _published_booths(election_id) if is_public else []
+            # Stats take about 0.1 s on a federal election, so they're built
+            # here, in the same snapshot as the booths (A16).
+            stats = _build_stats(election) if is_public else None
             listed = list(
                 Elections.objects.filter(is_hidden=False, is_test=False)
                 .exclude(id=election_id)
@@ -797,13 +952,32 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
                         pool.map(_brotli_json_bytes, uncompressed.values()),
                     )
                 )
+            if stats is not None:
+                version_files[publish_keys.STATS.format(**parts)] = brotli.compress(
+                    stats, quality=11
+                )
 
-        entries = [
-            _elections_json_entry(e, e.published_version, e.published_at)
-            for e in listed
-        ]
+        listed_stats = _listed_stats(sink)
+        entries = []
+        for e in listed:
+            e_parts = _folder_parts(e.id, e.published_version, e.published_at)
+            folder = "v{version}-{timestamp}".format(**e_parts)
+            # A folder the manifest doesn't list (after a staging refresh, or a
+            # crash before Postgres recorded the flip): look for its file.
+            has_stats = listed_stats.get((e.id, folder))
+            if has_stats is None:
+                has_stats = sink.get(publish_keys.STATS.format(**e_parts)) is not None
+            entries.append(
+                _elections_json_entry(
+                    e, e.published_version, e.published_at, has_stats=has_stats
+                )
+            )
         if is_public:
-            entries.append(_elections_json_entry(election, version, published_at))
+            entries.append(
+                _elections_json_entry(
+                    election, version, published_at, has_stats=stats is not None
+                )
+            )
         entries.sort(key=lambda entry: entry["id"])
 
         today = published_at.astimezone(PERTH).date()
@@ -827,22 +1001,9 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         # current copy when this is the primary election, so it follows a
         # change of primary even if the next render fails.
         if is_public:
-            image_key = publish_keys.MAP_IMAGE.format(election_id=election_id)
-            image = sink.get(image_key)
-            if image is None:
-                image = draw_fallback_card(election.name)
-                put(image_key, image, CACHE_SHORT, content_type=PNG_CONTENT_TYPE)
-                # The key now holds the card, not a render (hiding deleted it,
-                # or a staging refresh copied the column), so A17 sees it as
-                # still needing an image.
-                Elections.objects.filter(id=election_id).update(map_image_key="")
-            if election.is_primary:
-                put(
-                    publish_keys.CURRENT_MAP_IMAGE,
-                    image,
-                    CACHE_SHORT,
-                    content_type=PNG_CONTENT_TYPE,
-                )
+            for body in ensure_map_images(election, sink):
+                files_written += 1
+                bytes_written += len(body)
         end_stage("upload")
 
         # Flip: elections.json last, in one PUT, so a partial version is never
@@ -870,13 +1031,22 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         }
         if is_public:
             Elections.objects.filter(id=election_id).update(
-                published_at=published_at, **recorded
+                published_at=published_at,
+                **{**recorded, "last_publish_error": PUBLISH_UNFINISHED},
             )
 
             # Doc 15 §5.2: the screenshot runs in its own job after the flip,
             # so a publish never waits on Selenium. Queued before pruning: a
             # retry after a pruning failure is skipped as up to date.
             task_generate_election_map_screenshot.delay(election_id=election_id)
+
+        # Compat: the /api/0.1 copies, stored uncompressed (round 125).
+        for key, body in build_compat_copies(election, stats, today).items():
+            put(key, body, CACHE_SHORT)
+        if is_public and stats is None:
+            # Don't leave an earlier version's stats up after a stats failure.
+            sink.delete(publish_keys.COMPAT_STATS.format(election_id=election_id))
+        end_stage("compat")
 
         # Prune: superseded versions of a public election (round 134); all of a
         # hidden or test election's files (round 161).
@@ -897,7 +1067,9 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
                 sink.delete(publish_keys.CURRENT_MAP_IMAGE)
         end_stage("prune")
 
-        if not is_public:
+        if is_public:
+            Elections.objects.filter(id=election_id).update(last_publish_error="")
+        else:
             Elections.objects.filter(id=election_id).update(
                 published_at=None, **recorded
             )
@@ -932,6 +1104,39 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     }
     logger.info(json.dumps(record))
     return record
+
+
+def ensure_map_images(election: Elections, sink: Sink) -> list[bytes]:
+    """
+    Make sure a public election's map image URL serves an image (A24, A17).
+
+    Writes the branded fallback card if the sink has no image for the election
+    yet, and, if the election is the primary one, copies its image to
+    `api/0.1/current_map_image.png`, so the current copy follows a change of
+    primary even if the next render fails. A rendered image is kept.
+
+    Args:
+        election: the election, as read for this publish.
+        sink: where to write.
+
+    Returns:
+        The bodies written, for the publish's file and byte counts.
+    """
+    written = []
+    image_key = publish_keys.MAP_IMAGE.format(election_id=election.id)
+    image = sink.get(image_key)
+    if image is None:
+        image = draw_fallback_card(election.name)
+        sink.put(image_key, image, PNG_CONTENT_TYPE, CACHE_SHORT)
+        written.append(image)
+        # The key now holds the card, not a render (hiding deleted it, or a
+        # staging refresh copied the column), so it reads as still needing one.
+        # .update(), not .save(): a save would queue another publish.
+        Elections.objects.filter(id=election.id).update(map_image_key="")
+    if election.is_primary:
+        sink.put(publish_keys.CURRENT_MAP_IMAGE, image, PNG_CONTENT_TYPE, CACHE_SHORT)
+        written.append(image)
+    return written
 
 
 def draw_fallback_card(election_name: str) -> bytes:
