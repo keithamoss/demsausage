@@ -162,7 +162,7 @@ def test_killed_worker_after_the_flip_is_retried_in_full(sink, tmp_path):
 
     class KilledDuringCompatSink(LocalFolderSink):
         def put(self, key, *args, **kwargs):
-            if key.startswith("api/"):
+            if key.startswith("api/0.1/map/"):
                 raise Killed
             super().put(key, *args, **kwargs)
 
