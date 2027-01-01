@@ -11,6 +11,8 @@ Each PR that changes how something is run updates its runbook here, and `ARCHITE
 - [uptime-checks.md](uptime-checks.md): the Cronitor checks and how to set them up (D13).
 - [switchover.md](switchover.md): the January 2027 switchover window, its staging rehearsal and the go/no-go lists (D12).
 - [staging-refresh.md](staging-refresh.md): copy production's database to staging, migrate and republish (D12).
+- [publishing.md](publishing.md): checking and fixing the static publish, republishing and the switchover backfill (A14).
+- [backend-host.md](backend-host.md): setting up the `backend.` host for the public site's writes (A23).
 
 ## Not yet moved here
 
