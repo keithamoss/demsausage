@@ -119,7 +119,6 @@ export default function DebugView() {
 										sx={{ '& .MuiListItemText-primary': { fontWeight: 'bold !important' } }}
 									/>
 									<ListItemButtonLink to={item.url} primary="Redesign" target="_blank" />
-									<ListItemButtonLink to={`https://democracysausage.org${item.url}`} primary="Legacy" target="_blank" />
 								</ListItem>
 
 								<Stack direction="row" spacing={2} sx={{ marginBottom: 2 }}>
@@ -131,17 +130,6 @@ export default function DebugView() {
 											state={pollingPlaceState}
 										/>
 									</Box>
-
-									{/* biome-ignore lint/a11y/useIframeTitle: <explanation> */}
-									<iframe
-										// src={`https://public.test.democracysausage.org${item.url}?debugViewShowMiniCard`}
-										src={`https://democracysausage.org${item.url}?debugViewShowMiniCard`}
-										scrolling="no"
-										loading="lazy"
-										width="390"
-										height="844"
-										style={{ border: '1px solid grey' }}
-									/>
 								</Stack>
 
 								<Stack direction="row" spacing={2} sx={{ marginBottom: 4 }}>
@@ -153,17 +141,6 @@ export default function DebugView() {
 											state={pollingPlaceState}
 										/>
 									</Box>
-
-									{/* biome-ignore lint/a11y/useIframeTitle: <explanation> */}
-									<iframe
-										// src={`https://public.test.democracysausage.org${item.url}`}
-										src={`https://democracysausage.org${item.url}`}
-										scrolling="no"
-										loading="lazy"
-										width="390"
-										height="844"
-										style={{ border: '1px solid grey' }}
-									/>
 								</Stack>
 							</React.Fragment>
 						);
