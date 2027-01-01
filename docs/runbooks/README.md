@@ -9,7 +9,8 @@ Each PR that changes how something is run updates its runbook here, and `ARCHITE
 - [election.md](election.md): running an election, before, on and after polling day (D14).
 - [polling-day.md](polling-day.md): one page for polling day: alerts, publish lag, the consoles, Django or the database down (D14).
 - [uptime-checks.md](uptime-checks.md): the Cronitor checks and how to set them up (D13).
-- [switchover.md](switchover.md): the switchover window (D12).
+- [switchover.md](switchover.md): the January 2027 switchover window, its staging rehearsal and the go/no-go lists (D12).
+- [staging-refresh.md](staging-refresh.md): copy production's database to staging, migrate and republish (D12).
 
 ## Not yet moved here
 
