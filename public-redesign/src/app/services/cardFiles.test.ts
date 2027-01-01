@@ -74,6 +74,21 @@ describe('loadCardFile', () => {
 		);
 	});
 
+	it('waits before each retry, and longer before the second, so a struggling site can recover', async () => {
+		const fetchMock = stubFetch(503, 503);
+		const request = loadCardFile(nextURL());
+
+		await vi.advanceTimersByTimeAsync(400);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+		await request;
+	});
+
 	it('fails after two retries, with Sentry events on the first and final failures, and tries afresh next time', async () => {
 		const fetchMock = stubFetch(500, 500, 500);
 		const url = nextURL();
