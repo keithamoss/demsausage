@@ -82,8 +82,8 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 | 14 Dec | A4+A5; A9; A6+A10 (one PR each pair); A3 and A21 (separate PRs) | D2 account baseline, D4 staging stack; the maintainer creates the Cloudflare tokens |
 | 21 Dec to 3 Jan (holiday block) | A26 (first), A12+A11, A14, A15, A24, A17, A22, A23 | B1-B8 (core read path); D5 function, D6 Cloudflare root (first PR), D7 site deploys |
 | 4 Jan | A16, A27; A25 merged to `staging` during the rehearsal | B9 stats, B10 embeds, B13 privacy wording; D8 production root (plan only), D12 staging flip as the timed rehearsal, D9 checks, D10 load test |
-| 11 Jan | Buffer: fixes from the rehearsal | Final go/no-go by Fri 15 Jan |
-| 16-17 Jan | **Switchover:** the one release to production; A17 runs on production | D8 applied; D6's in-window PRs; D12 runbook |
+| 11 Jan | Buffer: fixes from the rehearsal | Final go/no-go by Fri 29 Jan |
+| 30-31 Jan | **Switchover:** the one release to production; A17 runs on production | D8 applied; D6's in-window PRs; D12 runbook |
 | 18 Jan to 6 Feb | A13, rest of A18 | B11, B12; D13 Cronitor check, D11 sizing load test, D14 runbooks |
 | After NSW | A2, A8 | Shadow mode, extended load tests, content hashing, share card |
 
@@ -861,7 +861,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 **Suggested agent:** Claude.
 
-**Week:** 4 Jan (on staging); deployed 16-17 Jan.
+**Week:** 4 Jan (on staging); deployed 30-31 Jan.
 
 **Refs:** doc 15 §9.4; round 158.
 

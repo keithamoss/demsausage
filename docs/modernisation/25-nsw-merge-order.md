@@ -88,10 +88,10 @@ Agreed with the maintainer, 2026-12-31:
 
 ## Checks
 
-- **Django:** 625 passed at batch 5, the first staging deploy. 632 passed with everything up to the rehearsal except #4752, which is Terraform only. The 7 slow tests pass on the second, and lint is clean at both.
+- **Django:** 631 passed at batch 3; batches 4 and 5 don't change Django, so that covers the first staging deploy. 646 passed with everything up to the rehearsal except #4752, which is Terraform only. The 7 slow tests pass on the second, and lint is clean at both.
 - **Public site:** 163 tests, type checks and lint pass on both merged branches.
-- **Terraform:** every root validates up to the rehearsal, and the CloudFront Function's 76 tests pass.
-- **`claude/nsw-merged-later`:** 638 Django tests passed, and its Terraform validates.
+- **Terraform:** every root validates up to the rehearsal, and the CloudFront Function's 77 tests pass.
+- **`claude/nsw-merged-later-3`:** 652 Django tests and the 7 slow ones passed, and its Terraform validates.
 - **`staging` as of 31 December is already merged in,** so moving there won't conflict. Its recent `log_analysis` note is carried into the election runbook.
 - **Not run:** any Terraform plan (no credentials here) or a real deploy.
 

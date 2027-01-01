@@ -1,6 +1,6 @@
 # 15. Serverless public site: architecture and implementation plan
 
-Status: **current plan as of 2026-12-05**, covering every decision through round 158. A last pass checked every round against this doc, docs 18-20 and the inputs file; section 16 maps each topic to its rounds and where it's covered. **Building starts the week of 7 December 2026.** The platform is decided (Hybrid 1, round 56). How each decision was reached, including every reversal, is in [`15-decision-log.md`](15-decision-log.md); "round N" references point there.
+Status: **current plan as of 2027-01-01**, covering every decision through round 161 and the maintainer's dated decisions since (marked "maintainer" with a date). A pass on 2026-12-05 checked every round through 158 against this doc, docs 18-20 and the inputs file; section 16 maps each topic to its rounds and where it's covered. **Building starts the week of 7 December 2026.** The platform is decided (Hybrid 1, round 56). How each decision was reached, including every reversal, is in [`15-decision-log.md`](15-decision-log.md); "round N" references point there.
 
 This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded. The part A issues are drafted in [doc 18](18-part-a-issues-draft.md), and the AWS account setup is in [doc 19](19-aws-account-setup.md).
 
@@ -136,7 +136,7 @@ Django after ingest ─► Discord ping with the pending count
 - When a submit or edit fails, the form shows an error, as today. Offline support is post-NSW.
 
 ### 4.3 External API compatibility
-- **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `export`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
+- **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
 - **`export` is dropped** (maintainer, 2026-12-31), reversing round 134 for that one route: the publisher never writes it, and #4745 removes the live route (not merged yet; doc 24 §9 Q14).
 - **The CloudFront Function maps their query strings to file paths,** since S3 ignores query strings (for example `/api/0.1/map/?election_id=58`). It ignores other parameters, such as the old site's `s=` cache-buster.
 - **Reversed for `search/` only (maintainer, 2026-12-31): it keeps working,** served by Django on the VM after the switchover, then by the public function from the published files (PR #4797, not merged yet; doc 24 §9 Q14). The other three stay retired as the next bullet says.
@@ -516,7 +516,7 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142, 157). I
 | Week of 14 Dec | A4+A5; A9; A6+A10; A3+A21. Account baseline and the staging stack. The maintainer creates the Cloudflare tokens. |
 | 21 Dec to 3 Jan | A26, A12+A11, A14, A15, A24, A17, A22, A23. Part B's core read path; the CloudFront Function, the shared Cloudflare root (staging hostnames, both certificates, Logpush) and site deploys. |
 | Week of 4 Jan | A16, A27, A25 (on staging). Part B's stats page, embeds and privacy wording. The staging flip as the timed switchover rehearsal; staging checks; basic load test; the production root written (plan only). |
-| Week of 11 Jan | Buffer for fixes from the rehearsal. Final go/no-go by Fri 15 Jan. |
+| Week of 11 Jan | Buffer for fixes from the rehearsal. Final go/no-go by Fri 29 Jan. |
 | **30-31 Jan** | **Switchover:** the one release to production, the production stack, backfill, preview checks, the DNS flip (9.4). 16-17 January only if the rehearsal is clean by Wednesday 13 January. |
 | 18 Jan to 6 Feb | A13, rest of A18. The `elections.json` Cronitor check, Web Vitals, sizing load test, the election and polling-day runbooks (D14). |
 | ~6-13 Feb | NSW submissions open. |
@@ -542,7 +542,7 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142, 157). I
 
 **Nothing reaches production before the window** (round 157). The window holds the one release from `staging` to `production`, which brings every part A fix, the production stack (D8), the site deploy and A25. The runbook is `docs/runbooks/switchover.md` (D12); doc 20 §5 has the step order and timings.
 
-**Go/no-go, part 1, by Friday 15 January (on staging):**
+**Go/no-go, part 1, by Friday 29 January (on staging):**
 - the rehearsal done and timed, the runbook fixed, and the production backfill's time estimated from staging;
 - A27's diff clean, or each difference explained;
 - the staging checks (D9) and the basic load test (D10) done;
