@@ -7,11 +7,7 @@ from drf_spectacular.views import (
 from rest_framework import routers
 
 from demsausage.app.views.api_views import api_not_found, health
-from demsausage.app.views.election_views import (
-    ElectionMapStaticImageCurrentDefaultElectionViewSet,
-    ElectionMapStaticImageViewSet,
-    ElectionsViewSet,
-)
+from demsausage.app.views.election_views import ElectionsViewSet
 from demsausage.app.views.impossibilities_views import ImpossibilitiesViewSet
 from demsausage.app.views.mail_management_views import MailManagementViewSet
 from demsausage.app.views.meta_polling_place_views import (
@@ -21,8 +17,6 @@ from demsausage.app.views.meta_polling_place_views import (
 )
 from demsausage.app.views.pollingplace_views import (
     PollingPlaceFacilityTypeViewSet,
-    PollingPlacesGeoJSONViewSet,
-    PollingPlacesJSONViewSet,
     PollingPlacesNearbyViewSet,
     PollingPlacesSearchViewSet,
     PollingPlacesViewSet,
@@ -45,11 +39,6 @@ router.register(r"users", UserViewSet)
 router.register(r"profile", ProfileViewSet, "ProfileViewSet")
 router.register(r"elections", ElectionsViewSet, "ElectionsViewSet")
 router.register(r"polling_places", PollingPlacesViewSet, "PollingPlacesViewSet")
-router.register(r"map", PollingPlacesGeoJSONViewSet, "PollingPlacesGeoJSONViewSet")
-router.register(
-    r"map_image", ElectionMapStaticImageViewSet, "ElectionMapStaticImageViewSet"
-)
-router.register(r"export", PollingPlacesJSONViewSet, "PollingPlacesJSONViewSet")
 router.register(r"stalls", StallsViewSet, "StallsViewSet")
 router.register(
     r"polling_places_facility_types",
@@ -123,11 +112,6 @@ urlpatterns = [
     ),
     re_path(r"^api/0.1/health/$", health, name="api-health"),
     re_path(r"^api/0.1/", include(router.urls)),
-    re_path(
-        r"^api/0.1/current_map_image/$",
-        ElectionMapStaticImageCurrentDefaultElectionViewSet.as_view(),
-        name="current-map-image",
-    ),
     re_path(r"^api/0.1/self$", CurrentUserView.as_view(), name="api-self"),
     re_path(r"^api/0.1/logout$", LogoutUserView.as_view(), name="api-logout"),
     # make sure that the API never serves up the react app
