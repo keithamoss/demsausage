@@ -11,6 +11,7 @@ import type BaseLayer from 'ol/layer/Base';
 import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
 import 'ol/ol.css';
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 // c.f. Re proj import https://github.com/openlayers/openlayers/issues/8037
 import type { MapBrowserEvent } from 'ol';
 import type Feature from 'ol/Feature';
@@ -22,7 +23,7 @@ import type { StyleFunction } from 'ol/style/Style';
 import * as React from 'react';
 import { prefetchCardFiles } from '../../../app/services/cardFiles';
 import type { Election } from '../../../app/services/elections';
-import { fetchPublishedJSON, getCardFileURL } from '../../../app/services/publishedData';
+import { getCardFileURL, loadPointsFile } from '../../../app/services/publishedData';
 import type { PublishedPointsFile } from '../../../app/services/publishedDataTypes';
 import { getMapboxAPIKey } from '../../../app/utils';
 import type { OLMapView } from '../../app/appSlice';
@@ -46,6 +47,7 @@ interface IProps {
 	mapFilterSettings: IMapFilterSettings;
 	onMapBeginLoading: () => void;
 	onMapDataLoaded: (pollingPlaces: PublishedPointsFile) => void;
+	onMapDataFailed: (error: FetchBaseQueryError) => void;
 	onMapLoaded: () => void;
 	onQueryMap: (features: Feature[]) => void;
 	onMoveEnd?: (event: MapBrowserEvent<UIEvent>) => void;
@@ -372,30 +374,36 @@ class DemSausageOpenLayersMap extends React.PureComponent<IProps, {}> {
 	}
 
 	private getMapDataVectorLayer(/*map: Map*/) {
-		const { election, mapFilterSettings, onMapBeginLoading, onMapDataLoaded } = this.props;
+		const { election, mapFilterSettings, onMapBeginLoading, onMapDataLoaded, onMapDataFailed } = this.props;
 
 		const format = new GeoJSON();
 		const vectorSource = new VectorSource({
 			format,
 			// Reads the election's published points file. Version folders are immutable, so there's no
-			// cache-buster (doc 20 B3). The parsed file goes to the store as well, so the cards and
-			// searches (B4-B6) reuse it rather than fetching it again.
+			// cache-buster (doc 20 B3). `loadPointsFile()` shares the request with nearby search (B6), and the
+			// parsed file goes to the store as well, so the cards (B4, B5) reuse it rather than fetching it again.
 			// https://openlayers.org/en/latest/apidoc/module-ol_source_Vector-VectorSource.html (loader)
 			loader: async (extent, resolution, projection, success, failure) => {
 				onMapBeginLoading();
 
-				const result = await fetchPublishedJSON<PublishedPointsFile>(election.files.points);
+				const result = await loadPointsFile(election.files.points);
+
+				// A slow file for a layer that's since been replaced (another election, or the map unmounted)
+				// mustn't overwrite the current points in the store, or show its error over the current map.
+				const currentLayer = this.map !== null ? this.getLayerByProperties(this.map, 'isSausageLayer', true) : null;
+				const isCurrentLayer = currentLayer?.getSource() === vectorSource;
+
 				if ('error' in result) {
+					if (isCurrentLayer) {
+						onMapDataFailed(result.error);
+					}
 					failure?.();
 					return;
 				}
 
 				const features = format.readFeatures(result.data, { featureProjection: projection });
 				vectorSource.addFeatures(features);
-				// A slow file for a layer that's since been replaced (another election, or the map unmounted)
-				// mustn't overwrite the current points in the store.
-				const currentLayer = this.map !== null ? this.getLayerByProperties(this.map, 'isSausageLayer', true) : null;
-				if (currentLayer?.getSource() === vectorSource) {
+				if (isCurrentLayer) {
 					onMapDataLoaded(result.data);
 				}
 				success?.(features);
