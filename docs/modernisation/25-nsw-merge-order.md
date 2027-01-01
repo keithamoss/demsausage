@@ -1,15 +1,15 @@
 # NSW 2027: merge order
 
-Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it and #4799 was added. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
+Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it, #4799 was added, and the review findings on the publishing pull requests were fixed. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
 
 ## How it works
 
 Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-- **`claude/nsw-merged-2`** has batches 1-9, #4745 and #4756. #4797 is based on it.
-- **`claude/nsw-merged-later-2`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it.
+- **`claude/nsw-merged-later-3`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
 
-They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of date: don't use those.
+They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versions, which are out of date: don't use those.
 
 **For each batch:**
 1. The maintainer reviews its pull requests and approves the batch in chat.
@@ -23,17 +23,17 @@ They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of
 
 **Bold** means read it closely: logins, personal data, migrations, DNS or cloud permissions.
 
-| Batch | Commit on `claude/nsw-merged-2` |
+| Batch | Commit on `claude/nsw-merged-3` |
 |---|---|
-| 1 | `7f2f6770` |
-| 2 | `431c371b` |
-| 3 | `4927a763` |
-| 4 | `9ab21a10` |
-| 5 | `be4211d3` |
-| 6 | `6a4d79e3` |
-| 7 | `b0488445` |
-| 8 | `cb8f6d13` |
-| 9 | `07b07ba6` |
+| 1 | `ea4372f8` |
+| 2 | `2b427a5d` |
+| 3 | `019d9a26` |
+| 4 | `aeb52b74` |
+| 5 | `6ab4e9ee` |
+| 6 | `05079552` |
+| 7 | `ffc0948a` |
+| 8 | `02b6f17e` |
+| 9 | `61230139` |
 
 ## Before the rehearsal (46)
 
