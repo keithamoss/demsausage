@@ -203,19 +203,19 @@ def publish_after(sink: LocalFolderSink, previous_hours: int) -> None:
 
 
 def test_versions_superseded_over_24_hours_ago_are_pruned(sink):
-    # v0 was replaced 30 hours ago: it goes.
+    # v0 was replaced 25 hours ago: it goes.
     make_version(sink, f"v0-{stamp(72)}")
-    # v1 is 30 hours old but was current until 2 hours ago: it stays a day
+    # v1 is 25 hours old but was current until 23 hours ago: it stays a day
     # longer for the tabs still on it.
-    make_version(sink, f"v1-{stamp(30)}")
+    make_version(sink, f"v1-{stamp(25)}")
     # v2 was current until this publish.
-    make_version(sink, f"v2-{stamp(2)}")
+    make_version(sink, f"v2-{stamp(23)}")
 
-    publish_after(sink, previous_hours=2)
+    publish_after(sink, previous_hours=23)
 
     assert sink.list_folders("data/1/") == [
-        f"v1-{stamp(30)}",
-        f"v2-{stamp(2)}",
+        f"v1-{stamp(25)}",
+        f"v2-{stamp(23)}",
         "v3-20270116093012",
     ]
 
