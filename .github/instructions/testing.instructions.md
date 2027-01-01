@@ -19,6 +19,17 @@ The Dev Container attaches VS Code to the existing `django` service. Its normal 
 
 For breakpoints, use the **Django: debug current pytest file (serial)** configuration in `.vscode/launch.json`. It runs the current file with `-n0` from `django/`.
 
+## GitHub Actions and Copilot's coding agent
+
+`.github/workflows/copilot-setup-steps.yml` starts Postgres/PostGIS, Redis and memcached as services, installs the locked dependencies and sets the test environment from `.github/ci-test.env`. Run the tests directly, with no Compose stack:
+
+```bash
+cd django
+python -m pytest tests/ --tb=short -q
+```
+
+`.github/workflows/checks.yml` runs the same suite, Ruff and `makemigrations --check` on PRs.
+
 ## Host terminal
 
 Use `exec` into the already-running `django` container — never `docker compose run` — to avoid the entrypoint startup delay.
