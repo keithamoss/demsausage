@@ -50,7 +50,10 @@ Small, plain code a part-time maintainer can review in minutes.
 
 **Errors.** Catch only what you can handle; let the rest reach Sentry. Chain with `raise ... from err`. Type hints on new Python; no `any` in TypeScript.
 
-**Tests.** Test behaviour that matters and regressions. No tests that restate the implementation, or that assert something removed is absent unless it's a lasting security, privacy or accessibility rule. Write the failing test first when it clarifies a bug.
+**Tests.** Before writing or changing a test, read `docs/testing.md` (what to test, and which kind of test) and `docs/writing-good-tests.md` (how to write a good one). Don't assert that something removed is absent unless it's a lasting security, privacy or accessibility rule. Always:
+1. Work out the right answer from the requirement, not the code. If the requirement isn't clear, ask.
+2. Never weaken, skip or delete a test to make it pass. Every PR lists the existing tests it changed or removed, and why, or says "none".
+3. For important rules, really break the code and check that the test fails. Say in the PR what you broke and which test caught it.
 
 **Before you open the PR:** re-read the diff as the reviewer and remove anything the issue didn't ask for. Fill in the PR template, including the commands you ran and their output.
 
