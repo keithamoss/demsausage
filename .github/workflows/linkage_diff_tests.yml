@@ -6,7 +6,7 @@ name: Linkage and diff tests
 
 on:
   push:
-    branches: [main]
+    branches: [staging]
     paths:
       - "linkage/**"
       - "diff/**"
