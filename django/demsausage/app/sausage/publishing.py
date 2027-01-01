@@ -29,7 +29,6 @@ from demsausage.app.sausage.sausagelytics import get_sausagelytics
 from demsausage.app.serializers import (
     ElectionsSerializer,
     NomsBooleanJSONField,
-    PollingPlacesFlatJSONSerializer,
     PollingPlacesGeoJSONSerializer,
 )
 from demsausage.rq.jobs import task_regenerate_cached_election_data
@@ -697,9 +696,8 @@ def build_compat_copies(
     public responses, byte for byte, built with the views' own serializers.
 
     Documented differences from the views:
-    - `map/` and `export/` list booths in id order (the views' order is
-      whatever Postgres returns);
-    - `export/` never has `stall_source` (round 54, A9);
+    - `map/` lists booths in id order (the view's order is whatever Postgres
+      returns);
     - `elections/public/` leaves out test elections (doc 15 §4.1);
     - `elections/upcoming/` lists hidden, non-test elections from `today` on,
       with no 12-week limit: the copy only changes on a publish, so the window
@@ -718,25 +716,13 @@ def build_compat_copies(
     copies = {}
 
     if not (election.is_hidden or election.is_test):
-        # One query for both serializers; facility_type is joined because the
-        # export reads its name for every booth.
-        booths = list(
+        booths = (
             get_active_polling_place_queryset()
             .filter(election_id=election.id)
-            .select_related("facility_type")
             .order_by("id")
         )
         copies[publish_keys.COMPAT_MAP.format(election_id=election.id)] = (
             _api_json_bytes(PollingPlacesGeoJSONSerializer(booths, many=True).data)
-        )
-
-        rows = PollingPlacesFlatJSONSerializer(booths, many=True).data
-        for row in rows:
-            # Round 54: source can hold emails. A9 drops it from the
-            # serializer; this keeps it out of public files either way.
-            row.pop("stall_source", None)
-        copies[publish_keys.COMPAT_EXPORT.format(election_id=election.id)] = (
-            _api_json_bytes(rows)
         )
 
         if stats is not None:
