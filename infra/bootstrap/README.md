@@ -4,7 +4,7 @@ The GitHub OIDC provider and the roles CI uses to run Terraform (doc 20 D1, doc 
 
 | Role | Who can assume it (`sub` claim) | Permissions |
 |---|---|---|
-| `plan` | `repo:keithamoss/demsausage:pull_request`, `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:ref:refs/heads/production` (fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** `s3:GetObject` and `s3:GetObjectVersion` on `demsausage-logs-*` buckets and `cloudtrail:LookupEvents`; denied outside `ap-southeast-2` and `us-east-1` |
+| `plan` | `repo:keithamoss/demsausage:pull_request`, `repo:keithamoss/demsausage:ref:refs/heads/staging`, `repo:keithamoss/demsausage:ref:refs/heads/production` (fork PRs get no token) | `ReadOnlyAccess`; read all state; write `*.tflock`; **denied** reading files in any bucket but the state one (`s3:GetObject`, `s3:GetObjectVersion`), and `cloudtrail:LookupEvents`; denied outside `ap-southeast-2` and `us-east-1` |
 | `apply-staging` | `repo:keithamoss/demsausage:environment:terraform-staging` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1`, and denied production (`production-guard`, below) |
 | `apply-production` | `repo:keithamoss/demsausage:environment:terraform-production` | `AdministratorAccess`, denied outside `ap-southeast-2` and `us-east-1` |
 | `site-deploy-staging` | `repo:keithamoss/demsausage:environment:site-staging` | `s3:ListBucket` on the staging site bucket; `s3:PutObject`, `s3:DeleteObject` on its objects; denied outside `ap-southeast-2` and `us-east-1` |
@@ -20,7 +20,7 @@ Resources here are tagged `project = "demsausage"` and `env = "shared"`, as they
 
 ## Conventions the other roots follow
 - **State:** one key per root, named after its path under `infra/`: `bootstrap/terraform.tfstate`, `account/terraform.tfstate`, `cloudflare/terraform.tfstate`, `envs/staging/terraform.tfstate`, `envs/production/terraform.tfstate`. Region `ap-southeast-2`, `use_lockfile = true`, and the bucket passed at init with `-backend-config="bucket=..."`.
-- **Log buckets:** every bucket holding logs with visitor IPs (CloudTrail, Logpush, CloudFront standard logs) is named `demsausage-logs-...`, so the `plan` role can't read it.
+- **Log buckets:** every bucket holding logs with visitor IPs (CloudTrail, Logpush, CloudFront standard logs) is named `demsausage-logs-...`, so they're easy to spot. The `plan` role can't read files in any bucket but the state one.
 
 ## Apply (once)
 **First, create the four environments** (GitHub → Settings → Environments → New environment), each with deployment branches set to **selected branches** as below. The apply and deploy jobs run under them (D3, D7), so each role trusts its environment's subject, not a branch. GitHub creates a missing environment with no branch rule the first time a workflow names it, so without this step a job on any branch could assume the role.
