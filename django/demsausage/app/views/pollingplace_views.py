@@ -25,6 +25,7 @@ from demsausage.app.filters import (
     LonLatFilter,
     PollingPlacesBaseFilter,
     PollingPlacesNearbyFilter,
+    PollingPlacesSearchByNameFilter,
     PollingPlacesSearchFilter,
 )
 from demsausage.app.models import (
@@ -471,20 +472,28 @@ class PollingPlacesSearchViewSet(generics.ListAPIView):
     """
     Search the polling places for an election.
 
-    Public: external API users look up polling places by name here. The
-    serializer leaves out the stall's `source`.
+    Public: external API users look up polling places by name here, and that's
+    all a logged-out search can do. The serializer leaves out the stall's
+    `source`.
     """
 
     queryset = get_active_polling_place_queryset().select_related("facility_type")
     serializer_class = PollingPlacesSerializer
     permission_classes = (AllowAny,)
-    filter_class = PollingPlacesSearchFilter
+
+    @property
+    def filter_class(self):
+        if self.request.user.is_authenticated:
+            return PollingPlacesSearchFilter
+        return PollingPlacesSearchByNameFilter
 
     def get_queryset(self):
-        """Only logged-in admins can search a hidden election."""
+        """Only logged-in admins can search a hidden or test election."""
         queryset = super().get_queryset()
         if not self.request.user.is_authenticated:
-            queryset = queryset.filter(election__is_hidden=False)
+            queryset = queryset.filter(
+                election__is_hidden=False, election__is_test=False
+            )
         return queryset
 
 
