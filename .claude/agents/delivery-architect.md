@@ -81,7 +81,7 @@ question rather than reviewing a guess.
    - Map screenshots: Selenium/Firefox (`app/webdriver.py`).
    - Email (Mailgun, `app/sausage/mailgun.py`) and Discord
      (`app/sausage/discord.py`).
-   - Auth: Azure AD via social-django (`app/auth.py`) and the
+   - Auth: Google via social-django (`app/auth.py`) and the
      `AllowedUsers` allowlist.
    - The two frontends (`public-redesign`, `admin-redesign`) and the
      planned serverless public read/write path (doc 15).
