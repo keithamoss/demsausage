@@ -145,6 +145,13 @@ def test_edit_link_open_until_midnight(vic_election, now, status_code):
 # stops applying the rule, not just a mistake in the rule itself.
 
 
+@pytest.fixture(autouse=True)
+def rebuild_job():
+    """Stop saved booths and stalls from queueing a real cache rebuild."""
+    with patch("demsausage.rq.jobs.task_regenerate_cached_election_data.delay") as job:
+        yield job
+
+
 @pytest.fixture
 def federal_election(test_election):
     """A visible federal election on Saturday 27 March 2027."""
