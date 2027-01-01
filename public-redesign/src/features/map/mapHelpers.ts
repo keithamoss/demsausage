@@ -3,28 +3,6 @@ import { transform } from 'ol/proj';
 import type { Params } from 'react-router-dom';
 import { getStringParamOrUndefined } from '../../app/routing/routingHelpers';
 import type { OLMapView } from '../app/appSlice';
-import type { IMapPollingGeoJSONNoms } from '../pollingPlaces/pollingPlacesInterfaces';
-
-export interface IMapPollingPlaceGeoJSONFeatureCollection {
-	type: 'FeatureCollection';
-	features: IMapPollingPlaceGeoJSONFeature[];
-}
-
-export interface IMapPollingPlaceGeoJSONFeature {
-	type: 'Feature';
-	id: number;
-	geometry: {
-		type: 'Point';
-		coordinates: [number, number];
-	};
-	properties: {
-		name: string;
-		premises: string;
-		state: string;
-		noms: IMapPollingGeoJSONNoms | null;
-		ec_id: number | null;
-	};
-}
 
 // @FIXME Use the inbuilt OLFeature type when we upgrade
 export interface IMapPollingPlaceFeature {

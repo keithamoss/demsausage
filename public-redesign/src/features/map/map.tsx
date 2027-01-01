@@ -17,6 +17,7 @@ import { navigateToPollingPlaceFromFeature } from '../../app/routing/navigationH
 import { navigateToSearchPollingPlacesByIds } from '../../app/routing/navigationHelpers/navigationHelpersSearch';
 import { getStringParamOrEmptyString, getStringParamOrUndefined } from '../../app/routing/routingHelpers';
 import type { Election } from '../../app/services/elections';
+import type { PublishedPointsFile } from '../../app/services/publishedDataTypes';
 import { getDefaultOGMetaTags } from '../../app/ui/socialSharingTagsHelpers';
 import { getBaseURL, getMapImageURL } from '../../app/utils';
 import { selectMapFilterSettings, setPollingPlaces } from '../app/appSlice';
@@ -27,12 +28,7 @@ import { getPollingPlaceIdsFromFeatures } from '../pollingPlaces/pollingPlaceHel
 import SearchBarCosmeticNonFunctional from '../search/searchByAddressOrGPS/searchBar/searchBarCosmeticNonFunctional';
 import AddStallButton from './addStallButton/addStallButton';
 import LayersSelector from './layersSelector/layersSelector';
-import {
-	type IMapPollingPlaceGeoJSONFeatureCollection,
-	createMapViewFromURL,
-	createMapViewURLPathComponent,
-	isMapViewParamValid,
-} from './mapHelpers';
+import { createMapViewFromURL, createMapViewURLPathComponent, isMapViewParamValid } from './mapHelpers';
 import DemSausageOpenLayersMap from './openLayersMap/OpenLayersMap';
 
 // The entrypoint handles determining the election that should be displayed based on route changes.
@@ -148,7 +144,7 @@ function DemSausageMap(props: Props) {
 	const onMapBeginLoading = useMemo(() => () => setIsMapDataLoading(true), []);
 
 	const onMapDataLoaded = useMemo(
-		() => (pollingPlaces: IMapPollingPlaceGeoJSONFeatureCollection) => {
+		() => (pollingPlaces: PublishedPointsFile) => {
 			setIsMapDataLoading(false);
 			dispatch(setPollingPlaces(pollingPlaces));
 		},
