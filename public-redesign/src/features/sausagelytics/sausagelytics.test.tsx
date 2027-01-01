@@ -75,6 +75,8 @@ describe('Sausagelytics from the published stats files (B9)', () => {
 		);
 
 		expect(html).toContain('Polling booths with sausage sizzles');
+		// The headline number: 49 of the fixture's 120 booths have a sausage sizzle.
+		expect(html).toMatch(/>49<\//);
 		expect(html).toContain('VIC');
 		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/data/elections.json', election.files.stats]);
 	});
