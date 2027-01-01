@@ -6,11 +6,6 @@
       "key": "api/0.1/map/{election_id}.json"
     },
     {
-      "path": "/api/0.1/export/",
-      "query": "election_id",
-      "key": "api/0.1/export/{election_id}.json"
-    },
-    {
       "path": "/api/0.1/elections/public/",
       "key": "api/0.1/elections/public.json"
     },
