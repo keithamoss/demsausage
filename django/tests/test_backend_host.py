@@ -1,5 +1,6 @@
 """A23: the public site's writes reach Django cross-origin through the `backend.` host."""
 
+import importlib.util
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from django.db import OperationalError
 from django.test import Client, override_settings
 from django.utils import timezone
 
+from demsausage import settings as settings_module
 from demsausage.app.enums import PollingPlaceJurisdiction
 from demsausage.app.models import Elections, Stalls
 
@@ -75,18 +77,43 @@ def stall_payload(election: Elections) -> dict:
     }
 
 
+def test_settings_keep_the_public_origin_out_of_the_admin_lists(monkeypatch):
+    # Listed in both by mistake: PUBLIC_SITE_ORIGINS wins.
+    monkeypatch.setenv("PUBLIC_SITE_ORIGINS", PUBLIC_ORIGIN)
+    monkeypatch.setenv("ALLOWED_HOSTS_AND_WHITELIST", f"{PUBLIC_ORIGIN},{ADMIN_ORIGIN}")
+    # Run settings.py again as a fresh module, so it reads these values.
+    spec = importlib.util.spec_from_file_location(
+        "settings_copy", settings_module.__file__
+    )
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+
+    assert loaded.PUBLIC_SITE_ORIGINS == [PUBLIC_ORIGIN]
+    assert loaded.CORS_ALLOWED_ORIGINS == [ADMIN_ORIGIN]
+    assert loaded.CSRF_TRUSTED_ORIGINS == [ADMIN_ORIGIN]
+
+
 @backend_settings
-def test_preflight_from_public_origin_is_allowed(client):
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        pytest.param("POST", "/api/0.1/stalls/", id="submit"),
+        pytest.param("GET", "/api/0.1/stalls/1/", id="open-edit-link"),
+        pytest.param("PATCH", "/api/0.1/stalls/1/update_and_resubmit/", id="save-edit"),
+        pytest.param("GET", "/api/0.1/mail/opt_out/", id="opt-out"),
+    ],
+)
+def test_preflight_from_public_origin_is_allowed(client, method, path):
     response = client.options(
-        "/api/0.1/stalls/",
+        path,
         HTTP_ORIGIN=PUBLIC_ORIGIN,
-        HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD=method,
         HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type",
     )
 
     assert response.status_code == 200
     assert response["Access-Control-Allow-Origin"] == PUBLIC_ORIGIN
-    assert "POST" in response["Access-Control-Allow-Methods"]
+    assert method in response["Access-Control-Allow-Methods"]
     assert "content-type" in response["Access-Control-Allow-Headers"]
     assert response["Access-Control-Max-Age"] == "7200"
     assert "Access-Control-Allow-Credentials" not in response
