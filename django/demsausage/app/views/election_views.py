@@ -25,10 +25,7 @@ from demsausage.app.sausage.elections import (
 from demsausage.app.sausage.loader import RollbackPollingPlaces
 from demsausage.app.sausage.polling_places import data_quality
 from demsausage.app.sausage.publishing import queue_election_publish
-from demsausage.app.sausage.sausagelytics import (
-    FederalSausagelytics,
-    StateSausagelytics,
-)
+from demsausage.app.sausage.sausagelytics import get_sausagelytics
 from demsausage.app.serializers import (
     ElectionsCreationSerializer,
     ElectionsSerializer,
@@ -195,16 +192,9 @@ class ElectionsViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get"], permission_classes=(AllowAny,))
     def stats(self, request, pk=None, format=None):
-        election = self.get_object()
-
-        if election.id in [1, 29]:
-            # No data for the first election because we don't have the vote counts in the 'extras' field
-            # No data for the 2020 NT Election because COVID :(
+        stats = get_sausagelytics(self.get_object())
+        if stats is None:
             return HttpResponseNotFound()
-        elif election.is_federal is True:
-            stats = FederalSausagelytics(election)
-        else:
-            stats = StateSausagelytics(election)
         return Response(stats.get_stats())
 
     @action(detail=True, methods=["get"], permission_classes=(IsAuthenticated,))
