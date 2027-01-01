@@ -236,6 +236,24 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
     ]
 
 
+def test_lists_refresh_in_seconds_and_version_files_keep_for_a_year(
+    synthetic_small, tmp_path
+):
+    """Too long on the lists, and an approved stall wouldn't show for everyone."""
+    cache_control = {}
+
+    class RecordingSink(LocalFolderSink):
+        def put(self, key, body, content_type, cache, content_encoding=None):
+            cache_control[key] = cache
+
+    set_versions(NSW, 3)
+    publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
+
+    assert "max-age=5," in cache_control["data/elections.json"]
+    points = cache_control["data/1/v3-20270116093012/points.json"]
+    assert "max-age=31536000" in points and "immutable" in points
+
+
 def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
     class FailingSink(LocalFolderSink):
         def put(self, *args, **kwargs):
