@@ -8,17 +8,17 @@ A volunteer-run site that maps sausage sizzles and cake stalls at Australian pol
 
 ## What runs where
 
-Everything public goes through Django on one DigitalOcean VM. Cloudflare (Free plan) is in front of every request but caches almost nothing, because it doesn't cache JSON or HTML by default; nginx and memcached absorb the load.
+The public site and its data are static files in S3, served through CloudFront; writes and the admin site go to Django on one DigitalOcean VM. Cloudflare (Free plan) is in front of every request. Design: [doc 15](docs/modernisation/15-serverless-public-site.md).
 
 | Part | What it is | Where |
 |---|---|---|
-| Public site | `public-redesign/`: React + Vite SPA (map, search, stall forms) | Built into the nginx image; served by nginx on the VM |
+| Public site | `public-redesign/`: React + Vite SPA (map, search, stall forms) | S3 site bucket behind CloudFront, deployed by `.github/workflows/site_deploy.yml` |
 | Admin site | `admin-redesign/`: React SPA (elections, stall triage) | Built into the nginx image; served by nginx on the VM |
-| nginx | Serves both SPAs, answers some public API reads straight from memcached (`nginx-prod/nginx/django_memcached.conf`), proxies the rest to Django | VM, Docker |
+| nginx | Serves the admin SPA and proxies the API to Django. On the `backend.` hosts it serves only the public write routes (`nginx-prod/nginx/backend_server.conf`) | VM, Docker |
 | API | `django/`: Django 4.2 on gunicorn. Public API (`/api/0.1`), admin API, Google and Azure AD login | VM, Docker |
-| Cache | memcached: the published map GeoJSON, flat JSON, the elections list and map images | VM, Docker |
-| Jobs | Redis + an RQ worker (`django/demsausage/rq/`): publishing to memcached, Selenium map screenshots, the polling place loader | VM, Docker |
-| Database | Postgres with PostGIS. Accepts only allowlisted IPs | A separate AWS EC2 instance |
+| Published data | Versioned JSON files under `data/`, the `/api/0.1` compatibility copies and the map images, written by the publish job (`django/demsausage/app/sausage/publishing.py`; [`docs/runbooks/publishing.md`](docs/runbooks/publishing.md)) | S3 data bucket behind CloudFront (`PUBLISH_SINK=s3`); a local folder in dev |
+| Jobs | Redis + two RQ workers (`django/demsausage/rq/`): publishing on the `cache_hydration` queue; map screenshots and the polling place loader on the `slow` queue | VM, Docker |
+| Database | Postgres with PostGIS. Accepts only allowlisted IPs. TLS is libpq's `sslmode`, set by `DB_SSLMODE` (default `prefer`; see `ENVIRONMENTS.md`) | A separate AWS EC2 instance |
 
 The `admin/`, `public/`, `admin-legacy/` and `public-legacy/` folders are dead frontends; ignore them.
 
@@ -30,6 +30,7 @@ The `admin/`, `public/`, `admin-legacy/` and `public-legacy/` folders are dead f
 |---|---|
 | `democracysausage.org` | The public site and its API (`/api/0.1`), through Cloudflare to nginx on the VM |
 | `admin.democracysausage.org` | The admin site and admin API, through Cloudflare to the VM |
+| `backend.democracysausage.org`, `staging-backend.` | The public site's writes (stall submit and edit) the email opt-out links and a health check (`/api/0.1/health/`), through Cloudflare to nginx and Django on the VM (staging: the Pi). Everything else is a 404 ([`docs/runbooks/backend-host.md`](docs/runbooks/backend-host.md)) |
 | `staging.`, `staging-admin.` and other `staging-` hosts | Staging: the same Docker stack on a Raspberry Pi with an SSD, reached through Cloudflare Tunnel. Its database is a copy of production's, so it holds real personal data |
 | `*.test.democracysausage.org` | Local development (`docker-compose.yml`; see `README.md`) |
 
@@ -39,8 +40,8 @@ The `admin/`, `public/`, `admin-legacy/` and `public-legacy/` folders are dead f
 2. Django emails the submitter a confirmation with an edit link, and a signal on the stall pings Discord so admins know the queue isn't empty.
 3. An admin approves or declines it in the admin site. Approving copies the stall's details onto its polling place. Before the polling places are loaded, a stall with a location is approved as an "unofficial" polling place (`stall_unofficial_views.py`).
 4. Signals on the polling place's food details (`PollingPlaceNoms`, in `django/demsausage/app/signals.py`) queue `task_regenerate_cached_election_data` on RQ (`django/demsausage/rq/jobs.py`). The queue's deduplication (`rq/custom_classes.py`) keeps it to one running and one waiting job per election.
-5. The job rebuilds the election's GeoJSON and flat JSON, writes them to memcached, and takes a new map screenshot.
-6. The next time a browser loads the map, nginx serves the new GeoJSON from memcached.
+5. The job (`publish_election()` in `app/sausage/publishing.py`) writes the election's files to a new version folder in the S3 data bucket, rewrites `data/elections.json` to point at it, queues a new map screenshot on the `slow` queue, then writes the `/api/0.1` compatibility copies.
+6. The next time a browser loads the map, it reads `data/elections.json` and the new version's files from S3, through Cloudflare and CloudFront.
 
 The map shows the polling place, not the stall report: if an approved stall is edited through the emailed link, it goes back to pending and the map keeps the approved details until an admin approves the edit.
 
