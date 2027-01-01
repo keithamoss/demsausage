@@ -51,6 +51,7 @@ from demsausage.app.sausage.polling_places import (
 from demsausage.app.schemas import noms_schema
 from demsausage.app.serializers import (
     PollingPlaceFacilityTypeSerializer,
+    PollingPlacesAdminSerializer,
     PollingPlacesCSVDownloadSerializer,
     PollingPlaceSearchResultsSerializer,
     PollingPlacesFlatJSONSerializer,
@@ -80,7 +81,7 @@ class PollingPlacesViewSet(
     """
 
     queryset = get_active_polling_place_queryset().all().order_by("-id")
-    serializer_class = PollingPlacesSerializer
+    serializer_class = PollingPlacesAdminSerializer
     permission_classes = (IsAuthenticated,)
     renderer_classes = tuple(api_settings.DEFAULT_RENDERER_CLASSES) + (CSVRenderer,)
 
@@ -400,7 +401,12 @@ class PollingPlacesViewSet(
         else:
             raise BadRequest("No election_id provided.")
 
-    @action(detail=False, methods=["get"], permission_classes=(AllowAny,))
+    @action(
+        detail=False,
+        methods=["get"],
+        permission_classes=(AllowAny,),
+        serializer_class=PollingPlacesSerializer,
+    )
     def stall_lookup(self, request, format=None):
         """
         Lookup the details for an individual polling place by the id of the stall attached to it.

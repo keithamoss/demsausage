@@ -51,16 +51,11 @@ MELB_LAT = -37.8136
 
 @pytest.fixture
 def api_client(db):
-    """DRF APIClient authenticated as a superuser created in the test DB.
-
-    Sets HTTP_X_FORWARDED_FOR so the simple_history signal handler in
-    signals.py doesn't raise a KeyError when recording audit history.
-    """
+    """DRF APIClient authenticated as a superuser created in the test DB."""
     user = User.objects.create_superuser(
         username="testadmin", password="testpassword", email="testadmin@example.com"
     )
     client = APIClient()
-    client.defaults["HTTP_X_FORWARDED_FOR"] = "127.0.0.1"
     client.force_authenticate(user=user)
     return client
 

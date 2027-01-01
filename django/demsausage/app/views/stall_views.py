@@ -31,7 +31,7 @@ from demsausage.app.sausage.mailgun import (
 )
 from demsausage.app.serializers import (
     PendingStallsSerializer,
-    PollingPlaceNomsSerializer,
+    PollingPlaceNomsAdminSerializer,
     StallsManagementSerializer,
     StallsOwnerManagementSerializer,
     StallsOwnerUserEditSerializer,
@@ -201,7 +201,7 @@ class StallsViewSet(viewsets.ModelViewSet):
             )
 
         # Update the PollingPlaceNoms with the data included from the noms form
-        serializer = PollingPlaceNomsSerializer(
+        serializer = PollingPlaceNomsAdminSerializer(
             stall.polling_place.noms,
             data=request.data.get("pollingPlaceNoms", None),
             partial=True,
