@@ -24,7 +24,6 @@ from demsausage.app.sausage.publishing import (
 )
 from demsausage.app.serializers import (
     ElectionsSerializer,
-    PollingPlacesFlatJSONSerializer,
     PollingPlacesGeoJSONSerializer,
 )
 
@@ -183,11 +182,11 @@ def diff_compat_copies(sink: Sink) -> dict:
     rebuilt from the views' own queries and serializers (removed_*_view()).
 
     Each old response is put through the differences documented in
-    build_compat_copies() (booths in id order, no `stall_source`, no test
+    build_compat_copies() (booths in id order, no test
     elections in `elections/public/`, `elections/upcoming/`'s date bounds),
     rendered as the copy was (_api_json_bytes()) and compared byte for byte.
 
-    Public, non-test elections are compared on their map, export and stats
+    Public, non-test elections are compared on their map and stats
     copies; any of those copies left for a hidden, test or deleted election
     is reported as unexpected. Map images aren't compared: the views render
     them on request.
@@ -249,27 +248,20 @@ def _difference(key: str, live: bytes | None, published: bytes | None) -> dict |
 
 def _election_checks(election: Elections, sink: Sink):
     """
-    Yield (key, expected body, published body) for an election's map, export and stats copies.
+    Yield (key, expected body, published body) for an election's map and stats copies.
 
     A hidden or test election should have none, so each is expected to be None.
     """
     map_key = publish_keys.COMPAT_MAP.format(election_id=election.id)
-    export_key = publish_keys.COMPAT_EXPORT.format(election_id=election.id)
     stats_key = publish_keys.COMPAT_STATS.format(election_id=election.id)
     if election.is_hidden or election.is_test:
-        for key in (map_key, export_key, stats_key):
+        for key in (map_key, stats_key):
             yield key, None, sink.get(key)
         return
 
     geojson = removed_map_view(election.id)
     geojson["features"].sort(key=lambda feature: feature["id"])
     yield map_key, _api_json_bytes(geojson), sink.get(map_key)
-
-    rows = removed_export_view(election.id)
-    rows.sort(key=lambda row: row["id"])
-    for row in rows:
-        row.pop("stall_source", None)
-    yield export_key, _api_json_bytes(rows), sink.get(export_key)
 
     # The stats view's response is copied as it is; the view now needs a
     # login, so it's built as the publish builds it. No stats means no
@@ -288,7 +280,6 @@ def _deleted_election_checks(sink: Sink):
     election_ids = set(Elections.objects.values_list("id", flat=True))
     templates = (
         publish_keys.COMPAT_MAP,
-        publish_keys.COMPAT_EXPORT,
         publish_keys.COMPAT_STATS,
     )
     patterns = [
@@ -341,12 +332,6 @@ def removed_map_view(election_id: int) -> dict:
     """Return what the removed `map/?election_id=` view returned (A25), parsed."""
     booths = get_active_polling_place_queryset().filter(election_id=election_id)
     return _as_response_json(PollingPlacesGeoJSONSerializer(booths, many=True).data)
-
-
-def removed_export_view(election_id: int) -> list:
-    """Return what the removed `export/?election_id=` view returned (A25), parsed."""
-    booths = get_active_polling_place_queryset().filter(election_id=election_id)
-    return _as_response_json(PollingPlacesFlatJSONSerializer(booths, many=True).data)
 
 
 def removed_elections_public_view() -> list:

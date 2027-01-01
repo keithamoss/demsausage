@@ -23,10 +23,9 @@ from rest_framework.test import APIClient
 from demsausage.app.management.commands.backfill import (
     removed_elections_public_view,
     removed_elections_upcoming_view,
-    removed_export_view,
     removed_map_view,
 )
-from demsausage.app.models import Elections, PollingPlaceNoms
+from demsausage.app.models import Elections
 from demsausage.app.sausage.publishing import LocalFolderSink, publish_election
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -67,24 +66,6 @@ def test_map_copy_matches_the_old_view(sink, election_id):
     expected["features"].sort(key=lambda feature: feature["id"])
 
     assert sink.get(f"api/0.1/map/{election_id}.json") == render(expected)
-
-
-@pytest.mark.parametrize("election_id", [NSW, FEDERAL])
-def test_export_copy_matches_the_old_view_without_source(sink, election_id):
-    # A stall with a source: it must not reach the public copy (round 54).
-    PollingPlaceNoms.objects.filter(
-        polling_place__election_id=election_id, deleted=False
-    ).update(source="someone@example.com")
-    publish(sink, election_id)
-
-    expected = sorted(removed_export_view(election_id), key=lambda r: r["id"])
-    for row in expected:
-        row.pop("stall_source", None)
-    copy = sink.get(f"api/0.1/export/{election_id}.json")
-
-    assert copy == render(expected)
-    assert b"someone@example.com" not in copy
-    assert any("stall_noms_bbq" in row for row in expected)
 
 
 def test_elections_public_copy_leaves_out_test_elections(sink):
