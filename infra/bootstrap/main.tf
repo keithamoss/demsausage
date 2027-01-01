@@ -1,11 +1,6 @@
 locals {
   repo = "keithamoss/demsausage"
 
-  # Every bucket holding logs with visitor IPs (CloudTrail, Logpush, CloudFront
-  # standard logs) is named with this prefix, so the plan role's deny covers
-  # buckets that infra/account and the env roots create later (round 158).
-  log_bucket_prefix = "demsausage-logs-"
-
   allowed_regions = ["ap-southeast-2", "us-east-1"]
 }
 
@@ -114,12 +109,14 @@ data "aws_iam_policy_document" "plan" {
     resources = ["arn:aws:s3:::${var.state_bucket}/*.tflock"]
   }
 
-  # Round 158: PR plans must never read access logs, which hold visitor IPs.
+  # ReadOnlyAccess can read every file in every bucket. Plans only need the
+  # Terraform state, so nothing else can be read: not the logs, which hold
+  # visitor IPs (round 158), nor any other bucket in the account.
   statement {
-    sid       = "DenyLogReads"
-    effect    = "Deny"
-    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
-    resources = ["arn:aws:s3:::${local.log_bucket_prefix}*/*"]
+    sid           = "DenyFilesOutsideState"
+    effect        = "Deny"
+    actions       = ["s3:GetObject", "s3:GetObjectVersion"]
+    not_resources = ["arn:aws:s3:::${var.state_bucket}/*"]
   }
 
   # CloudTrail's event history returns the same source IPs through the API.
