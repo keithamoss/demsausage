@@ -67,6 +67,10 @@ class LogParsingTests(unittest.TestCase):
             request_category("/victorian_election_2026"),
             "Victorian Election 2026",
         )
+        self.assertEqual(
+            request_category("/new_south_wales_election_2027/m/@-32.1,147.2,z6/"),
+            "New South Wales Election 2027",
+        )
         self.assertEqual(request_category("/election_guide"), "Other requests")
 
     def test_parse_access_line_preserves_records_with_unparsed_requests(self):
@@ -419,6 +423,106 @@ class LogParsingTests(unittest.TestCase):
             cache_path.write_text(json.dumps(cache), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "full generation"):
                 rerender_election_dashboard(election_dir, template)
+
+    def test_cloudflare_logs_count_each_visitor_request_once(self):
+        """Read Logpush files, keeping only visitors to the public site.
+
+        Returns:
+            None.
+        """
+        request = {
+            # 00:30 the next day in Perth.
+            "EdgeStartTimestamp": "2027-03-26T16:30:00Z",
+            "ClientIP": "203.0.113.7",
+            "ClientRequestHost": "democracysausage.org",
+            "ClientRequestMethod": "GET",
+            "ClientRequestURI": "/new_south_wales_election_2027?embed=1",
+            "ClientRequestReferer": "https://news.example.com/story",
+            "ClientRequestUserAgent": "TestAgent/1.0",
+            "ClientRequestSource": "eyeball",
+            "EdgeResponseStatus": 200,
+        }
+        search = "/api/0.1/polling_places/search/?search_term=x"
+        first_file = [
+            request,
+            {**request, "ClientRequestURI": search, "ClientRequestReferer": ""},
+            # The same search on its way to Django, and other skipped traffic.
+            {
+                **request,
+                "ClientRequestURI": search,
+                "ClientRequestHost": "backend.democracysausage.org",
+            },
+            {**request, "ClientRequestHost": "admin.democracysausage.org"},
+            {**request, "ClientRequestSource": "healthcheck"},
+        ]
+        second_file = [
+            {
+                **request,
+                "ClientRequestURI": "/data/elections.json",
+                "ClientRequestUserAgent": "",
+                "EdgeResponseStatus": 304,
+            },
+            # Outside the log window.
+            {**request, "EdgeStartTimestamp": "2027-03-20T00:00:00Z"},
+        ]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            election_dir = Path(temporary_directory) / "nsw-election-2027"
+            logs_dir = election_dir / "logs" / "cloudflare"
+            for day, name, lines in (
+                ("20270326", "a.log.gz", [json.dumps(r) for r in first_file]),
+                (
+                    "20270327",
+                    "b.log.gz",
+                    [json.dumps(r) for r in second_file] + ["not json"],
+                ),
+            ):
+                (logs_dir / day).mkdir(parents=True)
+                with gzip.open(logs_dir / day / name, "wt", encoding="utf-8") as log:
+                    log.write("\n".join(lines) + "\n")
+            (election_dir / "election.json").write_text(
+                '{"timezone": "Australia/Perth",'
+                ' "log_window": {"from": "2027-03-27", "to": "2027-03-28"}}',
+                encoding="utf-8",
+            )
+            template = Path(__file__).parent / "dashboard_template.html"
+
+            _, export_path, data = generate_election_dashboard(
+                election_dir, template
+            )
+            with gzip.open(export_path, "rt", encoding="utf-8") as export:
+                rows = list(csv.DictReader(export))
+
+        self.assertEqual(data["days"], ["2027-03-27"])
+        self.assertEqual(data["daily"]["requests"], [3])
+        self.assertEqual(data["daily"]["embedded"], [1])
+        self.assertEqual(data["logs"]["access_parsed"], 3)
+        self.assertEqual(data["logs"]["access_malformed"], 1)
+        self.assertEqual(data["logs"]["access_out_of_window"], 1)
+        counts = {(row["dimension"], row["value"]): row["count"] for row in rows}
+        self.assertEqual(counts["request_categories", "API requests"], "1")
+        self.assertEqual(counts["request_categories", "Published data"], "1")
+        self.assertEqual(counts["referrer_domains", "No referrer"], "1")
+        self.assertEqual(counts["user_agents", "No user agent"], "1")
+        self.assertEqual(counts["status_codes", "304"], "1")
+
+    def test_empty_or_damaged_cloudflare_logs_are_reported(self):
+        """Stop with a clear error rather than report partial totals.
+
+        Returns:
+            None.
+        """
+        template = Path(__file__).parent / "dashboard_template.html"
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            election_dir = Path(temporary_directory) / "nsw-election-2027"
+            logs_dir = election_dir / "logs" / "cloudflare"
+            logs_dir.mkdir(parents=True)
+            with self.assertRaisesRegex(FileNotFoundError, "No Cloudflare log files"):
+                generate_election_dashboard(election_dir, template)
+
+            cut_short = gzip.compress(b"{}\n" * 1000)[:-12]
+            (logs_dir / "a.log.gz").write_bytes(cut_short)
+            with self.assertRaisesRegex(ValueError, "a.log.gz"):
+                generate_election_dashboard(election_dir, template)
 
     def test_election_window_excludes_out_of_range_lines(self):
         """Drop log lines outside election.json's window, inclusively.

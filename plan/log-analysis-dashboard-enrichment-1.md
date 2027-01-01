@@ -146,7 +146,9 @@ Independent of each other; all consume data already in the cache.
 
 # Phase 5 — GeoIP / ASN enrichment (full regen; optional dependency)
 
-Blocked on Decision 2.
+Blocked on Decision 2. Only needed for elections before the 2027
+switchover: Cloudflare's logs already carry each client's country
+(`ClientCountry`) and network number (`ClientASN`).
 
 - [ ] Optional lookup layer: if `log_analysis/geoip/GeoLite2-ASN.mmdb` and
       `GeoLite2-Country.mmdb` exist and `maxminddb` imports, resolve each

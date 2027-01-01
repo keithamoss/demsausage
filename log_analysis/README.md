@@ -15,7 +15,9 @@ log_analysis/
     └── <election-slug>/
         ├── election.json      (optional election date + log window, see below)
         ├── logs/
-        │   └── nginx/
+        │   ├── cloudflare/    (after the 2027 switchover)
+        │   │   └── 20270327/*.log.gz
+        │   └── nginx/         (elections before that)
         │       ├── access.log
         │       └── error.log  (optional)
         ├── legacy/            (preserved outputs from the old scripts)
@@ -30,7 +32,7 @@ From the repository root, run:
 python log_analysis/generate_dashboard.py
 ```
 
-The command scans every election folder, parses its Nginx logs, and writes a
+The command scans every election folder, parses its access logs, and writes a
 self-contained `dashboard.html` and a compressed full-data CSV export into that
 election folder. Open the HTML directly in a browser; no server or internet
 connection is required.
@@ -82,18 +84,27 @@ Access records with an empty or single-token request field are retained as
 contribute to totals, but their request text is not treated as a URL or
 classified as embedded traffic.
 
-New election folders must use `logs/nginx/access.log`; `error.log` is optional.
-The dashboard parses only those Nginx logs; archived Django and Gunicorn service
-logs are not included.
+Once the public site moved to CloudFront, its traffic no longer reaches Nginx,
+so the dashboard reads the logs Cloudflare writes to S3 instead. An election
+folder with `logs/cloudflare/` uses those; otherwise it needs
+`logs/nginx/access.log`. `logs/nginx/error.log` is optional either way. Django
+and Gunicorn service logs are not included.
 All files under `elections/` are excluded from Git.
 
-To add a new election (for example the Victorian election 2026):
+To add a new election (for example NSW 2027), copy the days you want (folders
+are named by UTC date), then run the dashboard:
 
 ```sh
-mkdir -p log_analysis/elections/victorian-election-2026/logs/nginx
-# copy access.log (and error.log if available) into that folder, then:
-python log_analysis/generate_dashboard.py --election victorian-election-2026
+aws s3 sync s3://<log bucket>/http_requests/ \
+  log_analysis/elections/nsw-election-2027/logs/cloudflare/ \
+  --exclude "*" --include "202702*" --include "202703*"
+python log_analysis/generate_dashboard.py --election nsw-election-2027
 ```
+
+Cloudflare logs every hostname, so only visitors' requests to
+`democracysausage.org` and `www.` are counted. They include requests answered
+from Cloudflare's cache, which Nginx never saw, so request totals are not
+comparable with elections before the switchover.
 
 Each election gets its own `dashboard.html`, data cache, and CSV export in its
 folder. `--election` limits a run to one folder so adding a new election never

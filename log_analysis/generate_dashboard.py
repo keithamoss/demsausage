@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate self-contained, local dashboards for election Nginx logs."""
+"""Generate self-contained, local dashboards for election access logs."""
 
 from __future__ import annotations
 
@@ -12,7 +12,9 @@ import json
 import os
 import re
 import sys
+import zlib
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from multiprocessing import Pool
@@ -23,6 +25,8 @@ from zoneinfo import ZoneInfo
 LOGS_DIRECTORY = Path("logs/nginx")
 ACCESS_LOG_NAME = "access.log"
 ERROR_LOG_NAME = "error.log"
+# Cloudflare Logpush files (gzipped NDJSON), copied from the S3 log bucket.
+CLOUDFLARE_LOGS_DIRECTORY = Path("logs/cloudflare")
 OUTPUT_NAME = "dashboard.html"
 EXPORT_NAME = "dashboard-data.csv.gz"
 DATA_CACHE_NAME = "dashboard-data.json"
@@ -53,8 +57,8 @@ ERROR_LOG_PATTERN = re.compile(
 IPV4_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b")
 IPV6_PATTERN = re.compile(r"(?<![\w])(?:[0-9a-f]{0,4}:){2,}[0-9a-f:]+", re.I)
 # Election map pages for any election, e.g. /federal_election_2025 or
-# /victorian_election_2026, optionally followed by a sub-path.
-ELECTION_PATH_PATTERN = re.compile(r"^/([a-z]+_election_\d{4})(?:/|$)")
+# /new_south_wales_election_2027, optionally followed by a sub-path.
+ELECTION_PATH_PATTERN = re.compile(r"^/([a-z]+(?:_[a-z]+)*_election_\d{4})(?:/|$)")
 DIMENSION_NAMES = (
     "request_urls",
     "request_categories",
@@ -200,6 +204,8 @@ def request_category(target: str) -> str:
         return "Images and icons"
     if "/api/0.1/" in lower_path:
         return "API requests"
+    if lower_path.startswith("/data/"):
+        return "Published data"
     election_match = ELECTION_PATH_PATTERN.match(lower_path)
     if election_match:
         # One category per election's map pages, titled from the path:
@@ -421,29 +427,20 @@ def parse_error_line(
     return error_day.isoformat(), level, error_signature(match["message"])
 
 
-def _read_access_chunk(
-    args: tuple[str, int, int, tuple[str, str] | None, str | None],
+def _count_records(
+    records: Iterable[dict[str, str] | None], window: tuple[str, str] | None
 ) -> dict:
-    """Count one byte range of an access log; the parallel worker body.
-
-    A line belongs to the chunk containing its first byte: the worker skips
-    a leading partial line (unless the range starts at a line boundary) and
-    stops before any line that starts at or beyond the range's end, so every
-    log line is counted exactly once across all chunks.
+    """Group parsed requests by day and dimension.
 
     Args:
-        args: The log path (as a string, for pickling), the start and end
-            byte offsets of this worker's range, an optional inclusive
-            ``(from, to)`` ISO date window (dated lines outside it are
-            excluded and tallied separately), and an optional IANA timezone
-            name for election-local day bucketing.
+        records: Parsed requests, with ``None`` for each malformed line.
+        window: Optional inclusive ``(from, to)`` ISO date window; requests
+            dated outside it are excluded and tallied separately.
 
     Returns:
-        Partial daily totals, per-dimension counts, and parse statistics for
-        the range, ready to be merged by read_access_log().
+        Partial daily totals, per-dimension counts, and parse statistics,
+        ready to be merged by _merge_counts().
     """
-    path_string, start, end, window, tz_name = args
-    tz = ZoneInfo(tz_name) if tz_name else None
     requests_by_day: Counter[str] = Counter()
     embedded_by_day: Counter[str] = Counter()
     dimension_counts: dict[str, Counter[tuple[str, str]]] = {
@@ -469,55 +466,37 @@ def _read_access_chunk(
     count_user_agents = dimension_counts["user_agents"]
     count_embedded_domains = dimension_counts["embedded_referrer_domains"]
 
-    with open(path_string, "rb") as access_log:
-        if start > 0:
-            # Skip the partial line owned by the previous chunk, unless the
-            # range happens to begin exactly at a line start.
-            access_log.seek(start - 1)
-            if access_log.read(1) != b"\n":
-                access_log.readline()
+    for record in records:
+        if record is None:
+            malformed_lines += 1
+            continue
 
-        while True:
-            line_start = access_log.tell()
-            if line_start >= end:
-                break
-            raw_line = access_log.readline()
-            if not raw_line:
-                break
+        day = record["date"]
+        if window_from is not None and not (window_from <= day <= window_to):
+            out_of_window_lines += 1
+            continue
+        target = record["target"]
+        domain = collapsed_referrer_domain(record["referrer"])
+        category = request_category(target)
+        embedded = category == "Embedded requests"
+        requests_by_day[day] += 1
+        parsed_lines += 1
 
-            record = parse_access_line(
-                raw_line.decode("utf-8", "replace"), tz, tz_name or ""
-            )
-            if record is None:
-                malformed_lines += 1
-                continue
+        if embedded:
+            embedded_by_day[day] += 1
+            count_embedded_domains[(day, domain)] += 1
 
-            day = record["date"]
-            if window_from is not None and not (window_from <= day <= window_to):
-                out_of_window_lines += 1
-                continue
-            target = record["target"]
-            domain = collapsed_referrer_domain(record["referrer"])
-            category = request_category(target)
-            embedded = category == "Embedded requests"
-            requests_by_day[day] += 1
-            parsed_lines += 1
-
-            if embedded:
-                embedded_by_day[day] += 1
-                count_embedded_domains[(day, domain)] += 1
-
-            count_urls[(day, target)] += 1
-            count_categories[(day, category)] += 1
-            count_referrer_domains[(day, domain)] += 1
-            count_referrer_urls[(day, record["referrer"] or "No referrer")] += 1
-            count_client_ips[(day, record["ip"])] += 1
-            count_client_networks[(day, client_network(record["ip"]))] += 1
-            count_statuses[(day, record["status"])] += 1
-            user_agent = record["user_agent"]
-            count_user_agents[
-                (day, user_agent if user_agent != "-" else "No user agent")
-            ] += 1
+        count_urls[(day, target)] += 1
+        count_categories[(day, category)] += 1
+        count_referrer_domains[(day, domain)] += 1
+        count_referrer_urls[(day, record["referrer"] or "No referrer")] += 1
+        count_client_ips[(day, record["ip"])] += 1
+        count_client_networks[(day, client_network(record["ip"]))] += 1
+        count_statuses[(day, record["status"])] += 1
+        user_agent = record["user_agent"]
+        count_user_agents[
+            (day, user_agent if user_agent != "-" else "No user agent")
+        ] += 1
 
     return {
         "requests_by_day": requests_by_day,
@@ -529,9 +508,177 @@ def _read_access_chunk(
     }
 
 
+def parse_cloudflare_line(
+    line: str, tz: ZoneInfo | None = None
+) -> dict[str, str] | None:
+    """Parse one Cloudflare Logpush request (RFC 3339 timestamps).
+
+    Args:
+        line: One JSON object from the http_requests dataset.
+        tz: Optional timezone to bucket the request's date in; without it
+            the date is UTC, as logged.
+
+    Returns:
+        The same fields as :func:`parse_access_line` plus the request's
+        ``host`` and ``source``, or ``None`` if the line isn't a valid
+        request.
+    """
+    try:
+        request = json.loads(line)
+        # Python 3.10 can't read a trailing "Z".
+        moment = datetime.fromisoformat(
+            request["EdgeStartTimestamp"].replace("Z", "+00:00")
+        )
+        return {
+            "date": (moment.astimezone(tz) if tz else moment).date().isoformat(),
+            "ip": request["ClientIP"],
+            "method": request["ClientRequestMethod"],
+            "target": request["ClientRequestURI"] or UNPARSED_REQUEST_TARGET,
+            "status": str(request["EdgeResponseStatus"]),
+            "referrer": request["ClientRequestReferer"] or "-",
+            "user_agent": request["ClientRequestUserAgent"] or "-",
+            "host": request["ClientRequestHost"].casefold(),
+            "source": request["ClientRequestSource"],
+        }
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _read_cloudflare_file(
+    args: tuple[str, tuple[str, str] | None, str | None],
+) -> dict:
+    """Count one Cloudflare Logpush file; the parallel worker body.
+
+    Logpush covers every hostname in the zone, and a booth search appears
+    twice: on the public site, then on ``backend.``. Only visitors' requests
+    to the public site are counted, so each appears once.
+
+    Args:
+        args: The file path, the optional inclusive ``(from, to)`` ISO date
+            window, and the optional IANA timezone name.
+
+    Returns:
+        Partial counts, as returned by :func:`_count_records`.
+    """
+    path_string, window, tz_name = args
+    tz = ZoneInfo(tz_name) if tz_name else None
+
+    def records() -> Iterator[dict[str, str] | None]:
+        with gzip.open(path_string, "rt", encoding="utf-8", errors="replace") as log:
+            for line in log:
+                record = parse_cloudflare_line(line, tz)
+                if record is None or (
+                    record["source"] == "eyeball"
+                    and record["host"] in {OWN_SITE_DOMAIN, "www." + OWN_SITE_DOMAIN}
+                ):
+                    yield record
+
+    try:
+        return _count_records(records(), window)
+    except (EOFError, OSError, zlib.error) as error:
+        raise ValueError(f"Could not read {path_string}: {error}") from error
+
+
+def _read_access_chunk(
+    args: tuple[str, int, int, tuple[str, str] | None, str | None],
+) -> dict:
+    """Count one byte range of an access log; the parallel worker body.
+
+    A line belongs to the chunk containing its first byte: the worker skips
+    a leading partial line (unless the range starts at a line boundary) and
+    stops before any line that starts at or beyond the range's end, so every
+    log line is counted exactly once across all chunks.
+
+    Args:
+        args: The log path (as a string, for pickling), the start and end
+            byte offsets of this worker's range, an optional inclusive
+            ``(from, to)`` ISO date window (dated lines outside it are
+            excluded and tallied separately), and an optional IANA timezone
+            name for election-local day bucketing.
+
+    Returns:
+        Partial daily totals, per-dimension counts, and parse statistics for
+        the range, ready to be merged by _merge_counts().
+    """
+    path_string, start, end, window, tz_name = args
+    tz = ZoneInfo(tz_name) if tz_name else None
+
+    def records() -> Iterator[dict[str, str] | None]:
+        with open(path_string, "rb") as access_log:
+            if start > 0:
+                # Skip the partial line owned by the previous chunk, unless the
+                # range happens to begin exactly at a line start.
+                access_log.seek(start - 1)
+                if access_log.read(1) != b"\n":
+                    access_log.readline()
+
+            while True:
+                line_start = access_log.tell()
+                if line_start >= end:
+                    break
+                raw_line = access_log.readline()
+                if not raw_line:
+                    break
+
+                yield parse_access_line(
+                    raw_line.decode("utf-8", "replace"), tz, tz_name or ""
+                )
+
+    return _count_records(records(), window)
+
+
 # Logs smaller than this are parsed in-process; the pool start-up and result
 # pickling would cost more than the parallelism saves.
 PARALLEL_PARSE_THRESHOLD = 8 * 1024 * 1024
+
+
+def _merge_counts(partials: Iterable[dict]) -> dict:
+    """Merge the workers' partial counts into one result.
+
+    Args:
+        partials: At least one result of :func:`_count_records`.
+
+    Returns:
+        The combined counts, in the same shape.
+    """
+    partials = iter(partials)
+    result = next(partials)
+    for partial in partials:
+        result["requests_by_day"].update(partial["requests_by_day"])
+        result["embedded_by_day"].update(partial["embedded_by_day"])
+        for name, counts in partial["dimension_counts"].items():
+            result["dimension_counts"][name].update(counts)
+        result["parsed_lines"] += partial["parsed_lines"]
+        result["malformed_lines"] += partial["malformed_lines"]
+        result["out_of_window_lines"] += partial["out_of_window_lines"]
+    return result
+
+
+def read_cloudflare_logs(
+    directory: Path,
+    window: tuple[str, str] | None = None,
+    tz_name: str | None = None,
+) -> dict:
+    """Count every Cloudflare Logpush file below a folder.
+
+    Args:
+        directory: The folder of ``.gz`` files, in any sub-folders.
+        window: Optional inclusive ``(from, to)`` ISO date window.
+        tz_name: Optional IANA timezone used to group and filter dates.
+
+    Returns:
+        The same counts as :func:`read_access_log`.
+    """
+    files = [(str(path), window, tz_name) for path in sorted(directory.rglob("*.gz"))]
+    if not files:
+        raise FileNotFoundError(f"No Cloudflare log files (.gz) found in {directory}")
+    with Pool(min(os.cpu_count() or 1, 8, len(files))) as pool:
+        result = _merge_counts(
+            pool.imap_unordered(_read_cloudflare_file, files, chunksize=8)
+        )
+    if result["parsed_lines"] == 0:
+        raise ValueError(f"No valid Cloudflare log entries found in {directory}")
+    return result
 
 
 def read_access_log(
@@ -572,18 +719,7 @@ def read_access_log(
         ]
 
         with Pool(workers) as pool:
-            result = None
-            for partial in pool.imap_unordered(_read_access_chunk, ranges):
-                if result is None:
-                    result = partial
-                    continue
-                result["requests_by_day"].update(partial["requests_by_day"])
-                result["embedded_by_day"].update(partial["embedded_by_day"])
-                for name, counts in partial["dimension_counts"].items():
-                    result["dimension_counts"][name].update(counts)
-                result["parsed_lines"] += partial["parsed_lines"]
-                result["malformed_lines"] += partial["malformed_lines"]
-                result["out_of_window_lines"] += partial["out_of_window_lines"]
+            result = _merge_counts(pool.imap_unordered(_read_access_chunk, ranges))
 
     if result["parsed_lines"] == 0:
         raise ValueError(f"No valid access-log entries found in {path}")
@@ -1019,7 +1155,8 @@ def generate_election_dashboard(
     filtering the log window.
 
     Args:
-        election_dir: The election folder containing ``logs/nginx``.
+        election_dir: The election folder containing ``logs/cloudflare``, or
+            ``logs/nginx`` for elections before the site moved off Nginx.
         template_path: The tracked HTML template to use.
 
     Returns:
@@ -1029,15 +1166,19 @@ def generate_election_dashboard(
     """
     access_path = election_dir / LOGS_DIRECTORY / ACCESS_LOG_NAME
     error_path = election_dir / LOGS_DIRECTORY / ERROR_LOG_NAME
-    if not access_path.is_file():
+    cloudflare_dir = election_dir / CLOUDFLARE_LOGS_DIRECTORY
+    if not cloudflare_dir.is_dir() and not access_path.is_file():
         raise FileNotFoundError(
-            f"Missing required Nginx access log: {access_path}"
+            f"Missing access logs: expected {cloudflare_dir} or {access_path}"
         )
 
     metadata = load_election_metadata(election_dir)
     window = metadata["log_window"] if metadata else None
     tz_name = metadata["timezone"] if metadata else None
-    access = read_access_log(access_path, window, tz_name)
+    if cloudflare_dir.is_dir():
+        access = read_cloudflare_logs(cloudflare_dir, window, tz_name)
+    else:
+        access = read_access_log(access_path, window, tz_name)
     errors = read_error_log(
         error_path if error_path.is_file() else None, window, tz_name
     )
@@ -1137,7 +1278,7 @@ def main() -> int:
         Zero after successful generation; errors are reported to stderr.
     """
     parser = argparse.ArgumentParser(
-        description="Build self-contained dashboards from local election Nginx logs."
+        description="Build self-contained dashboards from local election access logs."
     )
     parser.add_argument(
         "--elections-dir",

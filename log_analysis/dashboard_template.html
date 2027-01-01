@@ -740,7 +740,7 @@
             <p class="privacy-note alert alert-info">
               This offline report and its full-data export contain logged client IPs
               and referrer URLs. Keep both generated files private. Client IPs are
-              taken from Nginx <code>$remote_addr</code>. For groups beyond the top
+              as logged by Cloudflare or Nginx. For groups beyond the top
               1,000 values in a table, download the
               <a href="dashboard-data.csv.gz" download>full grouped-data CSV export</a>.
             </p>
@@ -795,7 +795,7 @@
               <figure>
                 <div class="chart-scroll">
                   <svg id="request-chart" viewBox="0 0 960 260" role="img" aria-labelledby="chart-title chart-description">
-                    <title id="chart-title">Daily Nginx requests</title>
+                    <title id="chart-title">Daily requests</title>
                     <desc id="chart-description">A line chart of daily access-log request counts.</desc>
                     <g id="chart-grid"></g>
                     <g id="chart-scale"></g>
@@ -875,6 +875,7 @@
           "JavaScript and CSS": "Paths ending in .js or .css.",
           "Images and icons": "Paths ending in .png, .jpg, .jpeg, .gif, .webp, .svg, or .ico.",
           "API requests": "Paths containing /api/0.1/.",
+          "Published data": "Paths starting with /data/: the published files the site loads.",
           "Site root": "Exactly / or /index.html.",
           "Infrastructure files": "manifest.json, robots.txt, or sitemap.xml at the site root.",
           "Other requests": "Anything that matches none of the other rules.",
@@ -883,7 +884,7 @@
           // Election map categories are titled from their path, so the note
           // is derived rather than listed: "Victorian Election 2026" maps to
           // paths starting with /victorian_election_2026.
-          if (/^[A-Z][a-z]+ Election \d{4}$/.test(value)) {
+          if (/^[A-Z][a-z]+( [A-Z][a-z]+)* Election \d{4}$/.test(value)) {
             return "Paths starting with /" + value.toLocaleLowerCase().replaceAll(" ", "_")
               + " (that election's map pages).";
           }
@@ -1158,7 +1159,7 @@
       }
 
       /** Bucket an HTTP status code into its standard response class.
-       * @param {string} value - The status code logged by Nginx, e.g. "404".
+       * @param {string} value - The logged status code, e.g. "404".
        * @returns {string} A broad category such as "4xx Client error", or
        *   "Non-standard" for values outside the defined ranges.
        */
