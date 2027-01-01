@@ -48,6 +48,7 @@ from demsausage.app.sausage.polling_places import (
     find_by_stall,
     get_active_polling_place_queryset,
 )
+from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.app.schemas import noms_schema
 from demsausage.app.serializers import (
     PollingPlaceFacilityTypeSerializer,
@@ -60,7 +61,6 @@ from demsausage.app.serializers import (
     PollingPlacesSerializerForLookup,
     StallsSerializer,
 )
-from demsausage.rq.jobs import task_regenerate_cached_election_data
 from demsausage.util import (
     add_datetime_to_filename,
     get_env,
@@ -518,9 +518,7 @@ class PollingPlacesGeoJSONViewSet(mixins.ListModelMixin, viewsets.GenericViewSet
                 cache_key_default_map_png = get_default_election_map_png_cache_key()
                 cache.delete(cache_key_default_map_png)
 
-            task_regenerate_cached_election_data.delay(
-                election_id=request.data["election_id"]
-            )
+            queue_election_publish(request.data["election_id"])
 
             return Response({})
         else:
