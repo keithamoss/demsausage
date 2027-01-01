@@ -21,6 +21,8 @@ Django (from `django/`, with the dev stack running, see `.github/instructions/te
 - tests: `python -m pytest tests/ --tb=short -q` (add `-m slow` for the slow loader tests)
 - lint and format: `ruff check .` and `ruff format --check .`
 - migrations: `python manage.py makemigrations --check --dry-run`
+- synthetic data (A21; never real data): on a freshly migrated database, `python manage.py loaddata synthetic_small` (3 elections, 440 booths: tests, golden files, agents) or `synthetic_federal` (one federal-size election, about 7,000 booths: dev and load tests; takes a minute). Both are committed in `demsausage/app/fixtures/`.
+- regenerating them, only when the schema or the generator changes: on an empty migrated database, `python manage.py generate_synthetic_data --small` (or `--positions <map file or AEC CSV>` for the federal size), then `python manage.py dumpdata app auth.user --indent 1 -o demsausage/app/fixtures/synthetic_small.json` (or `-o demsausage/app/fixtures/synthetic_federal.json.gz`, without `--indent`). `--seed` changes the data; the same seed gives the same data.
 
 Public site (from `public-redesign/`): `pnpm install`, `pnpm biome check`, `pnpm tsc --noEmit`, `pnpm build`.
 
