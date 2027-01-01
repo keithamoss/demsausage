@@ -176,11 +176,11 @@ def diff_compat_copies(sink: Sink) -> dict:
     same request (A27), so the switchover can check them against Django.
 
     Each live response is put through the differences documented in
-    build_compat_copies() (booths in id order, no `stall_source`, no test
+    build_compat_copies() (booths in id order, no test
     elections in `elections/public/`, `elections/upcoming/`'s date bounds),
     rendered as the copy was (_api_json_bytes()) and compared byte for byte.
 
-    Public, non-test elections are compared on their map, export and stats
+    Public, non-test elections are compared on their map and stats
     copies; any of those copies left for a hidden, test or deleted election
     is reported as unexpected. Map images aren't compared: the views render
     them on request.
@@ -242,27 +242,20 @@ def _difference(key: str, live: bytes | None, published: bytes | None) -> dict |
 
 def _election_checks(election: Elections, sink: Sink):
     """
-    Yield (key, expected body, published body) for an election's map, export and stats copies.
+    Yield (key, expected body, published body) for an election's map and stats copies.
 
     A hidden or test election should have none, so each is expected to be None.
     """
     map_key = publish_keys.COMPAT_MAP.format(election_id=election.id)
-    export_key = publish_keys.COMPAT_EXPORT.format(election_id=election.id)
     stats_key = publish_keys.COMPAT_STATS.format(election_id=election.id)
     if election.is_hidden or election.is_test:
-        for key in (map_key, export_key, stats_key):
+        for key in (map_key, stats_key):
             yield key, None, sink.get(key)
         return
 
     geojson = _live_json(f"/api/0.1/map/?election_id={election.id}")
     geojson["features"].sort(key=lambda feature: feature["id"])
     yield map_key, _api_json_bytes(geojson), sink.get(map_key)
-
-    rows = _live_json(f"/api/0.1/export/?election_id={election.id}")
-    rows.sort(key=lambda row: row["id"])
-    for row in rows:
-        row.pop("stall_source", None)
-    yield export_key, _api_json_bytes(rows), sink.get(export_key)
 
     # The stats view's response is copied as it is; a 404 means no copy,
     # and so does a stats error (the view's 500): the publish then writes
@@ -285,7 +278,6 @@ def _deleted_election_checks(sink: Sink):
     election_ids = set(Elections.objects.values_list("id", flat=True))
     templates = (
         publish_keys.COMPAT_MAP,
-        publish_keys.COMPAT_EXPORT,
         publish_keys.COMPAT_STATS,
     )
     patterns = [
