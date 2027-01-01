@@ -15,12 +15,7 @@ export interface IPollingPlaceStall {
 	name: string;
 	description: string;
 	opening_hours: string;
-	favourited: boolean;
 	website: string;
-	extra_info: string;
-	first_report: string | null; // Datetime
-	latest_report: string | null; // Datetime
-	source: string;
 }
 
 export type IPollingPlaceStallGeoJSON = Omit<IPollingPlaceStall, 'noms'> & {
@@ -47,26 +42,22 @@ export interface IGeoJSON {
 	coordinates: [number, number];
 }
 
+// A booth's card: its id from the points file and the fields from its card file (B4, doc 15 §4.1).
 export interface IPollingPlace {
 	id: number;
 	name: string;
 	geom: IGeoJSON;
-	facility_type: string | null;
 	booth_info: string;
 	wheelchair_access: PollingPlaceWheelchairAccess;
 	wheelchair_access_description: string;
 	entrance_desc: string;
-	opening_hours: string;
 	premises: string;
 	address: string;
 	divisions: string[];
 	state: string;
 	chance_of_sausage: PollingPlaceChanceOfSausage | null;
 	stall: IPollingPlaceStall | null;
-	extras: {
-		[key: string]: string;
-	};
-	has_approved_subs: boolean; // @TOOD This is ONLY available if retrieved from /polling_places/lookup/ at the moment, it's also buggy (see notes in serializers.py)
+	has_approved_subs: boolean;
 }
 
 export interface IPollingPlaceStubForStalls {
