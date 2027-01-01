@@ -8,7 +8,7 @@ temporary folder.
 
 import io
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import boto3
@@ -168,11 +168,14 @@ def test_change_committed_during_a_publish_is_left_for_the_next_job(
             set_versions(NSW, 4)
             super().put(key, *args, **kwargs)
 
-    set_versions(NSW, 3)
+    an_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+    set_versions(NSW, 3, data_changed_at=an_hour_ago)
     publish_election(NSW, sink=ChangeDuringPublishSink(str(tmp_path)), now=NOW)
 
     election = Elections.objects.get(id=NSW)
     assert (election.published_version, election.data_version) == (3, 4)
+    # The change from an hour ago is published, so the lag starts again.
+    assert election.data_changed_at > an_hour_ago
 
 
 def test_hidden_and_test_elections_are_left_out(synthetic_small, sink):
@@ -330,6 +333,29 @@ def test_s3_sink_sends_headers_lists_folders_and_treats_missing_keys_as_none():
             "v2-20270115000000",
             "v3-20270116093012",
         ]
+
+
+def test_s3_sink_deletes_a_folder_in_batches():
+    with patch("demsausage.app.sausage.publishing.boto3.client") as client:
+        sink = S3Sink("data-bucket")
+    keys = [f"data/1/v3-20270116093012/cards/{i:04}.json" for i in range(1001)]
+    client().get_paginator().paginate.return_value = [
+        {"Contents": [{"Key": key} for key in keys]}
+    ]
+    client().delete_objects.return_value = {}
+
+    sink.delete_folder("data/1/v3-20270116093012/")
+
+    batches = [
+        [item["Key"] for item in call.kwargs["Delete"]["Objects"]]
+        for call in client().delete_objects.call_args_list
+    ]
+    assert [len(batch) for batch in batches] == [1000, 1]
+    assert sum(batches, []) == keys
+
+    client().delete_objects.return_value = {"Errors": [{"Key": keys[0]}]}
+    with pytest.raises(OSError):
+        sink.delete_folder("data/1/v3-20270116093012/")
 
 
 # The job, the signal and the republish controls
