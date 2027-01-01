@@ -113,10 +113,10 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
     assert election.last_publish_error == ""
     assert record["version"] == 3
     # The points file, 3 card files for 300 booths, the map image's fallback
-    # card and current copy (NSW is primary), the two lists, and the map,
-    # export and two election list compat copies.
+    # card and current copy (NSW is primary), the two lists, and the map
+    # and two election list compat copies.
     assert record["booths"] == 300
-    assert record["files_written"] == 12
+    assert record["files_written"] == 11
     assert set(record["timings"]) == {
         "query",
         "build",
@@ -268,7 +268,6 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
         ("data/upcoming_elections.json", "application/json", CACHE_SHORT, None),
         ("data/elections.json", "application/json", CACHE_SHORT, None),
         ("api/0.1/map/1.json", "application/json", CACHE_SHORT, None),
-        ("api/0.1/export/1.json", "application/json", CACHE_SHORT, None),
         ("api/0.1/elections/public.json", "application/json", CACHE_SHORT, None),
         ("api/0.1/elections/upcoming.json", "application/json", CACHE_SHORT, None),
     ]

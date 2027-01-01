@@ -17,7 +17,7 @@ from django.utils import timezone as django_timezone
 from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient
 
-from demsausage.app.models import Elections, PollingPlaceNoms
+from demsausage.app.models import Elections
 from demsausage.app.sausage.publishing import LocalFolderSink, publish_election
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -62,26 +62,6 @@ def test_map_copy_matches_the_live_view(sink, election_id):
     expected["features"].sort(key=lambda feature: feature["id"])
 
     assert sink.get(f"api/0.1/map/{election_id}.json") == render(expected)
-
-
-@pytest.mark.parametrize("election_id", [NSW, FEDERAL])
-def test_export_copy_matches_the_live_view_without_source(sink, election_id):
-    # A stall with a source: it must not reach the public copy (round 54).
-    PollingPlaceNoms.objects.filter(
-        polling_place__election_id=election_id, deleted=False
-    ).update(source="someone@example.com")
-    publish(sink, election_id)
-
-    expected = sorted(
-        live(f"/api/0.1/export/?election_id={election_id}"), key=lambda r: r["id"]
-    )
-    for row in expected:
-        row.pop("stall_source", None)
-    copy = sink.get(f"api/0.1/export/{election_id}.json")
-
-    assert copy == render(expected)
-    assert b"someone@example.com" not in copy
-    assert any("stall_noms_bbq" in row for row in expected)
 
 
 def test_elections_public_copy_leaves_out_test_elections(sink):
