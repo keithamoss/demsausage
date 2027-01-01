@@ -153,6 +153,26 @@ def test_hiding_an_election_drops_it_from_the_election_copies(sink):
     assert sink.get("api/0.1/map/1.json") is None
 
 
+def test_killed_worker_after_the_flip_is_retried_in_full(sink, tmp_path):
+    class Killed(BaseException):
+        """Like a kill signal, `except Exception` never sees it."""
+
+    class KilledDuringCompatSink(LocalFolderSink):
+        def put(self, key, *args, **kwargs):
+            if key.startswith("api/"):
+                raise Killed
+            super().put(key, *args, **kwargs)
+
+    with pytest.raises(Killed):
+        publish(KilledDuringCompatSink(str(tmp_path)), FEDERAL)
+    assert Elections.objects.get(id=FEDERAL).published_version == 3
+
+    later = NOW + timedelta(minutes=1)
+    assert publish_election(FEDERAL, sink=sink, now=later) is not None
+    assert sink.get("api/0.1/map/2.json") is not None
+    assert Elections.objects.get(id=FEDERAL).last_publish_error == ""
+
+
 def test_failure_after_the_flip_is_retried_in_full(sink, tmp_path):
     class CompatFailsSink(LocalFolderSink):
         def put(self, key, *args, **kwargs):

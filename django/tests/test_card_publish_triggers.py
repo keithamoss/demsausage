@@ -116,6 +116,31 @@ def test_moving_a_stall_to_another_election_queues_both(synthetic_small, delay):
     assert queued == {old_election_id, other.election_id}
 
 
+def test_the_booths_election_is_published_not_the_stalls(synthetic_small, delay):
+    """An admin can link a stall to a booth in another election."""
+    stall = Stalls.objects.filter(
+        status=StallStatus.PENDING, polling_place__isnull=False
+    ).first()
+    other = (
+        PollingPlaces.objects.filter(status="Active")
+        .exclude(election_id=stall.election_id)
+        .first()
+    )
+
+    stall.polling_place = other
+    stall.save()
+    delay.assert_any_call(election_id=other.election_id)
+
+    delay.reset_mock()
+    stall.status = StallStatus.APPROVED
+    stall.save()
+    delay.assert_called_once_with(election_id=other.election_id)
+
+    delay.reset_mock()
+    stall.delete()
+    delay.assert_called_once_with(election_id=other.election_id)
+
+
 def test_stats_field_change_queues_a_publish(synthetic_small, delay):
     booth = PollingPlaces.objects.filter(status="Active").first()
     booth.extras = {"OrdVoteEst": 1234}
