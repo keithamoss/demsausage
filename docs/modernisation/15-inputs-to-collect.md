@@ -19,7 +19,8 @@ Everything the plan is waiting on from the maintainer, each listed once. [Doc 20
 | 11 | Microsoft (Azure AD) login counts | A19: fix or remove | Week of 7 Dec |
 | 12 | Federal loader run time | Lambda vs Fargate for the loader (post-NSW) | Week of 14 Dec |
 | 13 | Postgres TLS on production and the Pi | `DB_SSLMODE=require` (A18) | Before 18 Jan |
-| 14 | Push the ops dashboard branch | The dashboard design (doc 15 §10) | When there's a weekend |
+| 14 | Push the ops dashboard branch | The dashboard design (doc 15 §10) | ✅ pushed to `staging` 2026-12-31 |
+| 15 | Are Cloudflare's free managed rules on? | Protection from common attacks | Next time at the laptop |
 
 ---
 
@@ -187,3 +188,11 @@ A18 adds a `DB_SSLMODE` setting; it's set to `require` only once both databases 
 ## 14. Push the ops dashboard branch (rounds 96-97)
 
 The election-day dashboard script lives on a branch on your laptop. Push it when you have a weekend; Claude then reviews it against doc 15 and recommends the hosting and the NSW feed (doc 20 question 8).
+
+## 15. Are Cloudflare's free managed rules on?
+
+Cloudflare maintains these rules and turns them on by default on the Free plan. They block widely used attacks on every hostname, including `admin.` and `backend.`, which the AWS firewall doesn't see.
+
+Cloudflare dashboard → `democracysausage.org` → **Security** → **Settings**, and look for the managed rules (the menu names may have changed). Turn them on if they're off.
+
+**Send back:** on or off.
