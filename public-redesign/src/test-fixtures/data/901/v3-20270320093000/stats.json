@@ -1,0 +1,16 @@
+{
+	"state": {
+		"domain": "NSW",
+		"data": {
+			"all_booths": { "booth_count": 8 },
+			"all_booths_by_noms": {
+				"bbq": { "booth_count": 3 },
+				"cake": { "booth_count": 2 },
+				"coffee": { "booth_count": 1 },
+				"vego": { "booth_count": 1 },
+				"halal": { "booth_count": 1 },
+				"bacon_and_eggs": { "booth_count": 1 }
+			}
+		}
+	}
+}
