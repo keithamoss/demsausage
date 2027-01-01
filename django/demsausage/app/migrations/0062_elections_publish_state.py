@@ -9,6 +9,18 @@ def publish_existing_elections_once(apps, schema_editor):
     Elections.objects.update(data_version=1)
 
 
+# Django drops a new column's default once existing rows are filled in. Keeping
+# these in the database lets the previous release create elections too, if it's
+# put back on this schema (the switchover's rollback).
+COLUMN_DEFAULTS = {
+    "data_version": "0",
+    "last_publish_error": "''",
+    "map_image_failures": "0",
+    "map_image_key": "''",
+    "published_version": "0",
+}
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("app", "0061_alter_historicalmetapollingplaceslinks_type_and_more"),
@@ -49,6 +61,13 @@ class Migration(migrations.Migration):
             model_name="elections",
             name="published_version",
             field=models.IntegerField(default=0),
+        ),
+        migrations.RunSQL(
+            [
+                f"ALTER TABLE app_elections ALTER COLUMN {column} SET DEFAULT {default}"
+                for column, default in COLUMN_DEFAULTS.items()
+            ],
+            migrations.RunSQL.noop,
         ),
         migrations.RunPython(
             publish_existing_elections_once, migrations.RunPython.noop
