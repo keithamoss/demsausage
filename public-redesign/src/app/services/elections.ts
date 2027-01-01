@@ -46,7 +46,7 @@ export interface Election {
  * @param entry - One election from `elections.json`.
  * @returns The election, with `polling_day` as `election_day`.
  */
-export const toElection = ({ polling_day, published_at, map_image_url, ...entry }: PublishedElection): Election => ({
+const toElection = ({ polling_day, published_at, map_image_url, ...entry }: PublishedElection): Election => ({
 	...entry,
 	election_day: polling_day,
 	is_hidden: false,
