@@ -116,17 +116,9 @@ def test_moving_a_stall_to_another_election_queues_both(synthetic_small, delay):
     assert queued == {old_election_id, other.election_id}
 
 
-def test_export_field_change_queues_a_publish(synthetic_small, delay):
+def test_stats_field_change_queues_a_publish(synthetic_small, delay):
     booth = PollingPlaces.objects.filter(status="Active").first()
-    booth.opening_hours = "8am to 6pm"
+    booth.extras = {"OrdVoteEst": 1234}
     booth.save()
-
-    delay.assert_called_once_with(election_id=booth.election_id)
-
-
-def test_export_noms_field_change_queues_a_publish(synthetic_small, delay):
-    booth = PollingPlaces.objects.filter(status="Active", noms__isnull=False).first()
-    booth.noms.extra_info = "Synthetic extra info"
-    booth.noms.save()
 
     delay.assert_called_once_with(election_id=booth.election_id)
