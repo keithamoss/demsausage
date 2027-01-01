@@ -31,7 +31,7 @@ const WGS84_B = WGS84_A * (1 - WGS84_F);
  * @example
  * geodesicDistanceMetres(144.492503, -29.730164, 144.492503, -30.180764); // 49949.77...
  */
-export function geodesicDistanceMetres(lon1: number, lat1: number, lon2: number, lat2: number): number {
+function geodesicDistanceMetres(lon1: number, lat1: number, lon2: number, lat2: number): number {
 	const toRadians = Math.PI / 180;
 	const L = (lon2 - lon1) * toRadians;
 	const U1 = Math.atan((1 - WGS84_F) * Math.tan(lat1 * toRadians));
