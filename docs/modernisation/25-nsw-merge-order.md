@@ -6,7 +6,7 @@ Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was fold
 
 Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well. The same goes for #4733 in batch 9, #4672 (new tests) in batch 1, and #4653, #4674, #4671, #4675, #4706 and #4799 (new tests) and #4758 (now removes Microsoft login) in batch 2.
+- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well. The same goes for #4733 in batch 9, #4672 (new tests) in batch 1, and #4653, #4674, #4671, #4675, #4706 and #4799 (new tests) and #4758 (now removes Microsoft login) in batch 2; #4705, #4710, #4734, #4738, #4739, #4740 and #4744 (new tests) in batch 3; and #4709, #4735, #4743 and #4742 (new tests) in batch 4.
 - **`claude/nsw-merged-later-3`** adds #4797, #4800, #4801, #4802, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
 
 They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versions, which are out of date: don't use those.
@@ -53,7 +53,7 @@ They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versio
 
 ## At the rehearsal (4)
 
-1. **#4745**: Django stops serving the public reads, and the export endpoint goes.
+1. **#4745**: Django stops serving the public reads, and the export endpoint goes. It also closes the old polling place search until #4797, so merge these three together. On its own, five search tests fail.
 2. #4756: architecture docs. #4797 needs it.
 3. **#4797**: the old search keeps working for external API users, by name only.
 4. **#4752**: points `staging.` at CloudFront. Last, and timed.
