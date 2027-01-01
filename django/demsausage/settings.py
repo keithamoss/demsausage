@@ -201,7 +201,10 @@ DATABASES = {
         "OPTIONS": {
             # Assumes PostGIS was installed with defaults (i.e. its in the public schema)
             # https://stackoverflow.com/a/26289219/7368493
-            "options": "-c search_path={},public,topology".format(get_env("DB_SCHEMA"))
+            "options": "-c search_path={},public,topology".format(get_env("DB_SCHEMA")),
+            # Round 84: set DB_SSLMODE=require once the server has `ssl = on`.
+            # libpq's default, prefer, uses TLS only if the server offers it.
+            "sslmode": get_env("DB_SSLMODE", "prefer"),
         },
         "NAME": get_env("DB_NAME"),
         "USER": get_env("DB_USERNAME"),

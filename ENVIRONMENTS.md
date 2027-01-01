@@ -42,6 +42,19 @@ redis.env
 cloudflare.env
 ```
 
+### Database TLS (`DB_SSLMODE`)
+
+`sausage-db.env` can set `DB_SSLMODE`, which Django passes to Postgres as libpq's `sslmode` (round 84). Unset, it's `prefer`: TLS if the server offers it, plain otherwise, so nothing changes until it's set.
+
+To require TLS:
+
+1. On the Postgres server, check TLS is on: `psql -c 'SHOW ssl;'` should say `on`.
+2. Add `DB_SSLMODE=require` to `sausage-db.env`.
+3. Recreate the Django and RQ containers with `docker compose up -d` (from the stack's folder). A plain `docker restart` keeps the old environment, so the change wouldn't apply.
+4. Check the setting reached Django and it connects over TLS: `docker exec <django container> python manage.py shell -c "from django.conf import settings; from django.db import connection; connection.ensure_connection(); print(settings.DATABASES['default']['OPTIONS']['sslmode'], connection.connection.info.ssl_in_use)"` should print `require True`.
+
+If Django can't connect after step 3, remove the line and recreate the containers again to go back to `prefer`.
+
 ## Redis
 
 Redis runs the official `redis:6.2` image (A18), replacing `bitnami/redis:6.2-debian-10`, which can no longer be pulled. Its compose service needs:

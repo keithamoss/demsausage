@@ -76,7 +76,8 @@ def regenerate_geojson_for_new_polling_place_or_noms_link(
 
 @receiver(post_save, sender=Elections)
 @receiver(post_delete, sender=Elections)
-def clear_elections_json(sender, instance, created, **kwargs):
+def clear_elections_json(sender, instance, **kwargs):
+    # A18: post_delete sends no `created`, so it mustn't be a named parameter.
     # A21: loaddata saves fixture rows "raw"; don't queue, cache or notify.
     if kwargs.get("raw"):
         return
