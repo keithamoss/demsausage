@@ -127,6 +127,36 @@ def test_publish_state_migration_marks_existing_elections_once(fresh_database, f
     assert versions.strip() == "{1}"
 
 
+def test_previous_release_can_still_create_elections(fresh_database):
+    """
+    Rolling the switchover back puts the previous release on this database. It
+    doesn't know the publish-state columns, so its inserts leave them out.
+    """
+    manage(fresh_database, "migrate", "--noinput")
+
+    created = manage(
+        fresh_database,
+        "shell",
+        "-c",
+        "from django.db import connection\n"
+        "from demsausage.app.models import Elections, ELECTION_PUBLISH_STATE_FIELDS\n"
+        "columns = [f.column for f in Elections._meta.local_fields if "
+        "f.name not in ELECTION_PUBLISH_STATE_FIELDS]\n"
+        "election = Elections(name='Synthetic', short_name='synthetic', "
+        "geom='POLYGON((0 0, 1 0, 1 1, 0 0))', election_day='2027-03-27T00:00Z')\n"
+        "values = [f.get_db_prep_save(f.pre_save(election, True), connection) "
+        "for f in Elections._meta.local_fields "
+        "if f.name not in ELECTION_PUBLISH_STATE_FIELDS and not f.primary_key]\n"
+        "columns.remove('id')\n"
+        "cursor = connection.cursor()\n"
+        "cursor.execute('INSERT INTO app_elections (' + ', '.join(columns) + "
+        "') VALUES (' + ', '.join(['%s'] * len(columns)) + ')', values)\n"
+        "print(Elections.objects.get().name)",
+    )
+
+    assert created.strip() == "Synthetic"
+
+
 @pytest.mark.slow
 def test_federal_fixture_loads(fresh_database):
     manage(fresh_database, "migrate", "--noinput")

@@ -17,7 +17,7 @@ from botocore.stub import Stubber
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage import publish_keys
@@ -276,6 +276,24 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
     ]
 
 
+def test_lists_refresh_in_seconds_and_version_files_keep_for_a_year(
+    synthetic_small, tmp_path
+):
+    """Too long on the lists, and an approved stall wouldn't show for everyone."""
+    cache_control = {}
+
+    class RecordingSink(LocalFolderSink):
+        def put(self, key, body, content_type, cache, content_encoding=None):
+            cache_control[key] = cache
+
+    set_versions(NSW, 3)
+    publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
+
+    assert "max-age=5," in cache_control["data/elections.json"]
+    points = cache_control["data/1/v3-20270116093012/points.json"]
+    assert "max-age=31536000" in points and "immutable" in points
+
+
 def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
     class FailingSink(LocalFolderSink):
         def put(self, *args, **kwargs):
@@ -437,6 +455,13 @@ def test_republish_action_queues_a_publish(synthetic_small, queued_task):
     assert response.status_code == 200
     assert Elections.objects.get(id=NSW).data_version == 1
     queued_task.delay.assert_called_once_with(election_id=NSW)
+
+
+def test_republish_action_needs_a_login(synthetic_small, queued_task):
+    response = APIClient().post(f"/api/0.1/elections/{NSW}/republish/", secure=True)
+
+    assert response.status_code == 403
+    queued_task.delay.assert_not_called()
 
 
 def test_republish_all_queues_current_elections_first(synthetic_small):
