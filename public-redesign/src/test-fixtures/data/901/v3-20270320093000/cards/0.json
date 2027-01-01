@@ -1,0 +1,128 @@
+{
+	"5001": {
+		"address": "1 Example Street, Harbourview NSW 2000",
+		"booth_info": "Accessible parking at the rear.",
+		"chance_of_sausage": 4,
+		"divisions": ["Sydney"],
+		"entrance_desc": "Enter from the front gate.",
+		"geom": {
+			"coordinates": [151.209295, -33.86882],
+			"type": "Point"
+		},
+		"has_approved_subs": true,
+		"name": "Harbourview Public School",
+		"premises": "Harbourview Public School Hall",
+		"stall": {
+			"description": "Snags, cakes and lemonade all day.",
+			"name": "P&C Sausage Sizzle",
+			"noms": {
+				"bbq": true,
+				"cake": true,
+				"free_text": "Lemonade stand"
+			},
+			"opening_hours": "8am - 2pm",
+			"website": "https://example.com/harbourview"
+		},
+		"state": "NSW",
+		"wheelchair_access": "Full",
+		"wheelchair_access_description": ""
+	},
+	"5002": {
+		"address": "20 Sample Road, Harbourview NSW 2000",
+		"booth_info": "",
+		"chance_of_sausage": 3,
+		"divisions": ["Sydney"],
+		"entrance_desc": "",
+		"geom": {
+			"coordinates": [151.21561, -33.87411],
+			"type": "Point"
+		},
+		"has_approved_subs": true,
+		"name": "Harbourview Community Centre",
+		"premises": "Main Hall",
+		"stall": {
+			"description": "",
+			"name": "",
+			"noms": {
+				"bbq": true,
+				"vego": true
+			},
+			"opening_hours": "",
+			"website": ""
+		},
+		"state": "NSW",
+		"wheelchair_access": "Assisted",
+		"wheelchair_access_description": ""
+	},
+	"5003": {
+		"address": "5 Placeholder Lane, Fictionville NSW 2042",
+		"booth_info": "",
+		"chance_of_sausage": null,
+		"divisions": ["Balmain", "Newtown"],
+		"entrance_desc": "Enter from the front gate.",
+		"geom": {
+			"coordinates": [151.18025, -33.89044],
+			"type": "Point"
+		},
+		"has_approved_subs": false,
+		"name": "St Example's Church",
+		"premises": "Parish Hall",
+		"stall": null,
+		"state": "NSW",
+		"wheelchair_access": "None",
+		"wheelchair_access_description": ""
+	},
+	"5004": {
+		"address": "12 Wattle Creek Road, Wattle Creek NSW 2203",
+		"booth_info": "",
+		"chance_of_sausage": 0,
+		"divisions": ["Summer Hill"],
+		"entrance_desc": "",
+		"geom": {
+			"coordinates": [151.15003, -33.91077],
+			"type": "Point"
+		},
+		"has_approved_subs": true,
+		"name": "Wattle Creek Public School",
+		"premises": "Wattle Creek Public School",
+		"stall": {
+			"description": "",
+			"name": "",
+			"noms": {
+				"nothing": true
+			},
+			"opening_hours": "",
+			"website": ""
+		},
+		"state": "NSW",
+		"wheelchair_access": "Unknown",
+		"wheelchair_access_description": ""
+	},
+	"5005": {
+		"address": "14 Wattle Creek Road, Wattle Creek NSW 2203",
+		"booth_info": "",
+		"chance_of_sausage": 2,
+		"divisions": ["Summer Hill"],
+		"entrance_desc": "Enter from the front gate.",
+		"geom": {
+			"coordinates": [151.16048, -33.92015],
+			"type": "Point"
+		},
+		"has_approved_subs": true,
+		"name": "Wattle Creek Public School",
+		"premises": "Wattle Creek Public School Annexe",
+		"stall": {
+			"description": "Cakes until they're gone.",
+			"name": "",
+			"noms": {
+				"cake": true,
+				"run_out": true
+			},
+			"opening_hours": "",
+			"website": ""
+		},
+		"state": "NSW",
+		"wheelchair_access": "Full",
+		"wheelchair_access_description": ""
+	}
+}
