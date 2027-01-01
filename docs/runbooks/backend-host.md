@@ -1,6 +1,6 @@
 # The `backend.` host (A23)
 
-The public site posts its writes (stall submit, edit, resubmit) and the opt-out links go to `backend.democracysausage.org` (staging: `staging-backend.democracysausage.org`), through Cloudflare to nginx and Django. nginx serves only `/api/0.1/stalls/…`, `/api/0.1/mail/opt_out/` and `/api/0.1/health/` there; everything else is a 404. Design: doc 15 §6.0.
+The public site posts its writes (stall submit, edit, resubmit) and the opt-out links go to `backend.democracysausage.org` (staging: `staging-backend.democracysausage.org`), through Cloudflare to nginx and Django. nginx serves only `/api/0.1/stalls/…`, `/api/0.1/mail/opt_out/`, `/api/0.1/health/` and `/api/0.1/polling_places/search/` there; everything else is a 404. CloudFront sends the public host's `polling_places/search/` here for external API users, so its log lines show CloudFront's addresses. Design: doc 15 §6.0.
 
 **When:** staging now; production in the switchover window (doc 20 §5, step 2). The DNS records are D6.
 
@@ -50,6 +50,7 @@ Use the service names from the stack's compose file. If `nginx -t` fails, remove
 ```
 curl -s https://staging-backend.democracysausage.org/api/0.1/health/      # {"ok": true}
 curl -s -o /dev/null -w '%{http_code}\n' https://staging-backend.democracysausage.org/api/0.1/elections/   # 404
+curl -s -o /dev/null -w '%{http_code}\n' 'https://staging-backend.democracysausage.org/api/0.1/polling_places/search/?election_id=0&polling_place_names=x'   # 200
 curl -s -i -X OPTIONS https://staging-backend.democracysausage.org/api/0.1/stalls/ \
   -H 'Origin: https://staging.democracysausage.org' \
   -H 'Access-Control-Request-Method: POST' \

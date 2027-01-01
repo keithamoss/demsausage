@@ -34,7 +34,7 @@ NGINX=<nginx service>
 **Week of 4 January.** Staging already runs the new code, so the rehearsal is the staging flip itself, run the way production's window will be (round 158; doc 20 D12). Record each time in the [notes](#rehearsal-notes).
 
 **Ready when:**
-- A16 and A27 merged into `staging`; A25 approved but not merged.
+- A16 and A27 merged into `staging`; A25, #4756 and #4797 approved but not merged.
 - D4 PR 2 (#4747) merged and `infra/envs/staging` applied with its alias (`staging.` on staging's CloudFront, with the staging certificate). D6 PR 2 (#4752) reads `envs/staging`'s state, so its plan needs this first.
 - D6 PR 2's workflow line (`CLOUDFLARE_STAGING_RECORD_ID`) landed on `staging` before the rehearsal: any change to `terraform.yml` applies every staging-side root.
 - The hand-made `staging.` record's id in `CLOUDFLARE_STAGING_RECORD_ID` (`GET /zones/$ZONE_ID/dns_records?name=staging.democracysausage.org`), and any other record on that name (such as an `AAAA`) deleted. Or leave the variable empty and delete the record by hand just before the merge.
@@ -68,14 +68,16 @@ On the Pi:
 
 ### 3. Merge A25, and clean up the Pi's nginx first
 
-1. Merge A25 into `staging`. `staging_cicd.yml` builds the new Django image (it builds no nginx image). **Wait for that run to finish green** before pulling, or the pull gets the previous image.
+1. Merge A25 into `staging`, then the architecture docs (#4756), then the polling place search (#4797). `staging_cicd.yml` builds the new Django image (it builds no nginx image), and #4797 also changes staging's CloudFront. **Wait for the last merge's `staging_cicd.yml` run and its `apply-staging` to finish green** before pulling, or the pull gets a previous image.
 2. Restart the Django-image containers on it:
    ```
    docker compose pull $APP
    docker compose up -d --no-deps $APP
    ```
-3. **Remove the Pi's public server blocks** (the ones with `include /etc/nginx/django_memcached.conf`), as window step 10 does on the VM. Keep the admin and `staging-backend.` blocks. Then:
+3. **Remove the Pi's public server blocks** (the ones with `include /etc/nginx/django_memcached.conf`), as window step 10 does on the VM. Keep the admin and `staging-backend.` blocks. **Replace the `staging-backend.` block with #4797's version**, or `search/` is a 404 there; fix the certificate paths in it if they differ:
    ```
+   curl -fsSL -o <server block folder>/backend_server.conf \
+     https://raw.githubusercontent.com/keithamoss/demsausage/staging/nginx-prod/nginx/backend_server.conf
    docker compose exec $NGINX nginx -t
    docker compose exec $NGINX nginx -s reload
    ```
@@ -105,7 +107,14 @@ curl -sI https://staging.democracysausage.org/ \
 
 ### 5. The checks after, on `staging.`
 
-The same as [window step 11](#11-checks-after), with these differences: use `staging.`, `staging-backend.` and `staging-admin.`; open the site in a browser logged in through Access; for curl, send the service token's headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`) from your shell's environment, never typed into a file. There's no `www` redirect and no Cronitor check on staging.
+The same as [window step 11](#11-checks-after), with these differences: use `staging.`, `staging-backend.` and `staging-admin.`; open the site in a browser logged in through Access; for curl, send the service token's headers (`CF-Access-Client-Id`, `CF-Access-Client-Secret`) from your shell's environment, never typed into a file. There's no `www` redirect and no Cronitor check on staging. The `search/` check, in full:
+
+```
+curl -s -w '\n%{http_code}\n' 'https://staging.democracysausage.org/api/0.1/polling_places/search/?election_id=<a public id>&polling_place_names=<two names, comma-separated, URL-encoded>' \
+  -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET"   # 200, with both booths
+```
+
+**Send it again with a long list** (about 100 names from one election, roughly 3,000 characters), so the whole path is tested with a longer address than any electorate needs.
 
 **The full write flow, staging only:** in `staging-admin.`, make a test election with a future polling day public (not hidden, `is_test` off) for a few minutes, so the site lists it. Submit a stall to it on `staging.` with an obvious test name and an allowlisted email, open its edit link from the email and change something, follow an opt-out link. Then delete the stall and hide or delete the election again.
 
@@ -337,6 +346,10 @@ On `preview.`, before the DNS flip. Each item has its check:
 - [ ] **Every past election published, and spot-checked by hand.** Check: step 4's summary has no failures (or each is explained and accepted), and step 5 passed.
 - [ ] **The site working against production storage.** Check: step 5 ran on `preview.`, which reads `demsausage-data-production`.
 - [ ] **`backend.` serving the write routes, with CORS and the rate-limit rule checked.** Check: step 7, items 1-3.
+- [ ] **`polling_places/search/` answering through `preview.`,** for external API users. Not with step 11's curl: that uses the apex, which is still the old site until the flip, and the service token doesn't get through on `preview.`. Check: in a browser logged in through Access, this address shows both booths:
+  ```
+  https://preview.democracysausage.org/api/0.1/polling_places/search/?election_id=<a public id>&polling_place_names=<two names, comma-separated, URL-encoded>
+  ```
 - [ ] **`publish_status` showing every current election published at its latest version.** Check: step 6's last `publish_status`.
 
 **Go:** step 9. **No-go:** [roll back](#rollback-before-the-flip) and stop.
@@ -386,6 +399,7 @@ curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/api/0.1/e
 curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/api/0.1/map/?election_id=<a public id>'   # 200
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://democracysausage.org/api/0.1/current_map_image/   # 200 image/png
 curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/api/0.1/polling_places/lookup/   # 410
+curl -s -w '\n%{http_code}\n' 'https://democracysausage.org/api/0.1/polling_places/search/?election_id=<a public id>&polling_place_names=<two names, comma-separated, URL-encoded>'   # 200, with both booths
 curl -sI https://www.democracysausage.org/ | grep -i '^location'                         # the apex
 curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/                # 403
 ```
@@ -395,6 +409,7 @@ Then:
 - [ ] **The site** in a normal browser window: the map, a card, a permalink, search, Sausagelytics, an embed.
 - [ ] **Map images:** `api/0.1/map_image/<id>.png` for the current elections is a rendered map, not the fallback card. If one looks wrong, republish that election in admin.
 - [ ] **Writes:** as step 7 item 2, from the live site: a test stall if an election is open (then decline and delete it), otherwise the opt-out link.
+- [ ] **The polling place search external API users call:** the curl above returns both booths, with no `source` in either `stall`. A `[]` with 200 means the names or the election id don't match. A Cloudflare error 1000 or a challenge page means Cloudflare is refusing the second pass (CloudFront → `backend.`): check the same query straight on `backend.`, then Security → Events. A 410 or 404 means the distribution doesn't have the `search/` behaviour, or nginx has an old `backend_server.conf`.
 - [ ] **Admin:** log in at `admin.`, triage a test stall, and check `publish_status` shows the publish.
 - [ ] **Logpush:** new files under `http_requests/` with apex requests.
 - [ ] **Cronitor:** the map-image check still passes; if its URL is on a VM-only host, repoint it to the apex.

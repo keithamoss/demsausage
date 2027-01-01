@@ -25,6 +25,11 @@ variable "certificate_arn" {
   }
 }
 
+variable "backend_domain" {
+  description = "The public hostname of Django on the VM (or the Pi), which answers polling_places/search/, such as backend.democracysausage.org."
+  type        = string
+}
+
 variable "function_arn" {
   description = "The CloudFront Function run on viewer request on every behaviour (D5). Null attaches no function."
   type        = string

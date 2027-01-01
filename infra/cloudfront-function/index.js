@@ -19,11 +19,11 @@ var RETIRED_BODY = JSON.stringify({
     "https://democracysausage.org/data/elections.json. Questions: help@democracysausage.org",
 });
 
-// Round 58: the retired third-party query reads get 410 Gone.
+// Round 58: the retired third-party query reads get 410 Gone. search/ is still
+// served: its own behaviour sends it to Django (infra/modules/static_site).
 var RETIRED = [
   "/api/0.1/polling_places/nearby/",
   "/api/0.1/polling_places/lookup/",
-  "/api/0.1/polling_places/search/",
   "/api/0.1/polling_places/stall_lookup/",
 ];
 
