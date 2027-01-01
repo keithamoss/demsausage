@@ -360,3 +360,5 @@ AD1, AD2 and AD6 are in step 2; the rest are in step 3c.
 ## 10. Not in this plan
 
 Other doc 15 §13 items, planned with their own work: card-loading refinements beyond LS (round 133), the per-IP limit and idempotency keys in the public function and bulk decline (part C follow-ups), emailing only verified addresses, log tiering and querying the Logpush logs (round 146), the privacy items (IP retention, scrubbing emails on staging refresh, the analytics review), moderator roles, a backup admin and a full runbook, shadow mode and extended load tests, and the ops dashboard's status endpoint (round 160).
+
+**A paid Cloudflare plan around each election** (maintainer, 2027-01-01): a month or two of Cloudflare's full managed rules and its OWASP rules, which also cover stall submissions and admin. After NSW; NSW has the free managed rules only (inputs §15). **Instead of AWS WAF,** which sees only what goes through CloudFront, so never submissions or admin as built for NSW. To check first: the price, and whether Terraform can switch the plan. An unmerged AWS WAF version is on branch `claude/nsw-waf`.

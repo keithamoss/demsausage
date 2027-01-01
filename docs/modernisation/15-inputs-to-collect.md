@@ -191,7 +191,7 @@ The election-day dashboard script lives on a branch on your laptop. Push it when
 
 ## 15. Are Cloudflare's free managed rules on?
 
-Cloudflare maintains these rules and turns them on by default on the Free plan. They block widely used attacks on every hostname, including `admin.` and `backend.`, which the AWS firewall doesn't see.
+Cloudflare maintains these rules and turns them on by default on the Free plan. They block widely used attacks on every hostname, including `admin.` and `backend.`. They're the only attack rules NSW has: AWS WAF was dropped (maintainer, 2027-01-01).
 
 Cloudflare dashboard → `democracysausage.org` → **Security** → **Settings**, and look for the managed rules (the menu names may have changed). Turn them on if they're off.
 
