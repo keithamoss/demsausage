@@ -15,6 +15,7 @@ from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.db import connection, transaction
 from django.utils import timezone
+from redis.exceptions import ConnectionError as RedisConnectionError
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from demsausage.app.enums import StallStatus
@@ -73,6 +74,31 @@ def test_commit_bumps_version_then_queues_the_job(synthetic_small, delay):
     election = Elections.objects.get(id=NSW_ELECTION_ID)
     assert election.data_version == 1
     assert election.data_changed_at is not None
+
+
+def test_changed_at_is_when_the_oldest_unpublished_change_was_made(
+    synthetic_small, delay
+):
+    """Later changes used to restart the lag, so a stuck publisher looked healthy."""
+    elections = Elections.objects.filter(id=NSW_ELECTION_ID)
+    queue_election_publish(NSW_ELECTION_ID)
+    first = elections.get().data_changed_at
+
+    queue_election_publish(NSW_ELECTION_ID)
+    assert elections.get().data_changed_at == first
+
+    elections.update(published_version=2)
+    queue_election_publish(NSW_ELECTION_ID)
+    assert elections.get().data_changed_at > first
+
+
+def test_redis_failure_does_not_fail_the_saved_change(synthetic_small, delay, caplog):
+    delay.delay.side_effect = RedisConnectionError("Redis is down")
+
+    queue_election_publish(NSW_ELECTION_ID)
+
+    assert Elections.objects.get(id=NSW_ELECTION_ID).data_version == 1
+    assert "Couldn't queue a publish of election 1" in caplog.text
 
 
 def test_approve_queues_a_job_that_sees_the_approved_stall(synthetic_small, delay):
