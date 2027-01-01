@@ -1,7 +1,9 @@
 """Run with: python -m unittest discover -s ops_dashboard"""
 
+import os
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 from generate_dashboard import render_html
 
@@ -23,6 +25,7 @@ def render(publishing):
 
 
 class PublishingCardTests(unittest.TestCase):
+    @patch.dict(os.environ, {"DASHBOARD_TZ": "Australia/Perth"})
     def test_up_to_date(self):
         page = render(
             {
@@ -33,7 +36,7 @@ class PublishingCardTests(unittest.TestCase):
         )
 
         self.assertIn("all 3 elections up to date", page)
-        self.assertIn("Last publish: 27 Mar", page)
+        self.assertIn("Last publish: 27 Mar 08:00:00 AWST", page)
 
     def test_unfinished_turns_red_after_five_minutes(self):
         for waiting, colour, label in (

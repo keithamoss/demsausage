@@ -716,6 +716,8 @@ def fetch_publishing():
             user=user,
             password=password,
             connect_timeout=TIMEOUT,
+            # So a locked table can't hang the whole dashboard.
+            options=f"-c statement_timeout={TIMEOUT * 1000}",
         )
         try:
             with connection.cursor() as cursor:
