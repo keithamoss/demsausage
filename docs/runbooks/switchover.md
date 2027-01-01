@@ -99,7 +99,7 @@ curl -sI https://staging.democracysausage.org/ \
   | grep -i '^HTTP\|^x-amz-cf-id'    # 200 with x-amz-cf-id: served by CloudFront
 ```
 
-(The service token's values come from your shell's environment, never typed into a file.) If the plan showed a replace, expect a few seconds with no record.
+(The service token's values come from your shell's environment, never typed into a file.) Then redraw the map images from the new site, as window step 9 does: `docker compose exec $DJANGO django-admin republish_all --force`. If the plan showed a replace, expect a few seconds with no record.
 
 **Rollback: don't revert D6 PR 2.** The record is in Terraform's state, so a revert destroys it. Instead, in the Cloudflare dashboard edit `staging.` back to the CNAME to the Pi's tunnel, then run `terraform state rm cloudflare_dns_record.staging` in `infra/cloudflare` (from your laptop, with the state bucket) and fix the config forward.
 
@@ -306,7 +306,7 @@ docker compose exec $DJANGO django-admin republish_all --force
 docker compose exec $DJANGO django-admin publish_status
 ```
 
-Leave nginx alone: it changes in step 10. The new Django's entrypoint runs `migrate` (a no-op now). Repeat `publish_status` until the republish has finished: the RQ dashboard's `cache_hydration` queue empty with no failed publish jobs, and every current election published at its latest version with a last-published time after this step started and no error. (A forced republish doesn't change the versions, so the versions alone don't show it has finished.) Screenshots render against `https://democracysausage.org`, still the old site, so check map images again at step 11.
+Leave nginx alone: it changes in step 10. The new Django's entrypoint runs `migrate` (a no-op now). Repeat `publish_status` until the republish has finished: the RQ dashboard's `cache_hydration` queue empty with no failed publish jobs, and every current election published at its latest version with a last-published time after this step started and no error. (A forced republish doesn't change the versions, so the versions alone don't show it has finished.) Screenshots render against `https://democracysausage.org`, still the old site, so some map images are empty until step 9 redraws them.
 
 ### 7. Write checks through `preview.`
 
@@ -357,6 +357,10 @@ D6 PR 4 is #4754; details in the [`infra/cloudflare` README](../../infra/cloudfl
    curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/        # 403
    ```
 6. If a record was replaced, clear its record-id variable afterwards.
+7. **Redraw the map images from the new site.** The ones from step 6 are screenshots of the old site, which has lost the maps it didn't hold in memcached, so they can be empty with no error shown. It runs in the background, so go on to step 10:
+   ```
+   docker compose exec $DJANGO django-admin republish_all --force
+   ```
 
 **No rollback to Django for reads after this.** Fix forward (doc 15 §9.4). **Don't revert #4754:** the apex and `www` records are in Terraform's state, so removing them from the config destroys them and takes the site down. Emergency only, seconds after the apply and before step 10: in the Cloudflare dashboard, edit the apex record back to a proxied `A` record pointing at the VM, then fix the config forward. That only reaches the degraded old site: Django's public reads have been gone since step 6.
 
@@ -393,7 +397,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/      
 Then:
 
 - [ ] **The site** in a normal browser window: the map, a card, a permalink, search, Sausagelytics, an embed.
-- [ ] **Map images:** `api/0.1/map_image/<id>.png` for the current elections is a rendered map, not the fallback card. If one looks wrong, republish that election in admin.
+- [ ] **Map images:** once step 9's republish has finished (the `cache_hydration` queue is empty), `api/0.1/map_image/<id>.png` shows booths for the current elections and two or three old ones, not an empty map or the fallback card. If one looks wrong, republish that election in admin.
 - [ ] **Writes:** as step 7 item 2, from the live site: a test stall if an election is open (then decline and delete it), otherwise the opt-out link.
 - [ ] **Admin:** log in at `admin.`, triage a test stall, and check `publish_status` shows the publish.
 - [ ] **Logpush:** new files under `http_requests/` with apex requests.
