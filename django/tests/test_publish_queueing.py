@@ -259,7 +259,8 @@ def test_two_approvals_at_once_send_one_email(synthetic_small, delay):
         approve()
         second.join(timeout=10)
 
-    assert statuses == [200, 418]
+    # Either can finish recording first, once the first has committed.
+    assert sorted(statuses) == [200, 418]
     assert email.call_count == 1
 
 
