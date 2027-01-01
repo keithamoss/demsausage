@@ -165,7 +165,7 @@ gantt
   dateFormat YYYY-MM-DD
   axisFormat %d %b
   section Platform
-    Switchover to the static map   :milestone, m1, 2027-01-16, 1d
+    Switchover to the static map   :milestone, m1, 2027-01-30, 2d
     Code freeze                    :freeze, 2027-02-27, 2027-03-31
   section Election
     Election set up                        :setup, 2027-01-18, 2027-02-06
@@ -306,7 +306,7 @@ Every boundary box is a place where something is checked. The red dotted box is 
 ### 4.4 Known gaps
 
 - **VM outage alerting is new and untested** (doc 21 §6.3; doc 20 §10 question 9). Both S3-served uptime checks keep passing when the VM is down, so a third Cronitor check on a database-touching health route on `backend.` was added (D13, A23). It's tested once on staging before submissions open.
-- **Security fixes waiting for the switchover:** A4+A5 (holes in creating and resubmitting stalls), A6 (HTML injection in emails) and A19 (Microsoft login) stay on production until 16 January unless hotfixed (doc 20 §10 question 2).
+- **Security fixes waiting for the switchover:** A4+A5 (holes in creating and resubmitting stalls), A6 (HTML injection in emails) and A19 (Microsoft login) stay on production until the switchover (30 January) unless hotfixed (doc 20 §10 question 2).
 - **The VM's firewall rules** aren't written down (§4.3).
 
 ---
@@ -440,7 +440,7 @@ flowchart TB
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-- **Until the switchover (16 January), nothing is promoted to production** except cherry-picked urgent fixes (doc 20 §7). The switchover itself is one planned release in a window of about 4-5 hours (doc 20 §5).
+- **Until the switchover (30 January), nothing is promoted to production** except cherry-picked urgent fixes (doc 20 §7). The switchover itself is one planned release in a window of about 4-5 hours (doc 20 §5).
 - **Both environments apply Terraform automatically on merge.** The data and log buckets are protected from accidental deletion (`prevent_destroy`).
 - **One Cloudflare zone serves both environments,** and it's applied on merges to `staging` (Free allows one zone and one ruleset per phase). So a staging merge can change production's DNS and rules; those PRs get the maintainer's closest review.
 - **Rollback:** before the switchover's DNS flip, rollback means restarting the old images. After it, there's no going back to Django for reads; problems are fixed forward (doc 20 §5).

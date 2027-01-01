@@ -1,6 +1,6 @@
 # 15. Serverless public site: architecture and implementation plan
 
-Status: **current plan as of 2026-12-05**, covering every decision through round 158. A last pass checked every round against this doc, docs 18-20 and the inputs file; section 16 maps each topic to its rounds and where it's covered. **Building starts the week of 7 December 2026.** The platform is decided (Hybrid 1, round 56). How each decision was reached, including every reversal, is in [`15-decision-log.md`](15-decision-log.md); "round N" references point there.
+Status: **current plan as of 2027-01-01**, covering every decision through round 161 and the maintainer's dated decisions since (marked "maintainer" with a date). A pass on 2026-12-05 checked every round through 158 against this doc, docs 18-20 and the inputs file; section 16 maps each topic to its rounds and where it's covered. **Building starts the week of 7 December 2026.** The platform is decided (Hybrid 1, round 56). How each decision was reached, including every reversal, is in [`15-decision-log.md`](15-decision-log.md); "round N" references point there.
 
 This file is the single source of truth for the serverless public site. It **supersedes** the overlapping parts of [08](08-static-public-site.md) (read path), [09](09-serverless-public-write-path.md) (write path), [13](13-background-jobs-and-publishing.md) (publisher) and [14](14-map-image-rendering.md) (map images). Those files still hold the background research. Where they disagree with this file, this file wins. Section 12 lists the main things superseded. The part A issues are drafted in [doc 18](18-part-a-issues-draft.md), and the AWS account setup is in [doc 19](19-aws-account-setup.md).
 
@@ -10,7 +10,7 @@ This file is the single source of truth for the serverless public site. It **sup
 - **Reads** come from versioned files in S3, served through Cloudflare and CloudFront. A short-cached `/data/elections.json` names each election's current version and is written last.
 - **Writes for NSW:** the site posts straight to `backend.democracysausage.org`, proxied by Cloudflare to Django on the DigitalOcean VM (round 148). No CloudFront, Worker or rewrite in the write path.
 - **Publishing stays in Django:** the existing RQ job calls a new `publish_election()` in one module, `app/sausage/publishing.py`, with local and S3 sinks (rounds 128, 136).
-- **Platform: Hybrid 1.** Cloudflare Free stays in front. Behind it, CloudFront (with Origin Access Control) and S3 in a new AWS account in Sydney, all in Terraform (rounds 56, 76). Lambdas, DynamoDB and SQS arrive only with part C.
+- **Platform: Hybrid 1.** Cloudflare Free stays in front. Behind it, CloudFront (with Origin Access Control) and S3 in the project's existing AWS account, in Sydney, all in Terraform (rounds 56, 76). Lambdas, DynamoDB and SQS arrive only with part C.
 - **Dates:** switchover on the weekend of **30-31 January 2027** (16-17 January only if the rehearsal is clean by Wednesday 13 January; maintainer, 2026-12-31); NSW submissions open about **6-13 February**; polling-day dress rehearsal on staging **20-21 February**; code freeze from the **end of February**; polling day **27 March 2027** (rounds 102, 113).
 
 ## 2. Goals and constraints
@@ -19,7 +19,7 @@ This file is the single source of truth for the serverless public site. It **sup
 |---|---|
 | Survives an outage | **NSW baseline: every read** (round 42). Submit and edit need Django. Admin is down. While Django is down the map stays at its last published version. With part C, submissions also queue durably and the map catches up when Django returns. |
 | Deadline | NSW state election, 27 March 2027. Switchover 30-31 January 2027, complete before NSW submissions open (hard deadline, round 38). |
-| Budget | The original constraint: at most US$5 a month idle and US$30 in an election month (round 1). The new AWS account has a **US$20 monthly budget plus a cost-anomaly alert** (round 112), and election-month costs are also checked by hand (round 123). |
+| Budget | The original constraint: at most US$5 a month idle and US$30 in an election month (round 1). The AWS account has a **US$20 monthly budget plus a cost-anomaly alert** (round 112), and election-month costs are also checked by hand (round 123). |
 | Database | Postgres only accepts allowlisted IPs. Nothing serverless may need an open database. |
 | Data residency | Australia preferred (Sydney, `ap-southeast-2`), flexible where a service isn't offered there. |
 | Freshness | Ideally 5-15 s from an approval to it being public; 30-60 s acceptable if much simpler or cheaper. Measured after NSW from the publish columns (round 123). |
@@ -359,7 +359,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 ### 7.1 Platform: Hybrid 1 (decided, round 56)
 **Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14. Older cost comparisons are in [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md).
 - **Hybrid 1:** Cloudflare Free stays in front (DNS, proxy, cache, the rate-limit rule, Logpush, Access, and Turnstile with part C). Behind it: CloudFront and S3 (separate site and data buckets) for NSW; Python Lambdas, DynamoDB and SQS with part C.
-- **A new AWS account** in Sydney, with staging and production in the same account as separate, prefixed stacks (rounds 47, 76). Account setup: [doc 19](19-aws-account-setup.md).
+- **The project's existing AWS account** (maintainer, 2027-01-01), in Sydney, with staging and production in the same account as separate, prefixed stacks (rounds 47, 76). Account setup: [doc 19](19-aws-account-setup.md).
 - **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
 - **Traffic figures received (2026-12-03):**
 
@@ -516,7 +516,7 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142, 157). I
 | Week of 14 Dec | A4+A5; A9; A6+A10; A3+A21. Account baseline and the staging stack. The maintainer creates the Cloudflare tokens. |
 | 21 Dec to 3 Jan | A26, A12+A11, A14, A15, A24, A17, A22, A23. Part B's core read path; the CloudFront Function, the shared Cloudflare root (staging hostnames, both certificates, Logpush) and site deploys. |
 | Week of 4 Jan | A16, A27, A25 (on staging). Part B's stats page, embeds and privacy wording. The staging flip as the timed switchover rehearsal; staging checks; basic load test; the production root written (plan only). |
-| Week of 11 Jan | Buffer for fixes from the rehearsal. Final go/no-go by Fri 15 Jan. |
+| Week of 11 Jan | Buffer for fixes from the rehearsal. Final go/no-go by Fri 29 Jan. |
 | **30-31 Jan** | **Switchover:** the one release to production, the production stack, backfill, preview checks, the DNS flip (9.4). 16-17 January only if the rehearsal is clean by Wednesday 13 January. |
 | 18 Jan to 6 Feb | A13, rest of A18. The `elections.json` Cronitor check, Web Vitals, sizing load test, the election and polling-day runbooks (D14). |
 | ~6-13 Feb | NSW submissions open. |
@@ -542,7 +542,7 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142, 157). I
 
 **Nothing reaches production before the window** (round 157). The window holds the one release from `staging` to `production`, which brings every part A fix, the production stack (D8), the site deploy and A25. The runbook is `docs/runbooks/switchover.md` (D12); doc 20 §5 has the step order and timings.
 
-**Go/no-go, part 1, by Friday 15 January (on staging):**
+**Go/no-go, part 1, by Friday 29 January (on staging):**
 - the rehearsal done and timed, the runbook fixed, and the production backfill's time estimated from staging;
 - A27's diff clean, or each difference explained;
 - the staging checks (D9) and the basic load test (D10) done;
