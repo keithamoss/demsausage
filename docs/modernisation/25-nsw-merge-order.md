@@ -1,13 +1,15 @@
 # NSW 2027: merge order
 
-Written 2026-12-31. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
+Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it. The order for the 57 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
 
 ## How it works
 
 Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-- **`claude/nsw-merged`** has batches 1-9, #4745 and #4756. #4797 and #4798 are based on it.
-- **`claude/nsw-merged-later`** adds #4797, #4798, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+- **`claude/nsw-merged-2`** has batches 1-9, #4745 and #4756. #4797 is based on it.
+- **`claude/nsw-merged-later-2`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+
+They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of date: don't use those.
 
 **For each batch:**
 1. The maintainer reviews its pull requests and approves the batch in chat.
@@ -21,23 +23,23 @@ Every pull request is already merged, in this order and with its conflicts resol
 
 **Bold** means read it closely: logins, personal data, migrations, DNS or cloud permissions.
 
-| Batch | Commit on `claude/nsw-merged` |
+| Batch | Commit on `claude/nsw-merged-2` |
 |---|---|
-| 1 | `c472a1fb` |
-| 2 | `1ce5864e` |
-| 3 | `3e75a2d1` |
-| 4 | `b408f160` |
-| 5 | `58f081d1` |
-| 6 | `0c8ccf50` |
-| 7 | `d9e4e059` |
-| 8 | `adb6b1c5` |
-| 9 | `ac49acdf` |
+| 1 | `c791ab5d` |
+| 2 | `b54c27d8` |
+| 3 | `21d84730` |
+| 4 | `9871c9cb` |
+| 5 | `2c1feaee` |
+| 6 | `499cb68f` |
+| 7 | `6d60de5f` |
+| 8 | `1b5dc74d` |
+| 9 | `00f14c79` |
 
 ## Before the rehearsal (45)
 
 | Batch | Pull requests, in order | What it does |
 |---|---|---|
-| 0 | #4646 (not one of the 58) | The design docs into `staging`. Then make `staging` the default branch |
+| 0 | #4646 (not one of the 57) | The design docs into `staging`. Then make `staging` the default branch |
 | 1. Checks and test data | #4673, #4676, #4672, **#4677** | Tests on every pull request, the shared "is the election open" rule, synthetic data. #4677 edits old migrations so a new database can be built |
 | 2. Django fixes | #4653, **#4674**, **#4670**, #4671, #4700, **#4675**, #4701, **#4758**, **#4706** | Stall forms, emails, admin login, and the `backend.` address |
 | 3. Publishing | **#4705**, **#4710**, #4734, #4738, #4739, #4740, #4744 | Django writes each election's files to storage. #4705 has the only new migration |
@@ -49,15 +51,14 @@ Every pull request is already merged, in this order and with its conflicts resol
 | 8. Cloudflare | **#4732**, #4750, #4753 | Certificates, rules, log delivery; the staging checks and load test scripts |
 | 9. Rest of the edge | **#4733**, #4747, #4731, and one new small pull request | The CloudFront Function, staging's certificate, production's plan. The new one adds the four DNS settings lines to `terraform.yml`, so no window merge changes that file |
 
-## At the rehearsal (5)
+## At the rehearsal (4)
 
-1. **#4745**: Django stops serving the public reads.
+1. **#4745**: Django stops serving the public reads, and the export endpoint goes.
 2. #4756: architecture docs. #4797 needs it.
 3. #4797: the old search keeps working.
-4. #4798: the export endpoint goes.
-5. **#4752**: points `staging.` at CloudFront. Last, and timed.
+4. **#4752**: points `staging.` at CloudFront. Last, and timed.
 
-#4797 and #4798 replace #4795 and #4796, whose branches also held the DNS change and after-NSW work.
+#4797 replaces #4795, whose branch also held the DNS change and after-NSW work. #4798 (and #4796 before it) removed the export file that earlier pull requests added; those no longer add it, so it was closed.
 
 ## Later (8)
 

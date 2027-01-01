@@ -355,7 +355,7 @@ AD1, AD2 and AD6 are in step 2; the rest are in step 3c.
    - **Final state:** the public function answers it **from the published files, never the database**: `elections.json`, then the points file to match names to booths, then the card files. No new file is published. The response keeps today's layout; fields the card files leave out (`extras`, `facility_type`, booth `opening_hours`, and the stall's `extra_info`, `favourited`, `first_report` and `latest_report`) are sent empty, which the maintainer accepts.
    - **The rule:** in the final state, anyone can view anything or submit a stall without the database. Only editing a stall and opting out need it.
    
-   **The NSW work:** one PR keeps `search/` working (#4797) and another removes `export/` (#4798). **`/export/` goes** (maintainer, 2026-12-31): nothing internal uses it, and the request logs show no outside use. **Short booth links (`/{election}/polling_places/{ec_id}`) stay unsupported** (maintainer, 2026-12-31). The logs (January 2023 to November 2026) show almost no use of them, and only for a 2019 election.
+   **The NSW work:** one PR keeps `search/` working (#4797), and the switchover PR removes `export/` (#4745). **`/export/` goes** (maintainer, 2026-12-31): nothing internal uses it, and the request logs show no outside use. **Short booth links (`/{election}/polling_places/{ec_id}`) stay unsupported** (maintainer, 2026-12-31). The logs (January 2023 to November 2026) show almost no use of them, and only for a 2019 election.
 
 ## 10. Not in this plan
 
