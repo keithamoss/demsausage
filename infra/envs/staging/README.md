@@ -12,7 +12,7 @@ The staging read stack (doc 20 D4, D5; doc 15 §7.1): the site and data buckets,
 
 Bucket names are global across AWS. If one is taken, the first apply fails on that bucket; change the name in `modules/static_site/main.tf` and in the places below.
 
-The module is shared: D8's production root uses it with `env = "production"`, giving `demsausage-site-production` and so on.
+The module is shared: the [production root](../production/README.md) (D8) uses it with `env = "production"`, giving `demsausage-site-production` and so on.
 
 ## CloudFront
 - Default behaviour → site bucket; `/data/*` and `/api/0.1/*` → data bucket, no origin path. `/data/elections.json` uses the managed `CachingDisabled` policy (round 161); the rest follow the origin's `Cache-Control`, with query strings left out of the cache key.
