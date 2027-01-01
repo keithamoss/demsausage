@@ -9,3 +9,5 @@ Cases that Django (pytest) and the public site (Vitest) both run, so they agree.
 - `state`: the booth's or unofficial stall's state, or `null`. Only federal elections use it; an unknown or missing state means Perth;
 - `now`: the time to check, in UTC;
 - `open`: whether submissions and edits are accepted at `now`.
+
+`published/` holds the files Django publishes for the small synthetic fixture's NSW election (A15, doc 15 §4.1): `data/elections.json`, `data/upcoming_elections.json`, and the version folder's `points.json` and `cards/{cf}.json`. They're stored here uncompressed; the published version-folder files are brotli. Django's golden-file test (`django/tests/test_publish_points_cards.py`) compares a publish with them byte for byte, and rewrites them when run with `UPDATE_PUBLISHED_GOLDEN_FILES=1`.
