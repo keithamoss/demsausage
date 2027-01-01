@@ -1,10 +1,20 @@
 import os
+import re
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
+from django.contrib.gis.geos import Point
+from django.utils import timezone
 from django.utils.html import escape
+from rest_framework.test import APIClient
 
-from demsausage.app.enums import StallSubmitterType, StallTipOffSource
+from demsausage.app.enums import (
+    PollingPlaceStatus,
+    StallSubmitterType,
+    StallTipOffSource,
+)
+from demsausage.app.models import PollingPlaceNoms, PollingPlaces, Stalls
 from demsausage.app.sausage import mailgun
 
 SNAPSHOT = os.path.join(
@@ -117,17 +127,61 @@ def test_website_that_is_not_http_is_left_out(sent, website):
     assert "Stall Website:  <br />" in html_of(sent)
 
 
-def test_edited_email_keeps_promotion_link_as_html(sent, mocker):
-    mocker.patch.object(
-        mailgun,
-        "get_edited_stall_promotion_html",
-        side_effect=lambda stall, text: mailgun.mark_safe('<a href="https://x">x</a>'),
+@pytest.mark.django_db
+def test_editing_a_stall_emails_a_working_promotion_link(
+    test_election, mocker, monkeypatch
+):
+    monkeypatch.setenv("PUBLIC_SITE_URL", "https://public.example")
+    mocker.patch("demsausage.app.signals.send_discord_webhook_message")
+    mocker.patch("demsausage.rq.jobs.task_regenerate_cached_election_data.delay")
+    sent = mocker.patch.object(mailgun, "send", return_value=True)
+
+    test_election.is_hidden = False
+    test_election.polling_places_loaded = True
+    test_election.election_day = timezone.now() + timedelta(days=5)
+    test_election.save()
+    # The promotion link is only for booths that already have a stall on the map.
+    booth = PollingPlaces.objects.create(
+        election=test_election,
+        name="Example Public School",
+        premises="School Hall",
+        address="1 Test St",
+        state="NSW",
+        wheelchair_access="Full",
+        geom=Point(151.2093, -33.8688, srid=4326),
+        status=PollingPlaceStatus.ACTIVE,
+        noms=PollingPlaceNoms.objects.create(noms={"bbq": True}),
+    )
+    stall = Stalls.objects.create(
+        election=test_election,
+        polling_place=booth,
+        name="Test stall",
+        description="Test",
+        noms={"bbq": True},
+        email="owner@example.com",
+        submitter_type=StallSubmitterType.OWNER,
+    )
+    token = "test-token"
+
+    response = APIClient(
+        HTTP_X_REAL_IP="192.0.2.1", HTTP_X_FORWARDED_FOR="192.0.2.1"
+    ).patch(
+        f"/api/0.1/stalls/{stall.id}/update_and_resubmit/",
+        {
+            "token": token,
+            "signature": mailgun.make_confirmation_hash(stall.id, token),
+            "name": "<b>Stall</b>",
+        },
+        format="json",
+        secure=True,
     )
 
-    mailgun.send_stall_edited_email(make_stall(name="<b>Stall</b>"))
-
-    assert '<a href="https://x">x</a>' in html_of(sent)
-    assert "&lt;b&gt;Stall&lt;/b&gt;" in html_of(sent)
+    assert response.status_code == 200, response.content
+    html = html_of(sent)
+    # A real link, whose text is its own address.
+    assert re.search(r'<a href="(https://public\.example/[^"]+)">\1</a>', html)
+    # What the submitter typed is still shown as text.
+    assert "&lt;b&gt;Stall&lt;/b&gt;" in html
 
 
 # A10: the staging allowlist and timeouts in send()
