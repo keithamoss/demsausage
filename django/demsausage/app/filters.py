@@ -23,9 +23,16 @@ class StringInFilter(ValueInFilter, filters.CharFilter):
 
 
 class NamePremisesOrAddressFilter(filters.BaseCSVFilter, filters.CharFilter):
+    # Far more than anyone types. Each comma-separated term adds to the query.
+    MAX_SEARCH_TERMS = 20
+
     def filter(self, qs, value):
         if value == []:
             raise BadRequest("Please supply at least one value to filter by")
+        elif value is not None and len(value) > self.MAX_SEARCH_TERMS:
+            raise BadRequest(
+                f"Please search for no more than {self.MAX_SEARCH_TERMS} terms at once"
+            )
         elif value is not None:
             for search_term in value:
                 qs = qs.filter(
