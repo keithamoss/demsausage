@@ -6,8 +6,8 @@ Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was fold
 
 Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well.
-- **`claude/nsw-merged-later-3`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well, and #4733's, so batch 9 does too.
+- **`claude/nsw-merged-later-3`** adds #4797, #4800, #4801, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
 
 They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versions, which are out of date: don't use those.
 
@@ -97,8 +97,8 @@ Agreed with the maintainer, 2026-12-31:
 
 ## To discuss next
 
-Logged by the maintainer, 2026-12-31. None started.
+Logged by the maintainer, 2026-12-31. Status below.
 
-1. **Go through what was pushed to `staging` on 31 December** and see what it changes here, probably in the later parts of the build: the log analysis tool and its planned improvements, the ops dashboard and its feasibility report, and the notes on email reputation services, map traffic tracking and hardening nginx.
+1. ✅ **Go through what was pushed to `staging` on 31 December** (2027-01-01). Nothing in it breaks the build. Two small pull requests came out of it, both approved by the maintainer and safe to merge any time after batch 1, as they only touch local tools: **#4800** (the log dashboard reads Cloudflare's logs) and **#4801** (the ops dashboard shows publishing). Scanners: no code; Cloudflare's free managed rules, with a paid plan around elections after NSW (doc 24 §10). Map traffic tracking and email reputation wait until after NSW.
 2. **Factor in the maintainer's comments from reviewing the diagrams** (doc 21). Not received yet.
 3. **Check that every open pull request has tests for the code it adds or changes.** If not, agree a testing strategy, conventions and architecture for this repo.
