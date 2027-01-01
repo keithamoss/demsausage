@@ -106,7 +106,8 @@ def diagnose(election, days_out):
             f"{missing_history} missing",
         ),
         "not_backfilled_after_election": (
-            len(events) == 0 or after_election / len(events) <= MAX_AFTER_ELECTION_SHARE,
+            len(events) == 0
+            or after_election / len(events) <= MAX_AFTER_ELECTION_SHARE,
             f"{after_election}/{len(events)} first-data events are after election day "
             f"({pct(after_election, len(events))}%)",
         ),
@@ -116,8 +117,7 @@ def diagnose(election, days_out):
             f"({pct(top_day_count, len(events))}%)",
         ),
         "history_reaches_cutoff": (
-            earliest is not None
-            and (election_day - earliest).days >= max(days_out),
+            earliest is not None and (election_day - earliest).days >= max(days_out),
             f"earliest first-data event is "
             f"{(election_day - earliest).days if earliest else 'n/a'} days out "
             f"(need >= {max(days_out)})",
@@ -214,7 +214,9 @@ class Command(BaseCommand):
             self.stdout.write(self.style.MIGRATE_HEADING(f"\n== {r['group']} =="))
             self.stdout.write(
                 "Candidates: "
-                + ", ".join(f"{c['election']} ({c['final_pct']}%)" for c in r["candidates"])
+                + ", ".join(
+                    f"{c['election']} ({c['final_pct']}%)" for c in r["candidates"]
+                )
             )
             self.stdout.write(
                 f"Best: {r['election']} ({r['election_day']}) - "
