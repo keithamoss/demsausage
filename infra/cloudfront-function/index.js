@@ -88,8 +88,10 @@ function shapeToRegExp(shape) {
 var APP_ROUTES = APP_SHAPES.map(shapeToRegExp);
 
 // Election names can contain dots (get_url_safe_election_name keeps them), so
-// a one-segment path is an election unless it ends in a real asset extension.
+// a one-segment path is an election unless it ends in a real asset extension or
+// is one only scanners ask for (/.env, /.git, /wp-login.php), which get a 404.
 var ONE_SEGMENT = /^\/[^/]+\/?$/;
+var SCANNER = /^\/\.|\.php\/?$/i;
 var ASSET = /\.(js|css|map|png|svg|ico|webp|jpg|woff2|json|txt|xml|html|webmanifest)\/?$/;
 
 var NUMERIC = /^\d+$/;
@@ -142,7 +144,7 @@ function compatUri(uri, querystring) {
 
 function isAppRoute(uri) {
   if (ONE_SEGMENT.test(uri)) {
-    return !ASSET.test(uri);
+    return !ASSET.test(uri) && !SCANNER.test(uri);
   }
   for (var i = 0; i < APP_ROUTES.length; i++) {
     if (APP_ROUTES[i].test(uri)) {

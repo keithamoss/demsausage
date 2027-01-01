@@ -1,15 +1,15 @@
 # NSW 2027: merge order
 
-Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it and #4799 was added. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
+Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it, #4799 was added, and the review findings on the publishing pull requests were fixed. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
 
 ## How it works
 
 Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-- **`claude/nsw-merged-2`** has batches 1-9, #4745 and #4756. #4797 is based on it.
-- **`claude/nsw-merged-later-2`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well.
+- **`claude/nsw-merged-later-3`** adds #4797, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
 
-They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of date: don't use those.
+They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versions, which are out of date: don't use those.
 
 **For each batch:**
 1. The maintainer reviews its pull requests and approves the batch in chat.
@@ -23,17 +23,17 @@ They replace `claude/nsw-merged` and `claude/nsw-merged-later`, which are out of
 
 **Bold** means read it closely: logins, personal data, migrations, DNS or cloud permissions.
 
-| Batch | Commit on `claude/nsw-merged-2` |
+| Batch | Commit on `claude/nsw-merged-3` |
 |---|---|
-| 1 | `7f2f6770` |
-| 2 | `431c371b` |
-| 3 | `4927a763` |
-| 4 | `9ab21a10` |
-| 5 | `be4211d3` |
-| 6 | `6a4d79e3` |
-| 7 | `b0488445` |
-| 8 | `cb8f6d13` |
-| 9 | `07b07ba6` |
+| 1 | `ea4372f8` |
+| 2 | `2b427a5d` |
+| 3 | `019d9a26` |
+| 4 | `aeb52b74` |
+| 5 | `6ab4e9ee` |
+| 6 | `05079552` |
+| 7 | `ffc0948a` |
+| 8 | `02b6f17e` |
+| 9 | `61230139` |
 
 ## Before the rehearsal (46)
 
@@ -88,10 +88,10 @@ Agreed with the maintainer, 2026-12-31:
 
 ## Checks
 
-- **Django:** 625 passed at batch 5, the first staging deploy. 632 passed with everything up to the rehearsal except #4752, which is Terraform only. The 7 slow tests pass on the second, and lint is clean at both.
+- **Django:** 631 passed at batch 3; batches 4 and 5 don't change Django, so that covers the first staging deploy. 646 passed with everything up to the rehearsal except #4752, which is Terraform only. The 7 slow tests pass on the second, and lint is clean at both.
 - **Public site:** 163 tests, type checks and lint pass on both merged branches.
-- **Terraform:** every root validates up to the rehearsal, and the CloudFront Function's 76 tests pass.
-- **`claude/nsw-merged-later`:** 638 Django tests passed, and its Terraform validates.
+- **Terraform:** every root validates up to the rehearsal, and the CloudFront Function's 77 tests pass.
+- **`claude/nsw-merged-later-3`:** 652 Django tests and the 7 slow ones passed, and its Terraform validates.
 - **`staging` as of 31 December is already merged in,** so moving there won't conflict. Its recent `log_analysis` note is carried into the election runbook.
 - **Not run:** any Terraform plan (no credentials here) or a real deploy.
 

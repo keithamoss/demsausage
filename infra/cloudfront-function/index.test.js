@@ -92,6 +92,11 @@ const passThrough = [
   ["/index.html", {}],
   ["/404.html", {}],
   ["/favicon.ico/", {}],
+  // Scanner probes, which would otherwise pass for election names.
+  ["/.env", {}],
+  ["/.env.production", {}],
+  ["/.git/", {}],
+  ["/wp-login.php", {}],
   // Unknown paths.
   ["/no/such/page", {}],
   ["/federal_election_2025/unknown/", {}],
