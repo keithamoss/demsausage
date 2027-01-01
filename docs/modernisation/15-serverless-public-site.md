@@ -10,7 +10,7 @@ This file is the single source of truth for the serverless public site. It **sup
 - **Reads** come from versioned files in S3, served through Cloudflare and CloudFront. A short-cached `/data/elections.json` names each election's current version and is written last.
 - **Writes for NSW:** the site posts straight to `backend.democracysausage.org`, proxied by Cloudflare to Django on the DigitalOcean VM (round 148). No CloudFront, Worker or rewrite in the write path.
 - **Publishing stays in Django:** the existing RQ job calls a new `publish_election()` in one module, `app/sausage/publishing.py`, with local and S3 sinks (rounds 128, 136).
-- **Platform: Hybrid 1.** Cloudflare Free stays in front. Behind it, CloudFront (with Origin Access Control) and S3 in a new AWS account in Sydney, all in Terraform (rounds 56, 76). Lambdas, DynamoDB and SQS arrive only with part C.
+- **Platform: Hybrid 1.** Cloudflare Free stays in front. Behind it, CloudFront (with Origin Access Control) and S3 in the project's existing AWS account, in Sydney, all in Terraform (rounds 56, 76). Lambdas, DynamoDB and SQS arrive only with part C.
 - **Dates:** switchover on the weekend of **30-31 January 2027** (16-17 January only if the rehearsal is clean by Wednesday 13 January; maintainer, 2026-12-31); NSW submissions open about **6-13 February**; polling-day dress rehearsal on staging **20-21 February**; code freeze from the **end of February**; polling day **27 March 2027** (rounds 102, 113).
 
 ## 2. Goals and constraints
@@ -19,7 +19,7 @@ This file is the single source of truth for the serverless public site. It **sup
 |---|---|
 | Survives an outage | **NSW baseline: every read** (round 42). Submit and edit need Django. Admin is down. While Django is down the map stays at its last published version. With part C, submissions also queue durably and the map catches up when Django returns. |
 | Deadline | NSW state election, 27 March 2027. Switchover 30-31 January 2027, complete before NSW submissions open (hard deadline, round 38). |
-| Budget | The original constraint: at most US$5 a month idle and US$30 in an election month (round 1). The new AWS account has a **US$20 monthly budget plus a cost-anomaly alert** (round 112), and election-month costs are also checked by hand (round 123). |
+| Budget | The original constraint: at most US$5 a month idle and US$30 in an election month (round 1). The AWS account has a **US$20 monthly budget plus a cost-anomaly alert** (round 112), and election-month costs are also checked by hand (round 123). |
 | Database | Postgres only accepts allowlisted IPs. Nothing serverless may need an open database. |
 | Data residency | Australia preferred (Sydney, `ap-southeast-2`), flexible where a service isn't offered there. |
 | Freshness | Ideally 5-15 s from an approval to it being public; 30-60 s acceptable if much simpler or cheaper. Measured after NSW from the publish columns (round 123). |
@@ -359,7 +359,7 @@ Core logic in `app/sausage/ingest.py`, with a thin command or view as the entry 
 ### 7.1 Platform: Hybrid 1 (decided, round 56)
 **Architect review (blind), 2026-12-03:** [`experiments/platform-review.md`](experiments/platform-review.md), with vendor facts in [`experiments/platform-vendor-facts.md`](experiments/platform-vendor-facts.md). Scores out of 25, on code reuse, Postgres and security, solo ops, platform risk and cost: **Hybrid 1, Cloudflare in front of AWS, 22**; pure AWS 20; writes on the VM 20 but ruled out (writes fail with the VM); Cloudflare reads with AWS writes 17; pure Cloudflare 14. Older cost comparisons are in [`experiments/serverless-cost-comparison.md`](experiments/serverless-cost-comparison.md).
 - **Hybrid 1:** Cloudflare Free stays in front (DNS, proxy, cache, the rate-limit rule, Logpush, Access, and Turnstile with part C). Behind it: CloudFront and S3 (separate site and data buckets) for NSW; Python Lambdas, DynamoDB and SQS with part C.
-- **A new AWS account** in Sydney, with staging and production in the same account as separate, prefixed stacks (rounds 47, 76). Account setup: [doc 19](19-aws-account-setup.md).
+- **The project's existing AWS account** (maintainer, 2027-01-01), in Sydney, with staging and production in the same account as separate, prefixed stacks (rounds 47, 76). Account setup: [doc 19](19-aws-account-setup.md).
 - **TLS:** Cloudflare SSL mode **Full (strict)** to CloudFront, with an ACM certificate for the hostname (issued in us-east-1).
 - **Traffic figures received (2026-12-03):**
 

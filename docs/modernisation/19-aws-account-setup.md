@@ -1,9 +1,9 @@
-# 19. New AWS account: setup checklist
+# 19. AWS account: setup checklist
 
 Status: for the maintainer to work through **this week** (round 115). It covers only the steps that need your root login, console or billing. Everything after step 6 is Terraform, built by an agent in parallel with part A.
 
 Decisions this follows (doc 15):
-- a new account in Sydney (`ap-southeast-2`), with staging and production in the same account as separate, prefixed stacks (rounds 47, 76);
+- one account, in Sydney (`ap-southeast-2`), with staging and production in the same account as separate, prefixed stacks (rounds 47, 76);
 - Terraform for AWS and Cloudflare (round 76);
 - GitHub OIDC scoped per branch: the staging role trusts only `staging` and the production role only `production` (round 59);
 - no long-lived keys for people or CI;
@@ -12,21 +12,47 @@ Decisions this follows (doc 15):
 
 Tick each step as you go. **Don't paste any key, password or account email into chat or the repo.**
 
-## 1. Create the account
-- [ ] **If you already have an AWS Organization** (for example with Mapa's account): create the new member account from the management account (Organizations → Add an AWS account). Use a dedicated email alias, such as an alias of your usual address, which you control.
-- [ ] **Otherwise:** sign up standalone at aws.amazon.com with that alias. Choose the Basic (free) support plan.
-- [ ] Name it something like `democracy-sausage`.
+## 1. Take stock of the existing account
+The maintainer already has a personal AWS account for this project, with a few old S3 buckets in it. It isn't in an AWS Organization, and it stays that way (2027-01-01). The steps below replace the original "create a new account".
+
+- [ ] Sign in, open **CloudShell** (the terminal icon in the console's top bar) with the region set to Sydney, and run this. It only reads, and prints names and settings, no keys or file contents:
+
+```
+echo "== Buckets"; for b in $(aws s3api list-buckets --query 'Buckets[].Name' --output text); do
+  pub=$(aws s3api get-bucket-policy-status --bucket "$b" --query PolicyStatus.IsPublic --output text 2>/dev/null || echo no-policy)
+  acl=$(aws s3api get-bucket-acl --bucket "$b" --query "length(Grants[?contains(Grantee.URI || '', 'AllUsers')])" --output text 2>/dev/null)
+  web=$(aws s3api get-bucket-website --bucket "$b" >/dev/null 2>&1 && echo yes || echo no)
+  n=$(timeout 60 aws s3 ls "s3://$b" --recursive --summarize --human-readable 2>/dev/null | tail -2 | tr -s ' \n' ' ')
+  echo "$b | public policy: $pub | public grants: $acl | website: $web |$n"; done
+echo "== Root MFA and keys"; aws iam get-account-summary --query 'SummaryMap.{RootMFA:AccountMFAEnabled,RootKeys:AccountAccessKeysPresent}'
+echo "== IAM users, and active keys"; for u in $(aws iam list-users --query 'Users[].UserName' --output text); do
+  echo "$u | active keys: $(aws iam list-access-keys --user-name "$u" --query "length(AccessKeyMetadata[?Status=='Active'])") | MFA devices: $(aws iam list-mfa-devices --user-name "$u" --query 'length(MFADevices)')"; done
+echo "== Roles"; aws iam list-roles --query "Roles[?!starts_with(Path, '/aws-service-role/')].RoleName" --output text
+echo "== GitHub login provider"; aws iam list-open-id-connect-providers --query 'length(OpenIDConnectProviderList)'
+echo "== Trails"; aws cloudtrail describe-trails --query 'trailList[].[Name,HomeRegion,IsMultiRegionTrail]' --output text
+echo "== CloudFront"; aws cloudfront list-distributions --query 'DistributionList.Items[].[DomainName,Enabled,Comment]' --output text
+echo "== Servers in Sydney"; aws ec2 describe-instances --region ap-southeast-2 --query 'Reservations[].Instances[].[InstanceType,State.Name]' --output text
+echo "== Budgets"; aws budgets describe-budgets --account-id "$(aws sts get-caller-identity --query Account --output text)" --query 'Budgets[].BudgetName' --output text
+echo "== Cost by service, last 30 days (US$)"; aws ce get-cost-and-usage --time-period Start=$(date -d '30 days ago' +%F),End=$(date +%F) --granularity MONTHLY --metrics UnblendedCost --group-by Type=DIMENSION,Key=SERVICE --query 'ResultsByTime[].Groups[].[Keys[0],Metrics.UnblendedCost.Amount]' --output text
+```
+
+(The last command costs US$0.01, which is what AWS charges for a cost lookup. Skip it if you'd rather look at Billing → Bills.)
+
+- [ ] For each old bucket, decide: delete it, or keep it. Look before deleting. What matters here:
+  - **Public buckets stop being public.** Our Terraform turns on Block Public Access for the whole account (§7), so anything still linking to a file in an old public bucket breaks.
+  - **Pull request checks could read old buckets' files.** The `plan` role can read every bucket except the log ones, so don't leave database dumps or personal data there.
+- [ ] Delete or deactivate old IAM users and access keys nothing uses.
+- [ ] If there's already a CloudTrail trail, note it: the first copy of management events is free, and a second one isn't.
 
 ## 2. Lock down root
 - [ ] Sign in as root and set a strong unique password in your password manager.
 - [ ] Add MFA to root. A hardware key or passkey is best; add two if you can.
 - [ ] Make sure root has no access keys (IAM → Security credentials).
 - [ ] Set the account's alternate contacts (billing, operations, security) to addresses you read.
-- [ ] For a member account: turn on centralised root access management in the management account (IAM → Root access management), if available, so the member account's root credentials can be removed.
 
 ## 3. Your day-to-day login
-- [ ] **Preferred:** IAM Identity Center in `ap-southeast-2`. Create your user with MFA and a permission set (`AdministratorAccess` to start), and assign it to the account.
-- [ ] **Alternative, standalone and simpler:** one IAM user for you, with console access, MFA enforced, and no access keys.
+- [ ] One **IAM user** for you, with `AdministratorAccess`, console access, MFA and **no access keys**. Reuse your existing one if it fits that. (IAM Identity Center can only give access to an AWS account if the account is in an Organization, which isn't worth setting up for one person.)
+- [ ] For the command line, use [`aws login`](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) (AWS CLI 2.32 or later). It signs in through the browser and gives temporary credentials, so there's still no access key to look after.
 - [ ] From now on, use this login, never root.
 
 ## 4. Billing guardrails
