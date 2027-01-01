@@ -71,8 +71,22 @@ def referenced_election(path, query):
     return int(m.group(1)) if m else None
 
 
+def referer_host(ref):
+    """The Referer's hostname for the report: "" if missing or malformed, "(ip)" for an address."""
+    try:
+        host = urlsplit(ref).hostname or ""
+    except ValueError:
+        return ""
+    return "(ip)" if ":" in host or re.fullmatch(r"[\d.]+", host) else host
+
+
+def safe_user_agent(ua):
+    """A user agent that's safe to paste: links, emails and long tokens removed, then shortened."""
+    return re.sub(r"\S*(?:://|www\.|@)\S*|\b(?:\d{1,3}\.){3}\d{1,3}\b|[\w-]{24,}", "(removed)", ua)[:50]
+
+
 def caller(ref, ua):
-    host = (urlsplit(ref).hostname or "") if ref and ref != "-" else ""
+    host = referer_host(ref)
     if host and FIRST_PARTY.search(host):
         return "first-party", host
     if BOT.search(ua):
@@ -153,6 +167,7 @@ def main():
                     continue
                 try:
                     when = dt.datetime.strptime(m["time"], "%d/%b/%Y:%H:%M:%S %z")
+                    url = urlsplit(m["path"])
                 except ValueError:
                     unparsed += 1
                     continue
@@ -162,7 +177,6 @@ def main():
                 s = stats[periods.label(day)]
                 s["lines"] += 1
                 s["status"][m["status"][0] + "xx"] += 1
-                url = urlsplit(m["path"])
                 who, host = caller(m["ref"], m["ua"])
 
                 if url.path.startswith("/api/"):
@@ -171,7 +185,7 @@ def main():
                     if who in ("other-site", "bot/script"):
                         s["api_hosts"][key][host] += 1
                     if who != "first-party":
-                        s["api_uas"][key][m["ua"][:50]] += 1
+                        s["api_uas"][key][safe_user_agent(m["ua"])] += 1
                     q = parse_qs(url.query)
                     if "ids" in q:
                         n = sum(len([x for x in v.split(",") if x]) for v in q["ids"])

@@ -103,7 +103,7 @@ flowchart LR
 | State | When | What it is | Outside view | Inside | Where it runs |
 |---|---|---|---|---|---|
 | **Now** | Until the NSW switchover | Everything goes through Django on the VM | §1 | §2 | in §2 |
-| **Midterm** | From the switchover (16-17 January 2027), through NSW and until the VM is retired | The public site reads published files. Django on the VM handles writes, the old booth search and admin | §1 | §4 | §5 |
+| **Midterm** | From the switchover (30-31 January 2027), through NSW and until the VM is retired | The public site reads published files. Django on the VM handles writes, the old booth search and admin | §1 | §4 | §5 |
 | **Final** | Before the next federal election | No VM. Four Lambda functions share one Django image | §7 | §8 | §9 |
 
 **Extras:** §3 staging while the NSW work is built; §6 step-by-step flows for the midterm state; §10 what deploys and watches the final state; §11 email in the final state.
@@ -315,7 +315,7 @@ What exists by the end of this stage (doc 20 §2): the AWS account baseline, Ter
 
 ---
 
-## 4. Container diagram for Democracy Sausage, midterm (from the NSW switchover, 16-17 January 2027)
+## 4. Container diagram for Democracy Sausage, midterm (from the NSW switchover, 30-31 January 2027)
 
 Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The old booth search (`search/`) still goes to Django, so external API users don't break (doc 24 §9 Q14; PR #4797, not merged yet). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
 
