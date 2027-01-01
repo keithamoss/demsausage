@@ -563,10 +563,17 @@ class PollingPlacesSearchViewSet(generics.ListAPIView):
     Search the polling places for an election.
     """
 
-    queryset = get_active_polling_place_queryset()
+    queryset = get_active_polling_place_queryset().select_related("facility_type")
     serializer_class = PollingPlacesSerializer
     permission_classes = (AllowAny,)
     filter_class = PollingPlacesSearchFilter
+
+    def get_queryset(self):
+        """Only logged-in admins can search a hidden election."""
+        queryset = super().get_queryset()
+        if not self.request.user.is_authenticated:
+            queryset = queryset.filter(election__is_hidden=False)
+        return queryset
 
 
 class PollingPlaceFacilityTypeViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
