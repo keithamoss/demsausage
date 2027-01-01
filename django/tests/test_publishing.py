@@ -190,7 +190,6 @@ def test_hiding_an_election_deletes_its_files(synthetic_small, sink):
     election_keys = [
         "data/1/v3-20270116093012/points.json",
         "api/0.1/map/1.json",
-        "api/0.1/export/1.json",
         "api/0.1/elections/1/stats.json",
         "api/0.1/map_image/1.png",
         "api/0.1/current_map_image.png",  # NSW is the primary election.

@@ -328,17 +328,13 @@ class PollingPlaceNoms(models.Model):
 
 
 # The fields the published files read (the points and card files, A15, and the
-# export copy, A16); a change to any of them republishes the election.
+# stats, A16); a change to any of them republishes the election.
 PUBLISHED_NOMS_FIELDS = (
     "noms",
     "name",
     "description",
     "opening_hours",
     "website",
-    # A16's export copy also publishes these. latest_report is left out: it
-    # changes on every save, so it's republished along with whatever changed.
-    "favourited",
-    "extra_info",
 )
 PUBLISHED_BOOTH_FIELDS = (
     "status",
@@ -355,10 +351,8 @@ PUBLISHED_BOOTH_FIELDS = (
     "wheelchair_access_description",
     "chance_of_sausage",
     "ec_id",
-    # A16's export copy also publishes these, and stats read vote counts from extras.
+    # The stats read vote counts from extras.
     "extras",
-    "opening_hours",
-    "facility_type",
 )
 
 
