@@ -1,29 +1,36 @@
-import { skipToken } from '@reduxjs/toolkit/query';
-import { useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { navigateToPollingPlace } from '../../app/routing/navigationHelpers/navigationHelpersPollingPlace';
-import { getIntegerParamOrUndefined } from '../../app/routing/routingHelpers';
-import { useGetPollingPlaceByStallIdLookupQuery } from '../../app/services/pollingPlaces';
+import PublicIcon from '@mui/icons-material/Public';
+import { Alert, Button } from '@mui/material';
+import { Link as RouterLink, useParams } from 'react-router-dom';
+import { getURLParams } from '../../app/routing/navigationHelpers/navigationHelpers';
+import { StyledInteractableBoxFullHeight } from '../../app/ui/styledInteractableBoxFullHeight';
 
+/**
+ * The page for old `/:election_name/stalls/:stall_id/` links from past emails.
+ *
+ * Round 154: the static site can't look a booth up from a stall id, so every id gets the same
+ * message and a link to the election's map. A22 changes the emails to link to booths instead.
+ */
 function StallPermalinkEntrypoint() {
-	const params = useParams();
-	const navigate = useNavigate();
+	const { urlElectionName } = getURLParams(useParams());
 
-	const stallId = getIntegerParamOrUndefined(params, 'stall_id');
+	return (
+		<StyledInteractableBoxFullHeight>
+			<Alert severity="info" sx={{ mb: 2 }}>
+				This link no longer works. Find the booth on the map.
+			</Alert>
 
-	const {
-		data: pollingPlace,
-		isFetching: isFetchingStall,
-		isSuccess: isSuccessFetchingStall,
-	} = useGetPollingPlaceByStallIdLookupQuery(stallId !== undefined ? stallId : skipToken);
-
-	useEffect(() => {
-		if (isFetchingStall === false && isSuccessFetchingStall === true && pollingPlace !== undefined) {
-			navigateToPollingPlace(params, navigate, pollingPlace);
-		}
-	}, [isFetchingStall, isSuccessFetchingStall, navigate, params, pollingPlace]);
-
-	return null;
+			<Button
+				size="small"
+				variant="outlined"
+				startIcon={<PublicIcon />}
+				component={RouterLink}
+				// Encode the name so the map link always stays on this site.
+				to={`/${encodeURIComponent(urlElectionName ?? '')}/`}
+			>
+				Go to the map
+			</Button>
+		</StyledInteractableBoxFullHeight>
+	);
 }
 
 export default StallPermalinkEntrypoint;
