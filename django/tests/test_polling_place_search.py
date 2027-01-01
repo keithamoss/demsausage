@@ -112,6 +112,22 @@ def test_number_of_search_terms_is_limited(test_election, polling_places, admin_
     assert over.status_code == 400
 
 
+@pytest.mark.parametrize("param", ["ids", "polling_place_names"])
+def test_lists_of_ids_or_names_have_no_term_limit(test_election, polling_places, param):
+    found = {"ids": polling_places[0].id, "polling_place_names": polling_places[0].name}
+    # Well over the limit on search terms, with the one that matches last.
+    others = range(900_000, 900_100)
+
+    response = search(
+        APIClient(),
+        test_election,
+        **{param: ",".join(str(value) for value in [*others, found[param]])},
+    )
+
+    assert response.status_code == 200
+    assert [p["id"] for p in response.data] == [polling_places[0].id]
+
+
 def test_results_do_not_each_need_their_own_query(
     test_election, polling_places, django_assert_num_queries
 ):

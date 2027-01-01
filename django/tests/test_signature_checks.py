@@ -1,12 +1,15 @@
 """A7: signature checks on stall links and the Mailgun webhook."""
 
 import time
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
+from demsausage.app.enums import StallSubmitterType
 from demsausage.app.models import MailgunEvents, Stalls
 from demsausage.app.permissions import StallEditingPermissions
 from demsausage.app.sausage.mailgun import generate_signature, make_confirmation_hash
@@ -59,6 +62,17 @@ def test_webhook_with_valid_signature_is_recorded(mailgun_key):
 
     assert response.status_code == 200
     assert MailgunEvents.objects.filter(event_type="delivered").count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("age", "expected"), [(25, 200), (35, 406)])
+def test_webhook_is_only_accepted_for_30_seconds(mailgun_key, age, expected):
+    body = _webhook_body(str(int(time.time()) - age))
+
+    response = APIClient().post(WEBHOOK_URL, body, format="json", secure=True)
+
+    assert response.status_code == expected
+    assert MailgunEvents.objects.count() == (1 if expected == 200 else 0)
 
 
 @pytest.mark.django_db
@@ -191,6 +205,54 @@ def test_stall_edit_links_need_a_valid_signature(stall, action):
     assert allowed("0" * 64) is False
     assert allowed(None) is False
     assert allowed(["not", "a", "string"]) is False
+
+
+@pytest.mark.django_db
+def test_stall_pages_refuse_the_public_without_a_valid_link(stall):
+    """Through the real URLs: stalls hold the submitter's email."""
+    # nginx always sets X-Forwarded-For; the stall history signal reads it.
+    client = APIClient(HTTP_X_FORWARDED_FOR="203.0.113.1")
+    url = f"/api/0.1/stalls/{stall.id}/"
+    bad_link = {"token": "synthetic-token", "signature": "0" * 64}
+    edit = {"name": "Changed"}
+
+    responses = {
+        "list": client.get("/api/0.1/stalls/", secure=True),
+        "read": client.get(url, secure=True),
+        "read, bad link": client.get(url, bad_link, secure=True),
+        "edit, bad link": client.patch(
+            f"{url}update_and_resubmit/",
+            {**bad_link, **edit},
+            format="json",
+            secure=True,
+        ),
+        "update": client.patch(url, edit, format="json", secure=True),
+        "delete": client.delete(url, secure=True),
+    }
+
+    assert {name: r.status_code for name, r in responses.items()} == dict.fromkeys(
+        responses, 403
+    )
+    assert Stalls.objects.get(id=stall.id).name == "Test stall"
+
+
+@pytest.mark.django_db
+def test_stall_can_be_read_with_its_own_link(stall):
+    stall.election.is_hidden = False
+    stall.election.election_day = timezone.now() + timedelta(days=5)
+    stall.election.save()
+    stall.submitter_type = StallSubmitterType.OWNER
+    stall.save()
+    token = "synthetic-token"
+
+    response = APIClient().get(
+        f"/api/0.1/stalls/{stall.id}/",
+        {"token": token, "signature": make_confirmation_hash(stall.id, token)},
+        secure=True,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Test stall"
 
 
 def test_confirmation_hash_separates_the_stall_id_from_the_token(monkeypatch):
