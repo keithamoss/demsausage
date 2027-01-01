@@ -33,7 +33,9 @@ def quiet_side_effects():
 
 @pytest.fixture
 def polling_place(test_election):
-    """An active polling place whose stall record has a `source`."""
+    """An active polling place, in a public election, whose stall record has a `source`."""
+    test_election.is_hidden = False
+    test_election.save()
     noms = PollingPlaceNoms.objects.create(noms={"bbq": True}, source=SOURCE)
     return PollingPlaces.objects.create(
         election=test_election,
