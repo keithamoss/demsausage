@@ -182,3 +182,82 @@ def test_production_ignores_allowlist_and_sets_timeout(post, monkeypatch):
 
     assert post.call_args.kwargs["data"]["to"] == "someone@example.org"
     assert post.call_args.kwargs["timeout"] == (5, 10)
+
+
+# A22: stall emails link to the booth. Expected paths are the site's
+# getPollingPlacePermalinkFromProps() output (pollingPlaceHelpers.ts) on the same input.
+
+BOOTH_CASES = [
+    (
+        "Example Public School",
+        "School Hall",
+        "/nsw_2027/polling_places/Example_Public_School/School_Hall/NSW/",
+    ),
+    (
+        "Example Public School",
+        "",
+        "/nsw_2027/polling_places/Example_Public_School/NSW/",
+    ),
+    (
+        "St Mary's P&C / Hall",
+        "Hall\tA (rear)",
+        "/nsw_2027/polling_places/St_Mary's_P%26C_%2F_Hall/Hall_A_(rear)/NSW/",
+    ),
+]
+
+
+def make_booth_stall(name, premises, **overrides):
+    """A stall at an active polling place with the given name and premises."""
+    polling_place = SimpleNamespace(
+        name=name,
+        premises=premises,
+        state="NSW",
+        status=mailgun.PollingPlaceStatus.ACTIVE,
+        noms=SimpleNamespace(deleted=False),
+    )
+    return make_stall(polling_place=polling_place, **overrides)
+
+
+@pytest.mark.parametrize("name,premises,path", BOOTH_CASES)
+def test_booth_permalink_matches_site(sent, name, premises, path):
+    stall = make_booth_stall(name, premises)
+
+    assert mailgun.get_booth_permalink(stall) == f"https://public.example{path}"
+
+
+@pytest.mark.parametrize(
+    "submitter_type",
+    [
+        StallSubmitterType.OWNER,
+        StallSubmitterType.TIPOFF,
+        StallSubmitterType.TIPOFF_RUN_OUT,
+        StallSubmitterType.TIPOFF_RED_CROSS_OF_SHAME,
+    ],
+)
+@pytest.mark.parametrize("name,premises,path", BOOTH_CASES)
+def test_approved_email_links_to_booth(sent, submitter_type, name, premises, path):
+    stall = make_booth_stall(name, premises, submitter_type=submitter_type)
+
+    mailgun.send_stall_approved_email(stall)
+
+    # Escaped once for HTML, with the percent-encoding left as is.
+    assert escape(f"https://public.example{path}") in html_of(sent)
+
+
+def test_approved_email_without_polling_place_links_to_election_map(sent):
+    mailgun.send_stall_approved_email(make_stall())
+
+    assert 'href="https://public.example/nsw_2027/"' in html_of(sent)
+
+
+@pytest.mark.parametrize("name,premises,path", BOOTH_CASES)
+def test_edited_promotion_links_to_booth(sent, name, premises, path):
+    html = mailgun.get_edited_stall_promotion_html(
+        make_booth_stall(name, premises), "Share it:"
+    )
+
+    assert f'href="{escape(f"https://public.example{path}")}"' in html
+
+
+def test_edited_promotion_without_polling_place_has_no_link(sent):
+    assert mailgun.get_edited_stall_promotion_html(make_stall(), "Share it:") == ""
