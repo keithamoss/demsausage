@@ -2,6 +2,7 @@
 # otherwise shadow the builtin in later `-> list[str]` annotations.
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Protocol
 
 import boto3
@@ -18,14 +20,20 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, transaction
 from django.db.models import Exists, F, OuterRef
 from django.utils import timezone
+from PIL import Image, ImageDraw, ImageFont
 
 from demsausage.app.enums import StallStatus
 from demsausage.app.models import Elections, PollingPlaces, Stalls
 from demsausage.app.sausage import publish_keys
+from demsausage.app.sausage.discord import send_discord_webhook_message
 from demsausage.app.sausage.elections import PERTH, get_polling_date
 from demsausage.app.sausage.polling_places import get_active_polling_place_queryset
 from demsausage.app.serializers import NomsBooleanJSONField
-from demsausage.rq.jobs import task_regenerate_cached_election_data
+from demsausage.app.webdriver import get_map_screenshot
+from demsausage.rq.jobs import (
+    task_generate_election_map_screenshot,
+    task_regenerate_cached_election_data,
+)
 from demsausage.util import get_url_safe_election_name, make_logger
 
 logger = make_logger(__name__)
@@ -37,6 +45,16 @@ CACHE_IMMUTABLE = "public, max-age=31536000, immutable"
 CACHE_SHORT = "public, max-age=5, stale-while-revalidate=30, stale-if-error=86400"
 
 JSON_CONTENT_TYPE = "application/json"
+PNG_CONTENT_TYPE = "image/png"
+
+# The site's logo, drawn on the branded fallback card (doc 15 §4.5).
+LOGO_PATH = Path(__file__).resolve().parents[2] / "static_maps" / "logo.png"
+FALLBACK_CARD_SIZE = (1200, 630)
+# The site's primary purple (public-redesign/src/app/ui/theme.ts).
+FALLBACK_CARD_TEXT_COLOUR = "#6740b4"
+
+# Round 65: the third failed render in a row raises one Discord alarm.
+MAP_IMAGE_ALARM_FAILURES = 3
 
 # About 100 booths per card file (doc 15 §4.1, rounds 83, 131).
 CARD_FILE_SIZE = 100
@@ -637,8 +655,10 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     Publish an election's files and rewrite `elections.json` (A14, doc 15 §5.2).
 
     For a public election this writes a new version folder holding the points
-    file and card files (A15), lists it in `elections.json`, then prunes
-    superseded folders. For a hidden or test election it deletes the
+    file and card files (A15), and the map image's fallback card until the
+    first render and the current copy for the primary election (A24); lists
+    the folder in `elections.json`, prunes superseded folders, and queues the
+    map screenshot. For a hidden or test election it deletes the
     election's files and drops it from `elections.json` (round 161). Either
     way the upcoming file is rewritten.
 
@@ -689,10 +709,14 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     bytes_written = 0
 
     def put(
-        key: str, body: bytes, cache_control: str, content_encoding: str | None = None
+        key: str,
+        body: bytes,
+        cache_control: str,
+        content_encoding: str | None = None,
+        content_type: str = JSON_CONTENT_TYPE,
     ) -> None:
         nonlocal files_written, bytes_written
-        sink.put(key, body, JSON_CONTENT_TYPE, cache_control, content_encoding)
+        sink.put(key, body, content_type, cache_control, content_encoding)
         files_written += 1
         bytes_written += len(body)
 
@@ -763,6 +787,28 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
             _delete_unlisted_versions(sink, election_id, previous)
         for key, body in version_files.items():
             put(key, body, CACHE_IMMUTABLE, content_encoding="br")
+
+        # Map images (A24): the fallback card until the first render, so the
+        # map_image_url elections.json lists always has an image, and the
+        # current copy when this is the primary election, so it follows a
+        # change of primary even if the next render fails.
+        if is_public:
+            image_key = publish_keys.MAP_IMAGE.format(election_id=election_id)
+            image = sink.get(image_key)
+            if image is None:
+                image = draw_fallback_card(election.name)
+                put(image_key, image, CACHE_SHORT, content_type=PNG_CONTENT_TYPE)
+                # The key now holds the card, not a render (hiding deleted it,
+                # or a staging refresh copied the column), so A17 sees it as
+                # still needing an image.
+                Elections.objects.filter(id=election_id).update(map_image_key="")
+            if election.is_primary:
+                put(
+                    publish_keys.CURRENT_MAP_IMAGE,
+                    image,
+                    CACHE_SHORT,
+                    content_type=PNG_CONTENT_TYPE,
+                )
         end_stage("upload")
 
         # Flip: elections.json last, in one PUT, so a partial version is never
@@ -784,6 +830,11 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
                 published_at=published_at,
                 last_publish_error="",
             )
+
+            # Doc 15 §5.2: the screenshot runs in its own job after the flip,
+            # so a publish never waits on Selenium. Queued before pruning: a
+            # retry after a pruning failure is skipped as up to date.
+            task_generate_election_map_screenshot.delay(election_id=election_id)
 
         # Prune: superseded versions of a public election (round 134); all of a
         # hidden or test election's files (round 161).
@@ -840,3 +891,96 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     }
     logger.info(json.dumps(record))
     return record
+
+
+def draw_fallback_card(election_name: str) -> bytes:
+    """
+    Draw an election's branded fallback card: the site's logo above the
+    election's name, 1200x630, as PNG (doc 15 §4.5, round 65).
+
+    It stands in for the map image until the first render succeeds. A17's
+    backfill uses it for elections without an image.
+
+    Args:
+        election_name: the name to write under the logo.
+
+    Returns:
+        The card as PNG bytes.
+    """
+    width, height = FALLBACK_CARD_SIZE
+    card = Image.new("RGB", FALLBACK_CARD_SIZE, "white")
+
+    with Image.open(LOGO_PATH) as logo_file:
+        logo = logo_file.convert("RGBA")
+    logo.thumbnail((340, 340))
+    card.paste(logo, ((width - logo.width) // 2, 60), logo)
+
+    # Shrink the text until a long name fits, with a 60px margin each side.
+    draw = ImageDraw.Draw(card)
+    size = 64
+    font = ImageFont.load_default(size=size)
+    while size > 24 and draw.textlength(election_name, font=font) > width - 120:
+        size -= 4
+        font = ImageFont.load_default(size=size)
+    draw.text(
+        (width // 2, 510),
+        election_name,
+        fill=FALLBACK_CARD_TEXT_COLOUR,
+        font=font,
+        anchor="mm",
+    )
+
+    out = io.BytesIO()
+    card.save(out, format="PNG")
+    return out.getvalue()
+
+
+def publish_map_screenshot(election_id: int, sink: Sink | None = None) -> None:
+    """
+    Render an election's map image and write it through the sink (A24).
+
+    The image goes to `api/0.1/map_image/{id}.png`, and to the current copy
+    too when the election is the primary one; then `map_image_key` is set and
+    `map_image_failures` reset. If the render fails, the last good image stays,
+    `map_image_failures` goes up, the third failure in a row posts one Discord
+    message (round 65), and the error is re-raised for Sentry.
+
+    Hidden and test elections are skipped: their files are deleted when they're
+    hidden (round 161), and a render would write the image back.
+
+    Args:
+        election_id: the election to render.
+        sink: where to write; defaults to the `PUBLISH_SINK` setting.
+    """
+    election = Elections.objects.get(id=election_id)
+    if election.is_hidden or election.is_test:
+        return
+
+    sink = sink or get_sink()
+    try:
+        image = get_map_screenshot(election)
+    except Exception:
+        # .update(), not .save(): a save would queue another publish.
+        Elections.objects.filter(id=election_id).update(
+            map_image_failures=F("map_image_failures") + 1
+        )
+        failures = Elections.objects.values_list("map_image_failures", flat=True).get(
+            id=election_id
+        )
+        if failures == MAP_IMAGE_ALARM_FAILURES:
+            send_discord_webhook_message(
+                f"The map image for {election.name} has failed to render "
+                f"{failures} times in a row. It keeps its last good image; "
+                "the errors are in Sentry."
+            )
+        raise
+
+    key = publish_keys.MAP_IMAGE.format(election_id=election_id)
+    sink.put(key, image, PNG_CONTENT_TYPE, CACHE_SHORT)
+    # Re-read: the primary may have changed during the render, and the old
+    # primary's image mustn't overwrite the new primary's current copy.
+    if Elections.objects.filter(id=election_id, is_primary=True).exists():
+        sink.put(publish_keys.CURRENT_MAP_IMAGE, image, PNG_CONTENT_TYPE, CACHE_SHORT)
+    Elections.objects.filter(id=election_id).update(
+        map_image_key=key, map_image_failures=0
+    )
