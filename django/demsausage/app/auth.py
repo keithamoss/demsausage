@@ -1,3 +1,5 @@
+from django.core.exceptions import PermissionDenied
+
 from demsausage.app.models import AllowedUsers
 
 USER_FIELDS = ["username", "email"]
@@ -32,18 +34,19 @@ def create_user(strategy, details, user=None, *args, **kwargs):
     return {"is_new": True, "user": strategy.create_user(**fields)}
 
 
-def social_uid(backend, details, response, *args, **kwargs):
-    # Required for social_core.backends.azuread.AzureADOAuth2 via https://github.com/python-social-auth/social-app-django/issues/111
-    # https://github.com/python-social-auth/social-core/issues/684 suggests to use the `oid` because the `upn` (used in https://github.com/python-social-auth/social-core/blob/master/social_core/backends/azuread.py by default) isn't provided
-    #
-    # https://github.com/python-social-auth/social-core/blob/9afa1a2d45a5088329f6ef40ba2b6a12a1181e06/social_core/pipeline/social_auth.py#L8
-    # def social_uid(backend, details, response, *args, **kwargs):
-    #     return {"uid": backend.get_user_id(details, response)}
+def require_verified_email(response, *args, **kwargs):
+    """
+    Refuse a login unless the provider says its email is verified.
 
-    if backend.__class__.__name__ == "AzureADOAuth2":
-        return {"uid": response["email"]}
-    else:
-        return {"uid": backend.get_user_id(details, response)}
+    Admins are matched by email: on the `AllowedUsers` allowlist at their first
+    login, and as the login's stored id after that.
+
+    Raises:
+        PermissionDenied: if `email_verified` isn't true. Django treats that as a
+            failed login, so they come back signed out.
+    """
+    if response.get("email_verified") is not True:
+        raise PermissionDenied("This login's email address isn't verified.")
 
 
 def get_avatar(
