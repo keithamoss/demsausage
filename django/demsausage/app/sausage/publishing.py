@@ -20,7 +20,7 @@ from django.db.models import Case, Exists, F, OuterRef, Q, When
 from django.utils import timezone
 from redis.exceptions import RedisError
 
-from demsausage.app.enums import StallStatus
+from demsausage.app.enums import PollingPlaceStatus, StallStatus
 from demsausage.app.models import Elections, PollingPlaces, Stalls
 from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.discord import send_discord_webhook_message
@@ -430,6 +430,28 @@ def _published_booths(election_id: int) -> list[PollingPlaces]:
     )
 
 
+def _stall_booths(election_id: int) -> dict[int, int]:
+    """
+    Return the booth id of each stall that has ever been approved, by stall id.
+
+    Emails link to stalls by id, because booths get new ids, and sometimes new
+    names, each time they're loaded. Editing a stall makes it pending again, so
+    its history decides, as for `has_approved_subs`.
+    """
+    approved = Stalls.history.filter(
+        election_id=election_id, status=StallStatus.APPROVED
+    ).values("id")
+    return dict(
+        Stalls.objects.filter(
+            id__in=approved,
+            polling_place__election_id=election_id,
+            polling_place__status=PollingPlaceStatus.ACTIVE,
+        )
+        .order_by("id")
+        .values_list("id", "polling_place_id")
+    )
+
+
 def _point_feature(booth: PollingPlaces, cf: str) -> dict:
     """
     Return a booth's feature in the points file: today's `/api/0.1/map/`
@@ -649,10 +671,11 @@ def _elections_json_entry(
         ),
         # The folder's name, for example v143-20270116093012 (round 158).
         "version_folder": "v{version}-{timestamp}".format(**parts),
-        # Same-origin paths (round 51). A15 writes the points and card files.
+        # Same-origin paths (round 51). A15 writes the points, card and stalls files.
         "files": {
             "points": "/" + publish_keys.POINTS.format(**parts),
             "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
+            "stalls": "/" + publish_keys.STALLS.format(**parts),
         },
         # The old API address, which serves the election's map image (A24, doc 15 §4.5).
         "map_image_url": f"/api/0.1/map_image/{election.id}/",
@@ -679,8 +702,8 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     Publish an election's files and rewrite `elections.json` (A14, doc 15 §5.2).
 
     For a public election this writes a new version folder holding the points
-    file and card files (A15), and the current map image when this is the
-    primary election and it has one (A24); lists the folder in
+    file, card files and stalls file (A15), and the current map image when this
+    is the primary election and it has one (A24); lists the folder in
     `elections.json`, prunes superseded folders, and queues the map
     screenshot. For a hidden or test election it deletes the election's files
     and drops it from `elections.json` (round 161). Either
@@ -757,6 +780,7 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
             election = Elections.objects.get(id=election_id)
             is_public = not (election.is_hidden or election.is_test)
             booths = _published_booths(election_id) if is_public else []
+            stall_booths = _stall_booths(election_id) if is_public else {}
             listed = list(
                 Elections.objects.filter(is_hidden=False, is_test=False)
                 .exclude(id=election_id)
@@ -774,7 +798,10 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         version_files = {}
         if is_public:
             points, cards = build_points_and_cards(booths)
-            uncompressed = {publish_keys.POINTS.format(**parts): points}
+            uncompressed = {
+                publish_keys.POINTS.format(**parts): points,
+                publish_keys.STALLS.format(**parts): stall_booths,
+            }
             for cf, file_cards in cards.items():
                 uncompressed[publish_keys.CARDS.format(**parts, cf=cf)] = file_cards
 
