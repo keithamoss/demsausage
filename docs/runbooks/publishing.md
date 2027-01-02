@@ -29,7 +29,7 @@ Each public election's map image is at `api/0.1/map_image/{id}.png`, and the pri
 
 - **A new election has no image until its first screenshot succeeds**, usually shortly after its first public publish. Until then its address is a 404. If it still has none after the retries, republish the election.
 - After every public publish, the publisher queues `task_generate_election_map_screenshot`, which renders the map in Firefox and writes it through the sink. Each publish of the primary election also rewrites the current copy, so it follows a change of primary even if the render fails.
-- **A failed render keeps the last good image** and is retried up to three times, after 10, 30 and 60 seconds. Each failure goes to Sentry and adds one to the election's `map_image_failures`; the third in a row posts one Discord message. A success resets the count. To retry, republish the election.
+- **A failed render keeps the last good image**, including when the page opens but its map doesn't load (the job waits for the site's `map-loaded` mark), and is retried up to three times, after 10, 30 and 60 seconds. Each failure goes to Sentry and adds one to the election's `map_image_failures`; the third in a row posts one Discord message. A success resets the count. To retry, republish the election.
 - **Staging's site is behind Cloudflare Access.** The screenshot job gets through with the Access service token in `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` (staging only; never log the secret). If renders fail there with "Cloudflare Access set no CF_Authorization cookie (HTTP 302 ...)", Access didn't accept the token and redirected to its login page; check the token in the Access app (D6). The job never follows that redirect, so the token headers only go to the site.
 
 ## Republish
@@ -69,7 +69,7 @@ A25 removes memcached, the public-only read routes (`map/`, `export/`, `election
 **Three steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
 
 - **Step 6, the restart** of the Django, worker and cron containers on the new images: there's no `PUBLISH_TO_SINK` to set any more, because the new image always publishes. So don't restart them before the backfill (step 4) is done. From then on the old site's lookups need a login (it finds booths by id, and only `polling_places/search/` by name stays open), and its map is empty for any election that isn't still in memcached.
-- **After step 9, the DNS flip: run `republish_all --force` again.** Map images are screenshots of the public site, so any drawn between steps 6 and 9 come from the old one and can be empty maps, with no error shown. This redraws them all from the new site.
+- **The workers stay paused from step 6 until after step 9, the DNS flip** (`rqsuspend`, then `rqresume`). Map images are screenshots of the public site, and the job only accepts a page with the new site's `map-loaded` mark, so none can be taken before the flip.
 - **Step 10, the VM clean-up, in this order.** The hand-maintained public server blocks `include /etc/nginx/django_memcached.conf`, which the new nginx image no longer has, so nginx won't start until they're gone:
   1. Remove the public server blocks (the ones with that `include`) from the VM's nginx config. Keep the admin and `backend.` blocks (`backend_server.conf`, A23).
   2. Pull and start the new nginx image, then check it: `docker exec <nginx container> nginx -t`.
