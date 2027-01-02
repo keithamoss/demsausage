@@ -681,8 +681,9 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     For a public election this writes a new version folder holding the points
     file and card files (A15), and the current map image when this is the
     primary election and it has one (A24); lists the folder in
-    `elections.json`, prunes superseded folders, and queues the map screenshot. For a hidden or test election it deletes the
-    election's files and drops it from `elections.json` (round 161). Either
+    `elections.json`, prunes superseded folders, and queues the map
+    screenshot. For a hidden or test election it deletes the election's files
+    and drops it from `elections.json` (round 161). Either
     way the upcoming file is rewritten.
 
     Only the publish worker calls this: `elections.json` is rebuilt from
