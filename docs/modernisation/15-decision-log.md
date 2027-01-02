@@ -553,3 +553,8 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **Each progress note is saved in its own transaction over a second database connection** (doc 13 §4.6), as anything written in the main one is hidden until it commits. Today progress goes to Redis, which is outside the transaction too. Tried on a throwaway database: admin sees each stage as it starts, never sees half-saved booths, and can see which stage a failed load had reached.
 - **The second connection is called `load_progress` and is opened on the fly,** then closed after each note. Checked on a throwaway database: one connection open, two while a note saves (about 11 ms locally), then one again.
 - **Considered and turned down:** one "Saving to the database" stage in place of the eight.
+
+## Round 177: a "Republish all elections" button after NSW (2027-01-02)
+
+- **Admin gets one button that republishes every election** (doc 24 JB16). Today that's a command on the server, which goes. It's for a release that changes what's in the published files, files lost from S3, or an election deleted in the database.
+- **It asks to confirm first,** because publishes run one at a time and new stalls may wait behind it.
