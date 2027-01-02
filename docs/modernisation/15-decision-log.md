@@ -464,7 +464,7 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 
 **For NSW:**
 - **The old API copies are dropped** (`map`, `elections/public`, `elections/upcoming`, `elections/{id}/stats`), reversing round 134. Four years of logs show no outside users. Map images stay, for link previews. A27, which only checked the copies, goes with them (#4744 closed).
-- **Opt-out links stay on the main domain,** reversing round 157. CloudFront passes them to Django, as it does the old search (#4797). Links already sent keep working.
+- **Opt-out links stay on the main domain,** reversing round 157. CloudFront passes them to Django, as it does the old search (#4797). Links already sent keep working: #4675 had changed what links sign, which would have broken them, so that part is taken out. The separate link key still comes after NSW (doc 23 C3).
 - **A failed load isn't run again automatically** (#4741). A person looks at why first.
 - **A friendlier message when a stall can't be saved,** offering to email the details to help@democracysausage.org, now the only address on the public site (#4808).
 
