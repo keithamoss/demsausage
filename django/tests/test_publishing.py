@@ -8,7 +8,7 @@ temporary folder.
 
 import io
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import boto3
@@ -17,10 +17,9 @@ from botocore.stub import Stubber
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from demsausage.app.models import Elections
-from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.publishing import (
     CACHE_SHORT,
     LocalFolderSink,
@@ -29,7 +28,10 @@ from demsausage.app.sausage.publishing import (
     version_folder,
 )
 from demsausage.app.views.election_views import ElectionsViewSet
-from demsausage.rq.jobs import task_regenerate_cached_election_data
+from demsausage.rq.jobs import (
+    task_force_publish_election,
+    task_regenerate_cached_election_data,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -161,11 +163,14 @@ def test_change_committed_during_a_publish_is_left_for_the_next_job(
             set_versions(NSW, 4)
             super().put(key, *args, **kwargs)
 
-    set_versions(NSW, 3)
+    an_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+    set_versions(NSW, 3, data_changed_at=an_hour_ago)
     publish_election(NSW, sink=ChangeDuringPublishSink(str(tmp_path)), now=NOW)
 
     election = Elections.objects.get(id=NSW)
     assert (election.published_version, election.data_version) == (3, 4)
+    # The change from an hour ago is published, so the lag starts again.
+    assert election.data_changed_at > an_hour_ago
 
 
 def test_hidden_and_test_elections_are_left_out(synthetic_small, sink):
@@ -182,8 +187,6 @@ def test_hiding_an_election_deletes_its_files(synthetic_small, sink):
     publish_election(NSW, sink=sink, now=NOW)
     election_keys = [
         "data/1/v3-20270116093012/points.json",
-        "api/0.1/map/1.json",
-        "api/0.1/elections/1/stats.json",
         "api/0.1/map_image/1.png",
         "api/0.1/current_map_image.png",  # NSW is the primary election.
     ]
@@ -302,6 +305,29 @@ def test_s3_sink_sends_headers_and_treats_missing_keys_as_none():
         assert sink.get("data/elections.json") == b"[]"
 
 
+def test_s3_sink_deletes_a_folder_in_batches():
+    with patch("demsausage.app.sausage.publishing.boto3.client") as client:
+        sink = S3Sink("data-bucket")
+    keys = [f"data/1/v3-20270116093012/cards/{i:04}.json" for i in range(1001)]
+    client().get_paginator().paginate.return_value = [
+        {"Contents": [{"Key": key} for key in keys]}
+    ]
+    client().delete_objects.return_value = {}
+
+    sink.delete_folder("data/1/v3-20270116093012/")
+
+    batches = [
+        [item["Key"] for item in call.kwargs["Delete"]["Objects"]]
+        for call in client().delete_objects.call_args_list
+    ]
+    assert [len(batch) for batch in batches] == [1000, 1]
+    assert sum(batches, []) == keys
+
+    client().delete_objects.return_value = {"Errors": [{"Key": keys[0]}]}
+    with pytest.raises(OSError):
+        sink.delete_folder("data/1/v3-20270116093012/")
+
+
 # The job, the signal and the republish controls
 
 
@@ -369,10 +395,17 @@ def test_republish_action_queues_a_publish(synthetic_small, queued_task):
     queued_task.delay.assert_called_once_with(election_id=NSW)
 
 
+def test_republish_action_needs_a_login(synthetic_small, queued_task):
+    response = APIClient().post(f"/api/0.1/elections/{NSW}/republish/", secure=True)
+
+    assert response.status_code == 403
+    queued_task.delay.assert_not_called()
+
+
 def test_republish_all_queues_current_elections_first(synthetic_small):
     out = io.StringIO()
     with patch(
-        "demsausage.app.management.commands.republish_all.task_regenerate_cached_election_data"
+        "demsausage.app.management.commands.republish_all.task_force_publish_election"
     ) as task:
         call_command("republish_all", "--force", "--json", stdout=out)
 
@@ -382,10 +415,27 @@ def test_republish_all_queues_current_elections_first(synthetic_small):
         "force": True,
     }
     assert [c.kwargs for c in task.delay.call_args_list] == [
-        {"election_id": NSW, "force": True},
-        {"election_id": HIDDEN, "force": True},
-        {"election_id": FEDERAL, "force": True},
+        {"election_id": NSW},
+        {"election_id": HIDDEN},
+        {"election_id": FEDERAL},
     ]
+
+
+def test_forced_publish_is_not_absorbed_by_a_waiting_publish():
+    """Regression: --force was dropped when a normal publish was already queued."""
+    waiting = {"task_regenerate_cached_election_data_1"}
+    with (
+        patch(
+            "demsausage.rq.custom_classes.is_job_queued",
+            side_effect=lambda name: name in waiting,
+        ),
+        patch("rq.queue.Queue.enqueue_call") as enqueue,
+    ):
+        task_regenerate_cached_election_data.delay(election_id=1)
+        task_force_publish_election.delay(election_id=1)
+
+    names = [c.kwargs["meta"]["_custom_job_name"] for c in enqueue.call_args_list]
+    assert names == ["task_force_publish_election_1"]
 
 
 # publish_status
@@ -423,14 +473,3 @@ def test_publish_status_text(synthetic_small):
 
     assert "1 Synthetic NSW Election 2027: data v1, published v0" in out.getvalue()
     assert "error: OSError: disk full" in out.getvalue()
-
-
-# The key module
-
-
-def test_publish_keys_json_is_up_to_date():
-    with open(publish_keys.PUBLISH_KEYS_JSON_PATH) as f:
-        assert f.read() == publish_keys.compat_routes_json(), (
-            "infra/cloudfront-function/publish_keys.json is out of date: run "
-            "python django/demsausage/app/sausage/publish_keys.py"
-        )

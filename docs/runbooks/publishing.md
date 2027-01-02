@@ -10,7 +10,8 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
    ```
    One line per non-hidden election: data and published versions, when it last published, when its data last changed, the lag if it has unpublished changes, and the last error.
 2. For scripts or the dashboard, add `--json`.
-3. A lag that keeps growing means the worker is stuck or failing. Check `last_publish_error`, the RQ dashboard and Sentry.
+3. A lag that keeps growing means the worker is stuck or failing. Check `last_publish_error`, the RQ dashboard and Sentry. The lag is how long the oldest unpublished change has waited.
+4. After a Redis outage, run `python manage.py republish_all`: changes saved while it was down weren't queued, and this publishes the elections that are behind.
 
 ## Republish
 
@@ -20,6 +21,7 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
   python manage.py republish_all --force
   ```
   Without `--force`, elections that are already up to date are skipped.
+- **After deleting an election:** run `python manage.py republish_all --force`. A delete queues no publish, so the election stays in `elections.json` until another election publishes; without `--force`, up-to-date elections are skipped and `elections.json` isn't rewritten.
 
 ## Settings
 

@@ -9,8 +9,9 @@ import boto3
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, transaction
-from django.db.models import F
+from django.db.models import Case, F, Q, When
 from django.utils import timezone
+from redis.exceptions import RedisError
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage import publish_keys
@@ -51,6 +52,9 @@ class Sink(Protocol):
 
     def delete(self, key: str) -> None:
         """Delete the file at `key`; a missing file is not an error."""
+
+    def delete_folder(self, folder: str) -> None:
+        """Delete every file under `folder`, a key prefix ending in "/"."""
 
     def list(self, prefix: str) -> list[str]:
         """Return every key starting with `prefix`, sorted."""
@@ -106,6 +110,10 @@ class LocalFolderSink:
         except FileNotFoundError:
             pass
 
+    def delete_folder(self, folder: str) -> None:
+        for key in self.list(folder):
+            self.delete(key)
+
     def list(self, prefix: str) -> list[str]:
         keys = []
         for dirpath, _, filenames in os.walk(self.root):
@@ -156,6 +164,19 @@ class S3Sink:
     def delete(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=self.prefix + key)
 
+    def delete_folder(self, folder: str) -> None:
+        # 1,000 files a request, S3's limit: one at a time, a busy day's old
+        # versions could outlast the publish job's 90 seconds.
+        keys = self.list(folder)
+        for start in range(0, len(keys), 1000):
+            batch = [{"Key": self.prefix + k} for k in keys[start : start + 1000]]
+            response = self.client.delete_objects(
+                Bucket=self.bucket, Delete={"Objects": batch, "Quiet": True}
+            )
+            # Files S3 couldn't delete are in the response, not an exception.
+            if response.get("Errors"):
+                raise OSError(f"S3 couldn't delete {response['Errors'][0]}")
+
     def list(self, prefix: str) -> list[str]:
         keys = []
         paginator = self.client.get_paginator("list_objects_v2")
@@ -185,6 +206,14 @@ def queue_election_publish(election_id: int) -> None:
     job always reads committed data. If the transaction rolls back, nothing
     happens. Outside a transaction the callback runs straight away.
 
+    `data_changed_at` is when the oldest unpublished change was made: it's only
+    stamped when nothing is waiting already, so a stuck publisher shows a lag
+    that keeps growing however many changes arrive.
+
+    If Redis is down the change is already saved, so the error goes to Sentry
+    rather than failing the request. The election stays behind until its next
+    change, or `republish_all`.
+
     The bump happens after commit rather than inside the caller's transaction:
     an update inside would row-lock the election until the caller commits, and
     `approve` (which sends email) and the loader (one long transaction) would
@@ -204,10 +233,20 @@ def queue_election_publish(election_id: int) -> None:
     """
 
     def bump_and_enqueue() -> None:
-        Elections.objects.filter(id=election_id).update(
-            data_version=F("data_version") + 1, data_changed_at=timezone.now()
+        nothing_waiting = Q(data_version__lte=F("published_version")) | Q(
+            data_changed_at=None
         )
-        task_regenerate_cached_election_data.delay(election_id=election_id)
+        Elections.objects.filter(id=election_id).update(
+            data_version=F("data_version") + 1,
+            data_changed_at=Case(
+                When(nothing_waiting, then=timezone.now()),
+                default=F("data_changed_at"),
+            ),
+        )
+        try:
+            task_regenerate_cached_election_data.delay(election_id=election_id)
+        except RedisError:
+            logger.exception("Couldn't queue a publish of election %s", election_id)
 
     transaction.on_commit(bump_and_enqueue)
 
@@ -280,7 +319,7 @@ def _elections_json_entry(
             "points": "/" + publish_keys.POINTS.format(**parts),
             "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
         },
-        # The compat route, which serves the election's map image (A24, doc 15 §4.5).
+        # The old API address, which serves the election's map image (A24, doc 15 §4.5).
         "map_image_url": f"/api/0.1/map_image/{election.id}/",
     }
 
@@ -295,7 +334,7 @@ def _upcoming_entry(election: Elections) -> dict:
     }
 
 
-def publish_election(
+def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip, prune)
     election_id: int,
     force: bool = False,
     sink: Sink | None = None,
@@ -336,6 +375,7 @@ def publish_election(
         timings[name] = round(time.monotonic() - stage_started, 3)
         stage_started = time.monotonic()
 
+    version_read_at = timezone.now()
     versions = Elections.objects.values("data_version", "published_version").get(
         id=election_id
     )
@@ -411,10 +451,8 @@ def publish_election(
         # versions of a public election are A15.
         if not is_public:
             folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
-            for key in sink.list(folder):
-                sink.delete(key)
-            for template in publish_keys.ELECTION_COMPAT_KEYS:
-                sink.delete(template.format(election_id=election_id))
+            sink.delete_folder(folder)
+            sink.delete(publish_keys.MAP_IMAGE.format(election_id=election_id))
             # The current copy is this election's image while it's primary.
             if election.is_primary:
                 sink.delete(publish_keys.CURRENT_MAP_IMAGE)
@@ -425,6 +463,12 @@ def publish_election(
         Elections.objects.filter(id=election_id).update(
             published_version=version,
             published_at=published_at if is_public else None,
+            # Changes made during this run are still waiting: the oldest of
+            # them can't be older than this run's read of the version.
+            data_changed_at=Case(
+                When(data_version__gt=version, then=version_read_at),
+                default=F("data_changed_at"),
+            ),
             last_publish_error="",
         )
     except Exception as err:

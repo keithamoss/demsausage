@@ -3,7 +3,10 @@ import json
 from django.core.management.base import BaseCommand
 
 from demsausage.app.models import Elections
-from demsausage.rq.jobs import task_regenerate_cached_election_data
+from demsausage.rq.jobs import (
+    task_force_publish_election,
+    task_regenerate_cached_election_data,
+)
 
 
 class Command(BaseCommand):
@@ -24,7 +27,8 @@ class Command(BaseCommand):
         """
         Queue one publish job per election: the primary first, then by polling
         day, newest first. A job already waiting for an election absorbs the
-        new one (the queue's deduplication).
+        new one (the queue's deduplication); a forced job has its own name, so
+        only another forced job absorbs it.
         """
         election_ids = list(
             Elections.objects.order_by("-is_primary", "-election_day").values_list(
@@ -32,9 +36,10 @@ class Command(BaseCommand):
             )
         )
         for election_id in election_ids:
-            task_regenerate_cached_election_data.delay(
-                election_id=election_id, force=options["force"]
-            )
+            if options["force"]:
+                task_force_publish_election.delay(election_id=election_id)
+            else:
+                task_regenerate_cached_election_data.delay(election_id=election_id)
 
         if options["json"]:
             self.stdout.write(

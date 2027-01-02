@@ -1,17 +1,13 @@
 // The one CloudFront Function (doc 15 §4.3, §7.1; doc 20 D5): runs on viewer
 // request on every behaviour. Runtime cloudfront-js-2.0, under 10 KB.
 //
-// Terraform fills in the three values below with templatefile()
+// Terraform fills in the two values below with templatefile()
 // (infra/modules/cloudfront_function). Keep JavaScript template literals and
 // percent-brace sequences out of this file: templatefile would read them.
 
 // CloudFront lower-cases header names in event.request.headers.
 var ORIGIN_HEADER_NAME = ${origin_header_name};
 var ORIGIN_HEADER_VALUE = ${origin_header_value};
-
-// The compat route table from infra/cloudfront-function/publish_keys.json
-// (A14). The first matching route wins.
-var ROUTES = ${routes};
 
 var RETIRED_BODY = JSON.stringify({
   detail:
@@ -32,52 +28,25 @@ var RETIRED = [
 // (/federal_election_2025/m/-33.86,151.21,z12.5) carry dots too.
 var FILE = /\.[a-z][a-z0-9]*$/i;
 
-var NUMERIC = /^\d+$/;
-
 /**
- * Turn a compat request into its published key, using the route table.
+ * Return the map image an old API address is for, or null if it isn't one.
  *
- * Returns the new URI ("/api/0.1/map/12.json"), null when no route matches,
- * or false when a route matches but its election id isn't numeric, so the
- * request goes to S3 unchanged and gets a 404. A query route whose parameter
- * is missing doesn't match, so the next route can (map_image/ without
- * election_id is the current map image). Other parameters are ignored.
+ * map_image/12/ and map_image/?election_id=12 are election 12's image;
+ * map_image/ and current_map_image/ are the current one. Link previews and the
+ * site use these. Django writes the files (publish_keys.py).
  */
-function compatUri(uri, querystring) {
-  for (var i = 0; i < ROUTES.length; i++) {
-    var route = ROUTES[i];
-    var id = null;
+function mapImageUri(uri, querystring) {
+  var match = uri.match(/^\/api\/0\.1\/map_image\/([^/]+)\/$/);
+  var id = match && match[1];
 
-    if (route.path.indexOf("{election_id}") !== -1) {
-      var parts = route.path.split("{election_id}");
-      if (
-        uri.length <= parts[0].length + parts[1].length ||
-        uri.indexOf(parts[0]) !== 0 ||
-        uri.slice(-parts[1].length) !== parts[1]
-      ) {
-        continue;
-      }
-      id = uri.slice(parts[0].length, uri.length - parts[1].length);
-    } else if (uri !== route.path) {
-      continue;
-    } else if (route.query) {
-      var param = querystring[route.query];
-      if (!param) {
-        continue;
-      }
-      id = param.value;
-    }
-
-    if (id === null) {
-      return "/" + route.key;
-    }
-    if (!NUMERIC.test(id)) {
-      return false;
-    }
-    // The old API read "012" as election 12; the keys have no leading zeros.
-    return "/" + route.key.replace("{election_id}", id.replace(/^0+(?=\d)/, ""));
+  if (uri === "/api/0.1/map_image/" && querystring.election_id) {
+    id = querystring.election_id.value;
+  } else if (uri === "/api/0.1/map_image/" || uri === "/api/0.1/current_map_image/") {
+    return "/api/0.1/current_map_image.png";
   }
-  return null;
+
+  // The old API read "012" as election 12; the files have no leading zeros.
+  return /^\d+$/.test(id) ? "/api/0.1/map_image/" + id.replace(/^0+(?=\d)/, "") + ".png" : null;
 }
 
 function handler(event) {
@@ -90,11 +59,11 @@ function handler(event) {
     return { statusCode: 403, statusDescription: "Forbidden" };
   }
 
-  // 2. The /api/0.1 compatibility copies (doc 15 §4.3).
+  // 2. The old API addresses for map images (doc 15 §4.3).
   if (uri.indexOf("/api/") === 0) {
-    var rewritten = compatUri(uri, request.querystring);
-    if (rewritten) {
-      request.uri = rewritten;
+    var image = mapImageUri(uri, request.querystring);
+    if (image) {
+      request.uri = image;
       request.querystring = {};
       return request;
     }

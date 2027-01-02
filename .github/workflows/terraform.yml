@@ -89,8 +89,7 @@ jobs:
           echo "roots=$json" >> "$GITHUB_OUTPUT"
 
   # The CloudFront Function's unit tests (doc 20 D5), with Node's built-in
-  # test runner (the runner image's Node). They read the same publish_keys.json
-  # Terraform builds from.
+  # test runner (the runner image's Node).
   function-tests:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
