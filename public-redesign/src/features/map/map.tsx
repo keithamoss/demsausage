@@ -1,4 +1,5 @@
 import { Backdrop, Box, CircularProgress } from '@mui/material';
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import { debounce } from 'lodash-es';
 import type { Feature, MapEvent, Map as olMap } from 'ol';
 import 'ol/ol.css';
@@ -17,6 +18,7 @@ import { navigateToPollingPlaceFromFeature } from '../../app/routing/navigationH
 import { navigateToSearchPollingPlacesByIds } from '../../app/routing/navigationHelpers/navigationHelpersSearch';
 import { getStringParamOrEmptyString, getStringParamOrUndefined } from '../../app/routing/routingHelpers';
 import type { Election } from '../../app/services/elections';
+import { toPointsFileError } from '../../app/services/pollingPlaces';
 import type { PublishedPointsFile } from '../../app/services/publishedDataTypes';
 import { getDefaultOGMetaTags } from '../../app/ui/socialSharingTagsHelpers';
 import { getBaseURL, getMapImageURL } from '../../app/utils';
@@ -25,6 +27,7 @@ import { getDefaultElection, getViewForElection } from '../elections/electionHel
 import { selectAllElections, selectElectionById } from '../elections/electionsSlice';
 import { isEmbedModeActive } from '../embedBuilder/embedBuilderHelpers';
 import { getPollingPlaceIdsFromFeatures } from '../pollingPlaces/pollingPlaceHelpers';
+import PollingPlaceLoadError from '../pollingPlaces/pollingPlaceLoadError';
 import SearchBarCosmeticNonFunctional from '../search/searchByAddressOrGPS/searchBar/searchBarCosmeticNonFunctional';
 import AddStallButton from './addStallButton/addStallButton';
 import LayersSelector from './layersSelector/layersSelector';
@@ -140,8 +143,23 @@ function DemSausageMap(props: Props) {
 	// Map Loading
 	// ######################
 	const [isMapDataLoading, setIsMapDataLoading] = useState(false);
+	const [mapDataError, setMapDataError] = useState<FetchBaseQueryError | undefined>(undefined);
 
-	const onMapBeginLoading = useMemo(() => () => setIsMapDataLoading(true), []);
+	const onMapBeginLoading = useMemo(
+		() => () => {
+			setIsMapDataLoading(true);
+			setMapDataError(undefined);
+		},
+		[],
+	);
+
+	const onMapDataFailed = useMemo(
+		() => (error: FetchBaseQueryError) => {
+			setIsMapDataLoading(false);
+			setMapDataError(toPointsFileError(error));
+		},
+		[],
+	);
 
 	const onMapDataLoaded = useMemo(
 		() => (pollingPlaces: PublishedPointsFile) => {
@@ -238,6 +256,7 @@ function DemSausageMap(props: Props) {
 				mapFilterSettings={mapFilterSettings}
 				onMapBeginLoading={onMapBeginLoading}
 				onMapDataLoaded={onMapDataLoaded}
+				onMapDataFailed={onMapDataFailed}
 				onMapLoaded={onMapLoaded}
 				onQueryMap={onQueryMap}
 				onMoveEnd={onMoveEnd}
@@ -264,6 +283,18 @@ function DemSausageMap(props: Props) {
 					<SearchBarCosmeticNonFunctional election={election} />
 				</Box>
 			)}
+
+			{/* A pruned points file (a stale `elections.json`) asks for a reload; Try again reloads the page too. */}
+			<Box sx={{ position: 'absolute', top: '8px', width: '96%', zIndex: 1050, margin: '8px' }}>
+				<PollingPlaceLoadError
+					error={mapDataError}
+					isFetching={isMapDataLoading}
+					onTryAgain={() => window.location.reload()}
+					prunedTitle="There’s newer information about this map."
+				>
+					Something went awry when we tried to load the map.
+				</PollingPlaceLoadError>
+			</Box>
 
 			<Backdrop sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.drawer + 1 }} open={isMapDataLoading}>
 				<CircularProgress color="inherit" />

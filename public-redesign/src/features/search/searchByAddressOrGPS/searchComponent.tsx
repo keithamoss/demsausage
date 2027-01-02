@@ -13,6 +13,7 @@ import { useFetchMapboxSearchboxResultsQuery } from '../../../app/services/mapbo
 import { useGetPollingPlaceByLatLonLookupQuery } from '../../../app/services/pollingPlaces';
 import { selectMapFilterSettings } from '../../app/appSlice';
 import { doesPollingPlaceSatisifyFilterCriteria, hasFilterOptions } from '../../map/mapFilterHelpers';
+import PollingPlaceLoadError from '../../pollingPlaces/pollingPlaceLoadError';
 import type { IPollingPlace } from '../../pollingPlaces/pollingPlacesInterfaces';
 import {
 	type EMapboxFeatureType,
@@ -135,6 +136,7 @@ export default function SearchComponent(props: Props) {
 		error: errorFetchingNearbyPollingPlaces,
 		isFetching: isFetchingNearbyPollingPlaces,
 		isSuccess: isSuccessFetchingNearbyPollingPlaces,
+		refetch: refetchNearbyPollingPlaces,
 	} = useGetPollingPlaceByLatLonLookupQuery(
 		urlLonLat !== '' ? { electionId: election.id, ...getLonLatFromString(urlLonLat) } : skipToken,
 	);
@@ -274,13 +276,14 @@ export default function SearchComponent(props: Props) {
 					</List>
 				)}
 
-			{/* Handles not found and all other types of error */}
-			{errorFetchingNearbyPollingPlaces !== undefined && (
-				<Alert severity="error">
-					<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
-					Something went awry when we tried to load your list of polling places.
-				</Alert>
-			)}
+			<PollingPlaceLoadError
+				error={errorFetchingNearbyPollingPlaces}
+				isFetching={isFetchingNearbyPollingPlaces}
+				onTryAgain={refetchNearbyPollingPlaces}
+				prunedTitle="There’s newer information about these polling places."
+			>
+				Something went awry when we tried to load your list of polling places.
+			</PollingPlaceLoadError>
 
 			{pollingPlaceNearbyResultsFiltered !== undefined && (
 				<SearchByAddressOrGPSResultsContainer
