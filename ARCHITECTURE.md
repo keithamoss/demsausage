@@ -16,7 +16,7 @@ The public site and its data are static files in S3, served through CloudFront; 
 | Admin site | `admin-redesign/`: React SPA (elections, stall triage) | Built into the nginx image; served by nginx on the VM |
 | nginx | Serves the admin SPA and proxies the API to Django. On the `backend.` hosts it serves only the public write routes (`nginx-prod/nginx/backend_server.conf`) | VM, Docker |
 | API | `django/`: Django 4.2 on gunicorn. Public API (`/api/0.1`), admin API, Google and Azure AD login | VM, Docker |
-| Published data | Versioned JSON files under `data/`, the `/api/0.1` compatibility copies and the map images, written by the publish job (`django/demsausage/app/sausage/publishing.py`; [`docs/runbooks/publishing.md`](docs/runbooks/publishing.md)) | S3 data bucket behind CloudFront (`PUBLISH_SINK=s3`); a local folder in dev |
+| Published data | Versioned JSON files under `data/`, and the map images at their old `/api/0.1` addresses, written by the publish job (`django/demsausage/app/sausage/publishing.py`; [`docs/runbooks/publishing.md`](docs/runbooks/publishing.md)) | S3 data bucket behind CloudFront (`PUBLISH_SINK=s3`); a local folder in dev |
 | Jobs | Redis + two RQ workers (`django/demsausage/rq/`): publishing on the `cache_hydration` queue; map screenshots and the polling place loader on the `slow` queue | VM, Docker |
 | Database | Postgres with PostGIS. Accepts only allowlisted IPs. TLS is libpq's `sslmode`, set by `DB_SSLMODE` (default `prefer`; see `ENVIRONMENTS.md`) | A separate AWS EC2 instance |
 
@@ -30,7 +30,7 @@ The `admin/`, `public/`, `admin-legacy/` and `public-legacy/` folders are dead f
 |---|---|
 | `democracysausage.org` | The public site and its API (`/api/0.1`), through Cloudflare to nginx on the VM |
 | `admin.democracysausage.org` | The admin site and admin API, through Cloudflare to the VM |
-| `backend.democracysausage.org`, `staging-backend.` | The public site's writes (stall submit and edit) the email opt-out links and a health check (`/api/0.1/health/`), through Cloudflare to nginx and Django on the VM (staging: the Pi). Everything else is a 404 ([`docs/runbooks/backend-host.md`](docs/runbooks/backend-host.md)) |
+| `backend.democracysausage.org`, `staging-backend.` | The public site's writes (stall submit and edit) and a health check (`/api/0.1/health/`), through Cloudflare to nginx and Django on the VM (staging: the Pi). CloudFront sends the email opt-out links here; their address is the public site's. Everything else is a 404 ([`docs/runbooks/backend-host.md`](docs/runbooks/backend-host.md)) |
 | `staging.`, `staging-admin.` and other `staging-` hosts | Staging: the same Docker stack on a Raspberry Pi with an SSD, reached through Cloudflare Tunnel. Its database is a copy of production's, so it holds real personal data |
 | `*.test.democracysausage.org` | Local development (`docker-compose.yml`; see `README.md`) |
 
@@ -40,7 +40,7 @@ The `admin/`, `public/`, `admin-legacy/` and `public-legacy/` folders are dead f
 2. Django emails the submitter a confirmation with an edit link, and a signal on the stall pings Discord so admins know the queue isn't empty.
 3. An admin approves or declines it in the admin site. Approving copies the stall's details onto its polling place. Before the polling places are loaded, a stall with a location is approved as an "unofficial" polling place (`stall_unofficial_views.py`).
 4. Signals on the polling place's food details (`PollingPlaceNoms`, in `django/demsausage/app/signals.py`) queue `task_regenerate_cached_election_data` on RQ (`django/demsausage/rq/jobs.py`). The queue's deduplication (`rq/custom_classes.py`) keeps it to one running and one waiting job per election.
-5. The job (`publish_election()` in `app/sausage/publishing.py`) writes the election's files to a new version folder in the S3 data bucket, rewrites `data/elections.json` to point at it, queues a new map screenshot on the `slow` queue, then writes the `/api/0.1` compatibility copies.
+5. The job (`publish_election()` in `app/sausage/publishing.py`) writes the election's files to a new version folder in the S3 data bucket, rewrites `data/elections.json` to point at it, and queues a new map screenshot on the `slow` queue.
 6. The next time a browser loads the map, it reads `data/elections.json` and the new version's files from S3, through Cloudflare and CloudFront.
 
 The map shows the polling place, not the stall report: if an approved stall is edited through the emailed link, it goes back to pending and the map keeps the approved details until an admin approves the edit.
