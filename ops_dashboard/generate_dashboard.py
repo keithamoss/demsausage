@@ -681,6 +681,86 @@ def fetch_database():
     return result
 
 
+# Publishing normally takes seconds, so anything unfinished for this long is stuck.
+PUBLISH_STUCK_SECONDS = 300
+
+
+def fetch_publishing():
+    """Fetch the elections whose public files aren't up to date.
+
+    Reads the columns behind the `publish_status` runbook command straight
+    from Postgres, so it still works when Django is down.
+
+    Returns:
+        A dict with 'total' (elections shown on the site), 'last_published_at'
+        and 'unfinished': [{name, waiting_seconds, error}], one for each
+        election with an unpublished change, a publish error or no publish at
+        all ('waiting_seconds' can be None for that one). Or
+        {'error'/'skipped': <reason>}.
+    """
+    env = require_env("DB_HOST", "DB_NAME", "DB_USERNAME", "DB_PASSWORD")
+    if env is None:
+        return {"skipped": "DB_* not set"}
+    host, dbname, user, password = env
+    try:
+        import psycopg2
+        import psycopg2.errors
+    except ImportError:
+        return {"skipped": "psycopg2 not installed"}
+
+    try:
+        connection = psycopg2.connect(
+            host=host,
+            port=int(os.environ.get("DB_PORT", "5432")),
+            dbname=dbname,
+            user=user,
+            password=password,
+            connect_timeout=TIMEOUT,
+            # So a locked table can't hang the whole dashboard.
+            options=f"-c statement_timeout={TIMEOUT * 1000}",
+        )
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT name,
+                           published_at IS NULL
+                               OR data_version > published_version
+                               OR last_publish_error <> '',
+                           EXTRACT(EPOCH FROM now() - CASE
+                               WHEN data_version > published_version THEN data_changed_at
+                               ELSE published_at
+                           END),
+                           last_publish_error,
+                           published_at
+                    FROM demsausage.app_elections
+                    WHERE NOT is_hidden
+                    ORDER BY id DESC
+                    """
+                )
+                rows = cursor.fetchall()
+        finally:
+            connection.close()
+    except psycopg2.errors.UndefinedColumn:
+        return {"skipped": "the new publishing isn't on this database yet"}
+    except Exception as error:
+        return {"error": str(error)[:200]}
+
+    return {
+        "total": len(rows),
+        "last_published_at": max((row[4] for row in rows if row[4]), default=None),
+        "unfinished": [
+            {
+                "name": name,
+                "waiting_seconds": float(waiting) if waiting is not None else None,
+                "error": error,
+            }
+            for name, unfinished, waiting, error, _ in rows
+            if unfinished
+        ],
+    }
+
+
 CLOUDFLARE_RANGES = (
     (300, "5m"),
     (900, "15m"),
@@ -2184,6 +2264,33 @@ def render_html(snapshot):
     cards.append(card("Redis", stat_or_problem(redis, redis_internals_body)))
     cards.append(card("RQ — background jobs", stat_or_problem(rq, rq_body)))
 
+    # --- Publishing ---------------------------------------------------------
+    publishing = snapshot["publishing"]
+
+    def publishing_body():
+        unfinished = publishing["unfinished"]
+        if not unfinished:
+            parts = [f'<span class="badge bg-green-lt">all {publishing["total"]} elections up to date</span>']
+        else:
+            parts = []
+            for election in unfinished:
+                waiting = election["waiting_seconds"]
+                stuck = waiting is None or waiting >= PUBLISH_STUCK_SECONDS
+                label = "never published" if waiting is None else f"unfinished for {fmt_duration(waiting)}"
+                parts.append(
+                    f'<div class="mb-2"><strong>{esc(election["name"])}</strong> '
+                    f'<span class="badge {"bg-red-lt" if stuck else "bg-yellow-lt"}">'
+                    f"{esc(label)}</span>"
+                    f'<div class="text-danger">{esc(election["error"])}</div></div>'
+                )
+        last_published = publishing["last_published_at"]
+        if last_published:
+            local_time = last_published.astimezone(display_timezone()).strftime("%-d %b %H:%M:%S %Z")
+            parts.append(f'<div class="text-secondary mt-3">Last publish: {esc(local_time)}</div>')
+        return "".join(parts)
+
+    cards.append(card("Publishing", stat_or_problem(publishing, publishing_body)))
+
     # --- Mailgun ------------------------------------------------------------
     mailgun = snapshot["mailgun"]
 
@@ -2724,6 +2831,7 @@ def build_snapshot():
         "digitalocean": fetch_digitalocean(),
         "aws": fetch_aws(),
         "database": fetch_database(),
+        "publishing": fetch_publishing(),
         "mailgun": fetch_mailgun(),
         "sentry": fetch_sentry(),
         "status_feeds": fetch_status_feeds(),
