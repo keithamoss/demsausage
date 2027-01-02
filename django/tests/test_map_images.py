@@ -1,18 +1,16 @@
 """
 A24: map images through the sink.
 
-The publish writes the fallback card and the current copy; the screenshot job
-writes the rendered image, with Selenium mocked out.
+The screenshot job writes the image, with Selenium mocked out; the publish keeps
+the current copy on the primary election.
 """
 
-import io
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.auth.models import User
 from django.core.management import call_command
-from PIL import Image
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from demsausage.app import webdriver
@@ -20,7 +18,6 @@ from demsausage.app.models import Elections
 from demsausage.app.sausage.elections import get_default_election
 from demsausage.app.sausage.publishing import (
     LocalFolderSink,
-    draw_fallback_card,
     publish_election,
     publish_map_screenshot,
 )
@@ -70,13 +67,9 @@ def publish(election_id, sink):
     return publish_election(election_id, sink=sink, now=NOW)
 
 
-def test_fallback_card_is_a_1200_by_630_png():
-    with Image.open(io.BytesIO(draw_fallback_card("Synthetic NSW Election"))) as card:
-        assert card.format == "PNG"
-        assert card.size == (1200, 630)
-
-
-def test_publish_writes_the_fallback_card_for_a_new_election(synthetic_small, sink):
+def test_a_new_election_has_no_image_until_its_screenshot(
+    synthetic_small, sink, screenshot
+):
     federal = Elections.objects.get(id=FEDERAL)
     election = Elections.objects.create(
         name="Synthetic By-election 2027",
@@ -87,19 +80,21 @@ def test_publish_writes_the_fallback_card_for_a_new_election(synthetic_small, si
     )
 
     publish(election.id, sink)
+    assert sink.get(image_key(election.id)) is None
 
-    assert sink.get(image_key(election.id)) == draw_fallback_card(election.name)
-    # Not the primary election, so the current copy is left alone.
-    assert sink.get(CURRENT) is None
+    screenshot.return_value = b"png"
+    publish_map_screenshot(election.id, sink=sink)
+    assert sink.get(image_key(election.id)) == b"png"
 
 
-def test_fallback_card_clears_a_stale_image_key(synthetic_small, sink):
-    # Hiding deleted the rendered image but left the column set.
-    Elections.objects.filter(id=FEDERAL).update(map_image_key=image_key(FEDERAL))
+def test_a_new_primary_without_an_image_keeps_the_last_current_image(
+    synthetic_small, sink
+):
+    sink.put(CURRENT, b"last primary", "image/png", "")
 
-    publish(FEDERAL, sink)
+    publish(NSW, sink)
 
-    assert Elections.objects.get(id=FEDERAL).map_image_key == ""
+    assert sink.get(CURRENT) == b"last primary"
 
 
 def test_pruning_failure_still_queues_the_screenshot(synthetic_small, sink):
