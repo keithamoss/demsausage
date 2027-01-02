@@ -118,6 +118,19 @@ describe('booth lookups on the fixture election', () => {
 		]);
 	});
 
+	it.each([
+		['7006', { data: expect.objectContaining({ name: 'Seaside Surf Club', premises: 'Clubhouse', state: 'NSW' }) }],
+		['999', { error: { status: 404, data: 'Not found' } }],
+		['not-a-number', { error: { status: 404, data: 'Not found' } }],
+	])('finds the booth of stall %s', async (stallId, expected) => {
+		stubFetch();
+		const store = await makeStore();
+		const result = await store.dispatch(
+			pollingPlacesApi.endpoints.getPollingPlaceByStallIdLookup.initiate({ electionId: 901, stallId }),
+		);
+		expect(result).toMatchObject(expected);
+	});
+
 	it('gives the reload error when the version folder has been pruned', async () => {
 		stubFetch(404);
 		const store = await makeStore();
