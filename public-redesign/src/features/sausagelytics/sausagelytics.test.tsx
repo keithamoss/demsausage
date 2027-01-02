@@ -95,8 +95,6 @@ describe('Sausagelytics from the published stats files (B9)', () => {
 	 * @returns The page's HTML.
 	 */
 	async function renderStateElectionWithoutStats() {
-		// `isElectionLive()` reads the location, for its `/debug/?live=true` override.
-		vi.stubGlobal('window', { location: { pathname: '/', search: '' } });
 		const elections: PublishedElectionsFile = JSON.parse(fixturesByURL.get('/data/elections.json') as string);
 		const noStats = elections.map((e) => (e.is_federal ? e : { ...e, files: { ...e.files, stats: null } }));
 		fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(noStats)));
