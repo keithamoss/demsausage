@@ -23,6 +23,7 @@ from demsausage.app.sausage.elections import (
 )
 from demsausage.app.sausage.loader import RollbackPollingPlaces
 from demsausage.app.sausage.polling_places import data_quality
+from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.app.sausage.sausagelytics import (
     FederalSausagelytics,
     StateSausagelytics,
@@ -34,7 +35,6 @@ from demsausage.app.serializers import (
 )
 from demsausage.rq.jobs import (
     task_generate_election_map_screenshot,
-    task_regenerate_cached_election_data,
 )
 from demsausage.rq.jobs_loader import task_refresh_polling_place_data
 from demsausage.rq.rq_utils import get_redis_connection
@@ -120,6 +120,12 @@ class ElectionsViewSet(viewsets.ModelViewSet):
         else:
             raise BadRequest(serializer.errors)
 
+    @action(detail=True, methods=["post"], permission_classes=(IsAuthenticated,))
+    def republish(self, request, pk=None, format=None):
+        """Queue a publish of the election, for admin's Republish button (A14)."""
+        queue_election_publish(self.get_object().id)
+        return Response({})
+
     @action(
         detail=True,
         methods=["put"],
@@ -182,8 +188,6 @@ class ElectionsViewSet(viewsets.ModelViewSet):
         rollback.run()
 
         if rollback.is_dry_run() is True:
-            # Regenerate GeoJSON because the loader does this and transactions don't help us here :)
-            task_regenerate_cached_election_data.delay(election_id=election.id)
             raise BadRequest({"message": "Rollback", "logs": rollback.collects_logs()})
         rollback.collects_logs()
         return Response({})

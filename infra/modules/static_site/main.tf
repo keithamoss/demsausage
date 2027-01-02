@@ -221,7 +221,7 @@ resource "aws_cloudfront_origin_access_control" "this" {
 
 # Honours the origin's Cache-Control (round 144). With no header, nothing is
 # cached (default TTL 0), matching Cloudflare's "bypass if not present". Query
-# strings stay out of the key: the function rewrites compat query strings into
+# strings stay out of the key: the function rewrites map image query strings into
 # paths before the cache is checked (D5).
 resource "aws_cloudfront_cache_policy" "origin_headers" {
   name        = "demsausage-${var.env}-origin-cache-control"
@@ -231,7 +231,7 @@ resource "aws_cloudfront_cache_policy" "origin_headers" {
   max_ttl     = 31536000
 
   parameters_in_cache_key_and_forwarded_to_origin {
-    # Lets CloudFront compress the uncompressed files (the compat copies, app
+    # Lets CloudFront compress the uncompressed files (elections.json, app
     # assets) on the way to Cloudflare. Brotli files stored with
     # Content-Encoding: br are passed through as they are.
     enable_accept_encoding_brotli = true

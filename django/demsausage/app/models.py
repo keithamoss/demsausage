@@ -1,6 +1,3 @@
-from datetime import datetime
-
-import pytz
 from django.contrib.auth.models import User
 from django.contrib.gis.db import models
 from django.contrib.postgres.indexes import GinIndex
@@ -85,6 +82,18 @@ class AllowedUsers(models.Model):
     email = models.EmailField(unique=True, blank=False)
 
 
+# A12: written only by queue_election_publish() and the publisher, with .update().
+ELECTION_PUBLISH_STATE_FIELDS = (
+    "data_version",
+    "data_changed_at",
+    "published_version",
+    "published_at",
+    "last_publish_error",
+    "map_image_key",
+    "map_image_failures",
+)
+
+
 class Elections(models.Model):
     "Our information about each election we've covered."
 
@@ -104,8 +113,34 @@ class Elections(models.Model):
     )
     analytics_stats_saved = models.BooleanField(default=False, blank=True, null=True)
 
-    def is_active(self):
-        return datetime.now(pytz.utc).date() <= self.election_day.date()
+    # Publish state (A12, doc 15 §5.2). queue_election_publish() bumps data_version
+    # after each committed change; the publisher records what it last wrote.
+    data_version = models.IntegerField(default=0)
+    data_changed_at = models.DateTimeField(null=True, blank=True)
+    published_version = models.IntegerField(default=0)
+    published_at = models.DateTimeField(null=True, blank=True)
+    last_publish_error = models.TextField(blank=True)
+    map_image_key = models.TextField(blank=True)
+    map_image_failures = models.IntegerField(default=0)
+
+    def save(self, *args, **kwargs):
+        """
+        Save the election without writing its publish-state columns.
+
+        A saved instance can hold stale publish state: the loader keeps one for
+        the whole load, while approvals bump `data_version` after they commit.
+        Writing it back would move the version backwards, so the next publish
+        could reuse a version that was already published and be skipped. New
+        rows, and saves that name `update_fields`, are saved as usual.
+        """
+        if not self._state.adding and kwargs.get("update_fields") is None:
+            kwargs["update_fields"] = [
+                field.name
+                for field in self._meta.concrete_fields
+                if not field.primary_key
+                and field.name not in ELECTION_PUBLISH_STATE_FIELDS
+            ]
+        super().save(*args, **kwargs)
 
 
 class PollingPlaceFacilityType(models.Model):
