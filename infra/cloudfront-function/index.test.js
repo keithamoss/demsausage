@@ -1,7 +1,7 @@
 // Unit tests for the CloudFront Function (doc 20 D5). Run with:
 //   node --test infra/cloudfront-function/
 // The function is rendered the way Terraform's templatefile() renders it
-// (infra/modules/cloudfront_function/main.tf), from the same publish_keys.json.
+// (infra/modules/cloudfront_function/main.tf).
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -12,12 +12,10 @@ const vm = require("node:vm");
 const HEADER = "x-origin-verify";
 const SECRET = "a".repeat(48); // D6's random_password: 48 characters, no specials.
 
-const routes = JSON.parse(fs.readFileSync(path.join(__dirname, "publish_keys.json"), "utf8")).routes;
 const source = fs
   .readFileSync(path.join(__dirname, "index.js"), "utf8")
   .replace("${origin_header_name}", JSON.stringify(HEADER))
-  .replace("${origin_header_value}", JSON.stringify(SECRET))
-  .replace("${routes}", JSON.stringify(routes));
+  .replace("${origin_header_value}", JSON.stringify(SECRET));
 
 const context = {};
 vm.runInNewContext(source, context);
@@ -37,29 +35,24 @@ test("rendered function fits CloudFront's 10 KB limit", () => {
 
 test("403 without the secret header, or with the wrong one", () => {
   for (const headers of [{}, { [HEADER]: { value: "wrong" } }, { [HEADER]: { value: "" } }]) {
-    for (const uri of ["/", "/data/elections.json", "/api/0.1/map/", "/assets/index.js"]) {
+    for (const uri of ["/", "/data/elections.json", "/api/0.1/map_image/", "/assets/index.js"]) {
       assert.equal(run(uri, qs({ election_id: "12" }), headers).statusCode, 403, uri);
     }
   }
 });
 
-const rewrites = [
-  ["/api/0.1/map/", { election_id: "12" }, "/api/0.1/map/12.json"],
-  ["/api/0.1/map/", { election_id: "12", s: "1701234567" }, "/api/0.1/map/12.json"],
-  ["/api/0.1/elections/public/", {}, "/api/0.1/elections/public.json"],
-  ["/api/0.1/elections/upcoming/", { s: "x" }, "/api/0.1/elections/upcoming.json"],
-  ["/api/0.1/elections/42/stats/", {}, "/api/0.1/elections/42/stats.json"],
+const mapImages = [
   ["/api/0.1/map_image/42/", {}, "/api/0.1/map_image/42.png"],
-  ["/api/0.1/map/", { election_id: "012" }, "/api/0.1/map/12.json"],
-  ["/api/0.1/elections/042/stats/", {}, "/api/0.1/elections/42/stats.json"],
-  ["/api/0.1/map_image/", { election_id: "0" }, "/api/0.1/map_image/0.png"],
+  ["/api/0.1/map_image/042/", {}, "/api/0.1/map_image/42.png"],
   ["/api/0.1/map_image/", { election_id: "42" }, "/api/0.1/map_image/42.png"],
+  ["/api/0.1/map_image/", { election_id: "42", s: "1701234567" }, "/api/0.1/map_image/42.png"],
+  ["/api/0.1/map_image/", { election_id: "0" }, "/api/0.1/map_image/0.png"],
   ["/api/0.1/map_image/", {}, "/api/0.1/current_map_image.png"],
   ["/api/0.1/current_map_image/", {}, "/api/0.1/current_map_image.png"],
 ];
 
-for (const [uri, params, expected] of rewrites) {
-  test(`compat rewrite ${uri}?${new URLSearchParams(params)} -> ${expected}`, () => {
+for (const [uri, params, expected] of mapImages) {
+  test(`map image ${uri}?${new URLSearchParams(params)} -> ${expected}`, () => {
     const request = run(uri, qs(params));
     assert.equal(request.uri, expected);
     assert.equal(Object.keys(request.querystring).length, 0);
@@ -67,17 +60,20 @@ for (const [uri, params, expected] of rewrites) {
 }
 
 const passThrough = [
-  // A missing or non-numeric election id goes to S3 as it is, which 404s.
-  ["/api/0.1/map/", {}],
-  ["/api/0.1/map/", { election_id: "abc" }],
-  ["/api/0.1/map/", { election_id: "" }],
+  // An election id that isn't a number goes to S3 as it is, which 404s.
+  ["/api/0.1/map_image/", { election_id: "abc" }],
+  ["/api/0.1/map_image/", { election_id: "" }],
   ["/api/0.1/map_image/", { election_id: "1;drop" }],
-  ["/api/0.1/elections/abc/stats/", {}],
   ["/api/0.1/map_image/x/", {}],
+  ["/api/0.1/map_image/4/2/", {}],
+  // The rest of the old API isn't published, so these 404 too.
+  ["/api/0.1/map/", { election_id: "12" }],
+  ["/api/0.1/elections/public/", {}],
+  ["/api/0.1/elections/upcoming/", {}],
+  ["/api/0.1/elections/42/stats/", {}],
   // Old write URLs aren't matched (round 149).
   ["/api/0.1/stalls/", {}],
   ["/api/0.1/stalls/12/update_and_resubmit/", {}],
-  ["/api/0.1/mail/opt_out/", {}],
   // Published data.
   ["/data/elections.json", {}],
   ["/data/upcoming_elections.json", {}],
@@ -106,27 +102,37 @@ for (const [uri, params] of passThrough) {
   });
 }
 
-test("search/ goes on to Django with its query string untouched", () => {
-  const params = qs({ polling_place_names: "Anstey,St Mary's Hall", election_id: "42" });
-  const request = run("/api/0.1/polling_places/search/", params);
-  assert.equal(request.statusCode, undefined);
-  assert.equal(request.uri, "/api/0.1/polling_places/search/");
-  assert.equal(request.querystring, params);
-});
+const django = [
+  ["/api/0.1/polling_places/search/", { polling_place_names: "Anstey,St Mary's Hall", election_id: "42" }],
+  ["/api/0.1/mail/opt_out/", { format: "json", stall_id: "42", token: "a-b_c", signature: "0f" }],
+];
 
-test("X-Forwarded-For is dropped for search/ only", () => {
-  const headers = () => ({
-    [HEADER]: { value: SECRET },
-    "x-forwarded-for": { value: "2001:db8::1, 192.0.2.1" },
-    accept: { value: "application/json" },
+for (const [uri, params] of django) {
+  test(`${uri} goes on to Django with its query string untouched`, () => {
+    const querystring = qs(params);
+    const request = run(uri, querystring);
+    assert.equal(request.statusCode, undefined);
+    assert.equal(request.uri, uri);
+    assert.equal(request.querystring, querystring);
   });
-  const search = run("/api/0.1/polling_places/search/", {}, headers());
-  assert.deepEqual(Object.keys(search.headers), [HEADER, "accept"]);
-  assert.ok(run("/data/elections.json", {}, headers()).headers["x-forwarded-for"]);
-});
 
-test("search/ still needs the secret header", () => {
-  assert.equal(run("/api/0.1/polling_places/search/", {}, {}).statusCode, 403);
+  test(`${uri} goes on to Django without X-Forwarded-For`, () => {
+    const headers = {
+      [HEADER]: { value: SECRET },
+      "x-forwarded-for": { value: "2001:db8::1, 192.0.2.1" },
+      accept: { value: "application/json" },
+    };
+    assert.deepEqual(Object.keys(run(uri, {}, headers).headers), [HEADER, "accept"]);
+  });
+
+  test(`${uri} still needs the secret header`, () => {
+    assert.equal(run(uri, {}, {}).statusCode, 403);
+  });
+}
+
+test("X-Forwarded-For is kept on everything else", () => {
+  const headers = { [HEADER]: { value: SECRET }, "x-forwarded-for": { value: "192.0.2.1" } };
+  assert.ok(run("/data/elections.json", {}, headers).headers["x-forwarded-for"]);
 });
 
 for (const uri of [

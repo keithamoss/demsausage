@@ -26,7 +26,7 @@ variable "certificate_arn" {
 }
 
 variable "backend_domain" {
-  description = "The public hostname of Django on the VM (or the Pi), which answers polling_places/search/, such as backend.democracysausage.org."
+  description = "The public hostname of Django on the VM (or the Pi), which answers the polling place search and opt-out links, such as backend.democracysausage.org."
   type        = string
 }
 

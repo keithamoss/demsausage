@@ -11,10 +11,8 @@ from corsheaders.middleware import CorsMiddleware
 from django.conf import settings
 from django.http import HttpRequest, HttpResponseBase
 
-# Stall submission, the owner's edit link (read, then update_and_resubmit) and email opt-out.
-PUBLIC_WRITE_PATHS = re.compile(
-    r"^/api/0\.1/(stalls/(\d+/(update_and_resubmit/)?)?|mail/opt_out/)$"
-)
+# Stall submission and the owner's edit link (read, then update_and_resubmit).
+PUBLIC_WRITE_PATHS = re.compile(r"^/api/0\.1/stalls/(\d+/(update_and_resubmit/)?)?$")
 
 
 def is_public_site_origin(request: HttpRequest) -> bool:
