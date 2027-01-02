@@ -68,26 +68,6 @@ STAGE_LABELS = {
 }
 
 
-class _LoggerCompat:
-    """
-    Backward-compatible logger shim used by RollbackPollingPlaces (out of
-    scope for the Phase 2 structured-log refactor).  Delegates to _log() on
-    the host loader so RollbackPollingPlaces method bodies need no changes.
-    """
-
-    def __init__(self, host):
-        self._host = host
-
-    def error(self, msg):
-        self._host._log("error", "text", message=str(msg))
-
-    def warning(self, msg):
-        self._host._log("warning", "text", message=str(msg))
-
-    def info(self, msg):
-        self._host._log("info", "text", message=str(msg))
-
-
 class PollingPlacesIngestBase:
     """
     IMPORTANT: This class assumes it is run inside an @transaction.atomic block.
@@ -106,8 +86,6 @@ class PollingPlacesIngestBase:
         """Initialise log state.  Must be called at the top of each subclass __init__."""
         self.log_entries: list[dict] = []
         self.stages: list[dict] = []
-        # Backward-compat shim for RollbackPollingPlaces (uses self.logger.* directly)
-        self.logger = _LoggerCompat(self)
 
     def _log(self, level: str, type: str, **kwargs):
         """Append a structured log entry."""
@@ -169,9 +147,7 @@ class PollingPlacesIngestBase:
         from the new log_entries list.  Calls save_logs() with the new structured
         payload so DB / disk always get the new format.
 
-        Used by:
-        - Phase 1 test assertions (conftest.run_loader_dry, test_detect_facility)
-        - RollbackPollingPlaces (sub-class, overrides run())
+        Only used by tests (test_detect_facility, test_transforms).
         """
 
         def _text(entry: dict) -> str:
@@ -2111,186 +2087,3 @@ class LoadPollingPlaces(PollingPlacesIngestBase):
 
             print("All done with loading")
         self.save_logs(self.collect_structured_logs())
-
-
-class RollbackPollingPlaces(PollingPlacesIngestBase):
-    """
-    IMPORTANT: This class assumes it is run inside an @transaction.atomic block.
-    """
-
-    def __init__(self, election, dry_run):
-        self._init_log_transport()
-        self.election = election
-        self.dry_run = dry_run
-
-    def has_draft_polling_places(self):
-        return (
-            PollingPlaces.objects.filter(
-                election=self.election, status=PollingPlaceStatus.DRAFT
-            ).count()
-            > 0
-        )
-
-    def all_polling_places_are_unofficial(self):
-        return (
-            Stalls.objects.filter(
-                election_id=self.election.id, location_info__isnull=True
-            ).count()
-            > 0
-        )
-
-    def can_loading_begin(self):
-        if self.has_pending_stalls() is True:
-            return False
-        if self.has_draft_polling_places() is True:
-            return False
-        return True
-
-    def rollback_noms(self):
-        queryset = PollingPlaces.objects.filter(
-            election=self.election, status=PollingPlaceStatus.ACTIVE, noms__isnull=False
-        )
-        for polling_place in queryset:
-            matching_polling_places = self.safe_find_by_distance(
-                "Noms Rollback",
-                polling_place.geom,
-                0.2,
-                limit=None,
-                qs=PollingPlaces.objects.filter(
-                    election=self.election, status=PollingPlaceStatus.ARCHIVED
-                ),
-            )
-
-            if len(matching_polling_places) != 1:
-                if len(matching_polling_places) == 0:
-                    self._log(
-                        "error",
-                        "text",
-                        message="No match found in archived data for '{}' ({})".format(
-                            polling_place.name, polling_place.address
-                        ),
-                    )
-                else:
-                    self._log(
-                        "error",
-                        "text",
-                        message="{} matches found in archived data for '{}' ({})".format(
-                            len(matching_polling_places),
-                            polling_place.name,
-                            polling_place.address,
-                        ),
-                    )
-
-            else:
-                # Repoint polling place noms table
-                noms_id = polling_place.noms
-
-                polling_place.noms = None
-                polling_place.save()
-
-                matching_polling_places[0].noms = noms_id
-                matching_polling_places[0].save()
-
-                # Repoint stalls table
-                stalls_updated = Stalls.objects.filter(
-                    election_id=self.election.id, polling_place=polling_place.id
-                ).update(polling_place=matching_polling_places[0].id)
-                if stalls_updated > 0:
-                    self._log(
-                        "info",
-                        "text",
-                        message="{} stalls updated for '{}' ({})".format(
-                            stalls_updated,
-                            matching_polling_places[0].name,
-                            matching_polling_places[0].address,
-                        ),
-                    )
-
-        self._log(
-            "summary",
-            "text",
-            message="Rolled back {} polling places and stalls".format(queryset.count()),
-        )
-
-        queryset = PollingPlaces.objects.filter(
-            election=self.election, status=PollingPlaceStatus.ACTIVE, noms__isnull=False
-        )
-        count = queryset.count()
-        if count > 0:
-            self._log(
-                "error",
-                "text",
-                message="Found {} old polling places with attached noms. This shouldn't happen.".format(
-                    count
-                ),
-            )
-            for polling_place in queryset:
-                self._log(
-                    "error",
-                    "text",
-                    message="Still has noms: '{}' ({}) [id={}]".format(
-                        polling_place.name, polling_place.address, polling_place.id
-                    ),
-                )
-
-        queryset = Stalls.objects.filter(
-            election=self.election, polling_place__status=PollingPlaceStatus.ACTIVE
-        )
-        count = queryset.count()
-        if count > 0:
-            self._log(
-                "error",
-                "text",
-                message="Found {} stalls with old polling places attached. This shouldn't happen.".format(
-                    count
-                ),
-            )
-            for stall in queryset:
-                self._log(
-                    "error",
-                    "text",
-                    message="Unmigrated stall: stall_id={}, polling_place_id={}".format(
-                        stall.id, stall.polling_place.id
-                    ),
-                )
-
-    def cleanup(self):
-        # Rollback to archived polling places
-        active_polling_places_queryset = PollingPlaces.objects.filter(
-            election=self.election, status=PollingPlaceStatus.ACTIVE
-        )
-        archived_polling_places_queryset = PollingPlaces.objects.filter(
-            election=self.election, status=PollingPlaceStatus.ARCHIVED
-        )
-
-        self._log(
-            "summary",
-            "text",
-            message="Rolled back to {} archived polling places (previous active set={})".format(
-                archived_polling_places_queryset.count(),
-                active_polling_places_queryset.count(),
-            ),
-        )
-
-        active_polling_places_queryset.delete()
-        archived_polling_places_queryset.update(status=PollingPlaceStatus.ACTIVE)
-
-        # Update GeoJSON et cetera
-        queue_election_publish(self.election.id)
-
-        # Update election if necessary
-        if self.all_polling_places_are_unofficial() is True:
-            self.election.polling_places_loaded = False
-            self.election.save()
-
-    def run(self):
-        if self.can_loading_begin() is False:
-            self._log(
-                "error",
-                "text",
-                message="Rollback can't begin. There's probably pending stalls or draft polling places left over.",
-            )
-        else:
-            self.invoke_and_bail_if_errors("rollback_noms")
-            self.invoke_and_bail_if_errors("cleanup")
-            print("All done with rollback")
