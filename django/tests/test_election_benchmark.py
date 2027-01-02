@@ -18,7 +18,7 @@ from demsausage.app.serializers import ElectionsStatsSerializer
 def no_side_effect_signals():
     # Saving elections and polling places enqueues RQ jobs and clears shared caches
     with (
-        patch("demsausage.app.signals.task_regenerate_cached_election_data"),
+        patch("demsausage.app.sausage.publishing.task_regenerate_cached_election_data"),
         patch("demsausage.app.signals.clear_elections_cache"),
     ):
         yield
