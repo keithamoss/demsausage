@@ -27,7 +27,7 @@ from demsausage.app.sausage.elections import (
     get_local_date,
     is_election_open,
 )
-from demsausage.app.sausage.mailgun import send_stall_approved_email
+from demsausage.app.sausage.mailgun import email_after_save, send_stall_approved_email
 from demsausage.app.sausage.polling_places import find_by_distance
 from demsausage.app.serializers import (
     PendingStallsSerializer,
@@ -307,7 +307,7 @@ class ApproveUnofficialStallView(generics.GenericAPIView):
         if serializer.is_valid() is True:
             serializer.save()
 
-            send_stall_approved_email(Stalls.objects.get(id=stall.id))
+            email_after_save(send_stall_approved_email, stall.id)
             return Response({})
         else:
             raise BadRequest(serializer.errors)

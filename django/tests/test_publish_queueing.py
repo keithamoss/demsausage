@@ -248,15 +248,18 @@ def test_two_approvals_at_once_send_one_email(synthetic_small, delay):
 
     second = threading.Thread(target=approve_in_thread)
 
-    def start_the_second_approval(stall):
+    def start_the_second_approval(*args):
         # The first approval is still uncommitted here. Give the second one
         # time to read the stall, or to wait for it.
-        if email.call_count == 1:
+        if change_reason.call_count == 1:
             second.start()
             second.join(timeout=1)
 
-    with patch("demsausage.app.views.stall_views.send_stall_approved_email") as email:
-        email.side_effect = start_the_second_approval
+    with (
+        patch("demsausage.app.views.stall_views.send_stall_approved_email") as email,
+        patch("demsausage.app.views.stall_views.update_change_reason") as change_reason,
+    ):
+        change_reason.side_effect = start_the_second_approval
         approve()
         second.join(timeout=10)
 
