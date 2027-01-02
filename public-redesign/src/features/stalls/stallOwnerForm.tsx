@@ -34,7 +34,12 @@ import AddStallFormPrivacyNotice from '../addStall/addStallStallForm/addStallFor
 import { selectActiveElections } from '../elections/electionsSlice';
 import { getPollingPlacePermalinkFromElectionAndPollingPlace } from '../pollingPlaces/pollingPlaceHelpers';
 import type { IPollingPlace } from '../pollingPlaces/pollingPlacesInterfaces';
-import { getHiddenStepperButton, getPollingPlaceFormHeading, mobileStepperMinHeight } from './stallFormHelpers';
+import {
+	getHiddenStepperButton,
+	getPollingPlaceFormHeading,
+	mobileStepperMinHeight,
+	stallFormId,
+} from './stallFormHelpers';
 
 const StyledInteractableBoxFullHeight = styled(Box)(({ theme }) => ({
 	backgroundColor: theme.palette.mode === 'light' ? grey[100] : grey[800],
@@ -130,7 +135,7 @@ export default function StallOwnerForm(props: Props) {
 
 	return (
 		<StyledInteractableBoxFullHeight>
-			<form onSubmit={handleSubmit(onDoneWithForm)}>
+			<form id={stallFormId} onSubmit={handleSubmit(onDoneWithForm)}>
 				<Paper
 					square
 					elevation={0}

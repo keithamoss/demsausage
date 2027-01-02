@@ -127,7 +127,7 @@ function ErrorElement() {
 						startIcon={<EmailIcon />}
 						sx={{ borderColor: 'white', color: 'white' }}
 						component="a"
-						href="mailto:ausdemocracysausage@gmail.com"
+						href="mailto:help@democracysausage.org"
 					>
 						Let us know
 					</Button>

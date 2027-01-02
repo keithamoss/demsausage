@@ -43,8 +43,8 @@ export default function AddStallNoLiveElection() {
 					<Typography variant="body2">
 						Thanks for your interest in submitting a stall, but there aren&apos;t any elections coming up that
 						we&apos;re planning to cover. If you know of an election that you think we should cover, please get in touch
-						with us at <a href="mailto:ausdemocracysausage@gmail.com">ausdemocracysausage@gmail.com</a> and we&apos;ll
-						consider adding it.
+						with us at <a href="mailto:help@democracysausage.org">help@democracysausage.org</a> and we&apos;ll consider
+						adding it.
 					</Typography>
 				</Box>
 			)}
