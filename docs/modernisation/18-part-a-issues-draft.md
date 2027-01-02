@@ -457,7 +457,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Do:**
 - Add `data_version` (int, default 0), `data_changed_at`, `published_version` (int, default 0), `published_at`, `last_publish_error` (text, blank), `map_image_key` (text, blank) and `map_image_failures` (int, default 0, used by A24).
 - **The migration sets `data_version = 1` on every existing row** (a `RunPython` or `UPDATE` step), so each existing election publishes once when the publisher first runs (round 158). New rows keep the default 0 until their first change.
-- Show the columns read-only in Django admin.
+- ~~Show the columns read-only in Django admin.~~ Dropped (round 171): Django admin isn't switched on. `publish_status` shows them.
 
 **Acceptance:** the migration applies cleanly on a freshly migrated database loaded with A21's federal-size fixture, and on staging's production copy (the maintainer checks the deploy). Existing rows have `data_version = 1`. No other behaviour change.
 

@@ -1,7 +1,7 @@
 ## 8. Known bugs (recorded, not fixed)
 - `sa_2025/config.json` has `lng` instead of `lon` (the fixture does too), and the loader's `_apply_fix` silently skips unknown fields.
 - `migrate_mpps` "no MPP on old active row" branch creates an orphan MPP.
-- `RollbackPollingPlaces` doesn't restore MPP links and matches by distance only.
+- `RollbackPollingPlaces` doesn't restore MPP links and matches by distance only. **Being removed (round 171).**
 - `tests/loader/test_known_bugs.py` passes for the wrong reason.
 - `dedupe_polling_places._merge_and_sum_extras` uses an enclosing-scope loop variable.
 - Rows with blank coordinates are silently dropped when geocoding is off.
