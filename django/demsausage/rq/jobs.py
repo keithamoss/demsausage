@@ -59,7 +59,7 @@ def task_force_publish_election(election_id):
     },
     # Retried like a failed publish, so a new election isn't left without an
     # image until its next publish.
-    retry=Retry(max=3, interval=[10, 30, 60]) if settings.PUBLISH_TO_SINK else None,
+    retry=Retry(max=3, interval=[10, 30, 60]),
 )
 def task_generate_election_map_screenshot(election_id):
     """
