@@ -221,7 +221,7 @@ resource "aws_cloudfront_origin_access_control" "this" {
 
 # Honours the origin's Cache-Control (round 144). With no header, nothing is
 # cached (default TTL 0), matching Cloudflare's "bypass if not present". Query
-# strings stay out of the key: the function rewrites compat query strings into
+# strings stay out of the key: the function rewrites map image query strings into
 # paths before the cache is checked (D5).
 resource "aws_cloudfront_cache_policy" "origin_headers" {
   name        = "demsausage-${var.env}-origin-cache-control"
@@ -231,7 +231,7 @@ resource "aws_cloudfront_cache_policy" "origin_headers" {
   max_ttl     = 31536000
 
   parameters_in_cache_key_and_forwarded_to_origin {
-    # Lets CloudFront compress the uncompressed files (the compat copies, app
+    # Lets CloudFront compress the uncompressed files (elections.json, app
     # assets) on the way to Cloudflare. Brotli files stored with
     # Content-Encoding: br are passed through as they are.
     enable_accept_encoding_brotli = true
@@ -249,10 +249,10 @@ resource "aws_cloudfront_cache_policy" "origin_headers" {
   }
 }
 
-# For polling_places/search/, which Django answers. Django sends no
+# For the addresses Django answers (below). Django sends no
 # Cache-Control, so nothing is cached. The query string is in the key (which
 # also forwards it), so an error that CloudFront holds for a few seconds can't
-# be served for a different search. CloudFront only allows that when max_ttl is
+# be served for a different request. CloudFront only allows that when max_ttl is
 # above 0, hence the 1 second.
 #
 # None of the caller's headers are added: the request goes back through
@@ -260,9 +260,9 @@ resource "aws_cloudfront_cache_policy" "origin_headers" {
 # already carries its CF-Connecting-IP header. It also keeps the secret origin
 # header here. CloudFront forwards X-Forwarded-For whatever this says, so the
 # function drops it (infra/cloudfront-function).
-resource "aws_cloudfront_cache_policy" "search" {
-  name        = "demsausage-${var.env}-search"
-  comment     = "polling_places/search/: every query string, no headers or cookies, not cached"
+resource "aws_cloudfront_cache_policy" "backend" {
+  name        = "demsausage-${var.env}-backend"
+  comment     = "What Django answers: every query string, no headers or cookies, not cached"
   min_ttl     = 0
   default_ttl = 0
   max_ttl     = 1
@@ -313,7 +313,7 @@ resource "aws_cloudfront_distribution" "this" {
     origin_access_control_id = aws_cloudfront_origin_access_control.this.id
   }
 
-  # Django, through Cloudflare (A23's nginx block). Only search/ uses it.
+  # Django, through Cloudflare (A23's nginx block). Only search/ and the opt-out links use it.
   origin {
     origin_id   = "backend"
     domain_name = var.backend_domain
@@ -363,22 +363,26 @@ resource "aws_cloudfront_distribution" "this" {
     }
   }
 
-  # External API users look up polling places by name here, so it keeps working
-  # at its old address (doc 24 §9 Q14). Before /api/0.1/*, which would match it.
-  ordered_cache_behavior {
-    path_pattern           = "/api/0.1/polling_places/search/"
-    target_origin_id       = "backend"
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    compress               = true
-    cache_policy_id        = aws_cloudfront_cache_policy.search.id
+  # The public site's only two addresses that Django answers: the polling place
+  # search external API users call (doc 24 §9 Q14), and the opt-out links in
+  # emails. Before /api/0.1/*, which would match them.
+  dynamic "ordered_cache_behavior" {
+    for_each = ["/api/0.1/polling_places/search/", "/api/0.1/mail/opt_out/"]
+    content {
+      path_pattern           = ordered_cache_behavior.value
+      target_origin_id       = "backend"
+      viewer_protocol_policy = "redirect-to-https"
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      compress               = true
+      cache_policy_id        = aws_cloudfront_cache_policy.backend.id
 
-    dynamic "function_association" {
-      for_each = local.function_associations
-      content {
-        event_type   = "viewer-request"
-        function_arn = function_association.value
+      dynamic "function_association" {
+        for_each = local.function_associations
+        content {
+          event_type   = "viewer-request"
+          function_arn = function_association.value
+        }
       }
     }
   }

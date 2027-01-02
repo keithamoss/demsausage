@@ -7,7 +7,6 @@ from jsonschema import validate
 from jsonschema.exceptions import ValidationError as JSONSchemaValidationError
 from rest_framework import serializers
 from rest_framework_gis.fields import GeometryField
-from rest_framework_gis.serializers import GeoFeatureModelSerializer
 
 from demsausage.app.enums import (
     MetaPollingPlaceStatus,
@@ -798,41 +797,6 @@ class PendingStallsPollingPlacesInfoWithNomsSerializer(PollingPlacesInfoSerializ
 #             "ec_id",
 #             "extras",
 #         )
-
-
-class PollingPlacesGeoJSONSerializer(GeoFeatureModelSerializer):
-    noms = NomsBooleanJSONField(source="noms.noms", allow_null=True)
-
-    class Meta:
-        model = PollingPlaces
-        geo_field = "geom"
-
-        fields = ("id", "noms", "name", "premises", "state", "ec_id")
-
-    def get_properties(self, instance, fields):
-        props = {"noms": None}
-
-        for field in fields:
-            if field.source == "noms.noms":
-                if instance.noms is not None and instance.noms.deleted is not True:
-                    props = {
-                        **props,
-                        "noms": field.to_representation(instance.noms.noms),
-                    }
-            else:
-                value = getattr(instance, field.source)
-                props = {
-                    **props,
-                    **{
-                        field.source: (
-                            field.to_representation(value)
-                            if value is not None
-                            else None
-                        )
-                    },
-                }
-
-        return props
 
 
 class DistanceFieldKilometres(serializers.CharField):

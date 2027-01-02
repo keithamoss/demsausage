@@ -1,6 +1,6 @@
 # The `backend.` host (A23)
 
-The public site posts its writes (stall submit, edit, resubmit) and the opt-out links go to `backend.democracysausage.org` (staging: `staging-backend.democracysausage.org`), through Cloudflare to nginx and Django. nginx serves only `/api/0.1/stalls/…`, `/api/0.1/mail/opt_out/`, `/api/0.1/health/` and `/api/0.1/polling_places/search/` there; everything else is a 404. CloudFront sends the public host's `polling_places/search/` here for external API users, so its log lines show CloudFront's addresses. Design: doc 15 §6.0.
+The public site posts its writes (stall submit, edit, resubmit) to `backend.democracysausage.org` (staging: `staging-backend.democracysausage.org`), through Cloudflare to nginx and Django. nginx serves only `/api/0.1/stalls/…`, `/api/0.1/mail/opt_out/`, `/api/0.1/health/` and `/api/0.1/polling_places/search/` there; everything else is a 404. Opt-out links in emails keep the site's own address. From the switchover, CloudFront sends them here, and `polling_places/search/` for external API users, so the log lines for both show CloudFront's addresses. Design: doc 15 §6.0.
 
 **When:** staging now; production in the switchover window (doc 20 §5, step 2). The DNS records are D6.
 
@@ -29,11 +29,10 @@ In `secrets/sausage-web.env`, keep the existing entries and add:
 |---|---|---|
 | `ALLOWED_HOSTS_AND_WHITELIST` | add `https://backend.democracysausage.org` | add `https://staging-backend.democracysausage.org` |
 | `PUBLIC_SITE_ORIGINS` (new) | `https://democracysausage.org,https://preview.democracysausage.org` | `https://staging.democracysausage.org,https://public.test.democracysausage.org` (the dev origin, to test a local build against `staging-backend.`, B8) |
-| `PUBLIC_API_BASE_URL` | `https://backend.democracysausage.org/api` | `https://staging-backend.democracysausage.org/api` |
 
-`PUBLIC_SITE_ORIGINS` get CORS only on the public write paths (stall submission, the edit link, opt-out), never with credentials, and are never CSRF-trusted, even if `ALLOWED_HOSTS_AND_WHITELIST` also lists them. The admin origins in `ALLOWED_HOSTS_AND_WHITELIST` work as before.
+`PUBLIC_SITE_ORIGINS` get CORS only on the public write paths (stall submission and the edit link), never with credentials, and are never CSRF-trusted, even if `ALLOWED_HOSTS_AND_WHITELIST` also lists them. The admin origins in `ALLOWED_HOSTS_AND_WHITELIST` work as before.
 
-Opt-out links in emails sent before this change stop working (accepted, round 157).
+Leave `PUBLIC_API_BASE_URL` as it is: the opt-out links in emails are built from it, and they stay on the site's own address.
 
 ## 4. Reload
 
@@ -57,7 +56,7 @@ curl -s -i -X OPTIONS https://staging-backend.democracysausage.org/api/0.1/stall
   -H 'Access-Control-Request-Headers: content-type' | grep -i '^access-control'
 ```
 
-The preflight answers with `Access-Control-Allow-Origin` for the site's origin and `Access-Control-Max-Age: 7200`, and no `Access-Control-Allow-Credentials`. Then, on the site: submit a stall to an `is_test` election, open its edit link, and follow an opt-out link from an allowlisted test email. Delete the test stall.
+The preflight answers with `Access-Control-Allow-Origin` for the site's origin and `Access-Control-Max-Age: 7200`, and no `Access-Control-Allow-Credentials`. Then, on the site: submit a stall to an `is_test` election and open its edit link. Delete the test stall.
 
 ## After the switchover
 
