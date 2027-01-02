@@ -16,7 +16,7 @@ import brotli
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, transaction
-from django.db.models import Case, Exists, F, OuterRef, Q, When
+from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, When
 from django.utils import timezone
 from redis.exceptions import RedisError
 
@@ -254,14 +254,31 @@ class S3Sink:
         return sorted(names)
 
 
-def get_sink() -> Sink:
-    """Return the sink named by the `PUBLISH_SINK` setting ("local" or "s3")."""
-    if settings.PUBLISH_SINK == "s3":
+def get_sink(name: str | None = None) -> Sink:
+    """
+    Return a sink by name: "local" (`PUBLISH_LOCAL_FOLDER`) or "s3"
+    (`PUBLISH_S3_BUCKET`, `PUBLISH_S3_PREFIX`).
+
+    Args:
+        name: the sink to use; defaults to the `PUBLISH_SINK` setting. The
+            backfill names it on the command line (A17, doc 16 row 9).
+    """
+    name = name or settings.PUBLISH_SINK
+    if name == "s3":
         return S3Sink(settings.PUBLISH_S3_BUCKET, settings.PUBLISH_S3_PREFIX)
-    if settings.PUBLISH_SINK == "local":
+    if name == "local":
         return LocalFolderSink(settings.PUBLISH_LOCAL_FOLDER)
     # A typo mustn't publish to a local folder and mark the election published.
-    raise ImproperlyConfigured(f"Unknown PUBLISH_SINK {settings.PUBLISH_SINK!r}")
+    raise ImproperlyConfigured(f"Unknown PUBLISH_SINK {name!r}")
+
+
+def elections_in_publish_order() -> QuerySet[Elections]:
+    """
+    Return every election in the order bulk publishes run: the primary first,
+    then by polling day, newest first, so current elections come before past
+    ones (`republish_all`, A14; `backfill`, A17).
+    """
+    return Elections.objects.order_by("-is_primary", "-election_day")
 
 
 def queue_election_publish(election_id: int) -> None:
@@ -709,9 +726,10 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     and drops it from `elections.json` (round 161). Either
     way the upcoming file is rewritten.
 
-    Only the publish worker calls this: `elections.json` is rebuilt from
+    Only one publisher may run at a time: `elections.json` is rebuilt from
     Postgres each time, so a second writer with an older read could roll it
-    back. There's one worker on the publish queue.
+    back. There's one worker on the publish queue, and the runbook stops it
+    while the backfill (A17) calls this directly.
 
     Version rule: `data_version` is read first, then every query runs in one
     REPEATABLE READ transaction, and that number names the folder and becomes
