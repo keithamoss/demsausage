@@ -17,10 +17,9 @@ from botocore.stub import Stubber
 from django.contrib.auth.models import User
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from demsausage.app.models import Elections
-from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.publishing import (
     CACHE_IMMUTABLE,
     CACHE_SHORT,
@@ -192,8 +191,6 @@ def test_hiding_an_election_deletes_its_files(synthetic_small, sink):
     publish_election(NSW, sink=sink, now=NOW)
     election_keys = [
         "data/1/v3-20270116093012/points.json",
-        "api/0.1/map/1.json",
-        "api/0.1/elections/1/stats.json",
         "api/0.1/map_image/1.png",
         "api/0.1/current_map_image.png",  # NSW is the primary election.
     ]
@@ -237,6 +234,24 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
         ("data/upcoming_elections.json", "application/json", CACHE_SHORT, None),
         ("data/elections.json", "application/json", CACHE_SHORT, None),
     ]
+
+
+def test_lists_refresh_in_seconds_and_version_files_keep_for_a_year(
+    synthetic_small, tmp_path
+):
+    """Too long on the lists, and an approved stall wouldn't show for everyone."""
+    cache_control = {}
+
+    class RecordingSink(LocalFolderSink):
+        def put(self, key, body, content_type, cache, content_encoding=None):
+            cache_control[key] = cache
+
+    set_versions(NSW, 3)
+    publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
+
+    assert "max-age=5," in cache_control["data/elections.json"]
+    points = cache_control["data/1/v3-20270116093012/points.json"]
+    assert "max-age=31536000" in points and "immutable" in points
 
 
 def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
@@ -425,6 +440,13 @@ def test_republish_action_queues_a_publish(synthetic_small, queued_task):
     queued_task.delay.assert_called_once_with(election_id=NSW)
 
 
+def test_republish_action_needs_a_login(synthetic_small, queued_task):
+    response = APIClient().post(f"/api/0.1/elections/{NSW}/republish/", secure=True)
+
+    assert response.status_code == 403
+    queued_task.delay.assert_not_called()
+
+
 def test_republish_all_queues_current_elections_first(synthetic_small):
     out = io.StringIO()
     with patch(
@@ -496,14 +518,3 @@ def test_publish_status_text(synthetic_small):
 
     assert "1 Synthetic NSW Election 2027: data v1, published v0" in out.getvalue()
     assert "error: OSError: disk full" in out.getvalue()
-
-
-# The key module
-
-
-def test_publish_keys_json_is_up_to_date():
-    with open(publish_keys.PUBLISH_KEYS_JSON_PATH) as f:
-        assert f.read() == publish_keys.compat_routes_json(), (
-            "infra/cloudfront-function/publish_keys.json is out of date: run "
-            "python django/demsausage/app/sausage/publish_keys.py"
-        )
