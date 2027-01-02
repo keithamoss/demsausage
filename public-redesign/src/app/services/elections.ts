@@ -36,8 +36,8 @@ export interface Election {
 	published_version: number;
 	/** The version folder name, for example `v143-20270116093012`. */
 	version_folder: string;
-	/** Same-origin paths of this version's points, card and stats files; `stats` is null when there are none. */
-	files: { points: string; cards: string; stats: string | null };
+	/** Same-origin paths of this version's files; `stats` is null when there are none. */
+	files: PublishedElection['files'];
 }
 
 /**
