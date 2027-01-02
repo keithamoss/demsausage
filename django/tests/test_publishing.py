@@ -21,6 +21,7 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage.publishing import (
+    CACHE_IMMUTABLE,
     CACHE_SHORT,
     LocalFolderSink,
     S3Sink,
@@ -90,6 +91,7 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
             "files": {
                 "points": "/data/1/v3-20270116093012/points.json",
                 "cards": "/data/1/v3-20270116093012/cards/",
+                "stalls": "/data/1/v3-20270116093012/stalls.json",
             },
             "map_image_url": "/api/0.1/map_image/1/",
         }
@@ -108,7 +110,10 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
     assert election.published_at == NOW.replace(microsecond=0)
     assert election.last_publish_error == ""
     assert record["version"] == 3
-    assert record["files_written"] == 2
+    # The points file, 3 card files for 300 booths, the stalls file and the two
+    # lists.
+    assert record["booths"] == 300
+    assert record["files_written"] == 7
     assert set(record["timings"]) == {"query", "build", "upload", "flip", "prune"}
 
 
@@ -206,7 +211,7 @@ def test_hiding_an_election_deletes_its_files(synthetic_small, sink):
     assert Elections.objects.get(id=NSW).published_at is None
 
 
-def test_every_put_sets_the_short_cache_class(synthetic_small, tmp_path):
+def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
     puts = []
 
     class RecordingSink(LocalFolderSink):
@@ -217,10 +222,36 @@ def test_every_put_sets_the_short_cache_class(synthetic_small, tmp_path):
     set_versions(NSW, 3)
     publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
 
+    # The version folder first, as brotli with the immutable class (round
+    # 125), then the lists last (round 128).
+    folder = "data/1/v3-20270116093012/"
     assert puts == [
+        (folder + "points.json", "application/json", CACHE_IMMUTABLE, "br"),
+        (folder + "stalls.json", "application/json", CACHE_IMMUTABLE, "br"),
+        (folder + "cards/0.json", "application/json", CACHE_IMMUTABLE, "br"),
+        (folder + "cards/1.json", "application/json", CACHE_IMMUTABLE, "br"),
+        (folder + "cards/2.json", "application/json", CACHE_IMMUTABLE, "br"),
         ("data/upcoming_elections.json", "application/json", CACHE_SHORT, None),
         ("data/elections.json", "application/json", CACHE_SHORT, None),
     ]
+
+
+def test_lists_refresh_in_seconds_and_version_files_keep_for_a_year(
+    synthetic_small, tmp_path
+):
+    """Too long on the lists, and an approved stall wouldn't show for everyone."""
+    cache_control = {}
+
+    class RecordingSink(LocalFolderSink):
+        def put(self, key, body, content_type, cache, content_encoding=None):
+            cache_control[key] = cache
+
+    set_versions(NSW, 3)
+    publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
+
+    assert "max-age=5," in cache_control["data/elections.json"]
+    points = cache_control["data/1/v3-20270116093012/points.json"]
+    assert "max-age=31536000" in points and "immutable" in points
 
 
 def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
@@ -239,7 +270,7 @@ def test_storage_error_is_recorded_and_raised(synthetic_small, tmp_path):
     failed = json.loads(logger.error.call_args.args[0])
     assert failed["event"] == "publish_failed"
     assert failed["error"] == "OSError: disk full"
-    assert set(failed["timings"]) == {"query", "build", "upload"}
+    assert set(failed["timings"]) == {"query", "build"}
 
     election = Elections.objects.get(id=NSW)
     assert election.last_publish_error == "OSError: disk full"
@@ -263,7 +294,7 @@ def test_unknown_sink_setting_is_recorded_as_an_error(synthetic_small, settings)
     )
 
 
-def test_s3_sink_sends_headers_and_treats_missing_keys_as_none():
+def test_s3_sink_sends_headers_lists_folders_and_treats_missing_keys_as_none():
     client = boto3.client(
         "s3",
         region_name="ap-southeast-2",
@@ -293,6 +324,16 @@ def test_s3_sink_sends_headers_and_treats_missing_keys_as_none():
             {"Body": io.BytesIO(b"[]")},
             {"Bucket": "data-bucket", "Key": "data/elections.json"},
         )
+        stubber.add_response(
+            "list_objects_v2",
+            {
+                "CommonPrefixes": [
+                    {"Prefix": "data/1/v3-20270116093012/"},
+                    {"Prefix": "data/1/v2-20270115000000/"},
+                ]
+            },
+            {"Bucket": "data-bucket", "Prefix": "data/1/", "Delimiter": "/"},
+        )
 
         sink.put(
             "data/1/v3-20270116093012/points.json",
@@ -303,6 +344,10 @@ def test_s3_sink_sends_headers_and_treats_missing_keys_as_none():
         )
         assert sink.get("data/missing.json") is None
         assert sink.get("data/elections.json") == b"[]"
+        assert sink.list_folders("data/1/") == [
+            "v2-20270115000000",
+            "v3-20270116093012",
+        ]
 
 
 def test_s3_sink_deletes_a_folder_in_batches():
