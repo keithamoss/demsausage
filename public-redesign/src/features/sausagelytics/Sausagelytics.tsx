@@ -24,7 +24,7 @@ import { type Election, useGetElectionStatsQuery } from '../../app/services/elec
 import { getDefaultOGMetaTags } from '../../app/ui/socialSharingTagsHelpers';
 import { StyledInteractableBoxFullHeight } from '../../app/ui/styledInteractableBoxFullHeight';
 import { getBaseURL } from '../../app/utils';
-import { getDefaultElection, isElectionLive } from '../elections/electionHelpers';
+import { getDefaultElection } from '../elections/electionHelpers';
 import { selectAllElections, selectElectionById } from '../elections/electionsSlice';
 import { getJurisdictionCrestCircleReact } from '../icons/jurisdictionHelpers';
 import SausagelyticsFederal from './SausagelyticsFederal';
@@ -178,14 +178,9 @@ function Sausagelytics(props: Props) {
 						</React.Fragment>
 					)}
 
-				{/* An election without a stats file (A16) is expected, not an error, and makes no request: an open
-				    election has none until after polling day. */}
+				{/* An election without a stats file (A16) is expected, not an error, and makes no request. */}
 				{election.files.stats === null ? (
-					<Alert severity="info">
-						{isElectionLive(election) === true
-							? 'Stats will be available after polling day.'
-							: 'No stats are available for this election.'}
-					</Alert>
+					<Alert severity="info">No stats are available for this election.</Alert>
 				) : isStatsFileNotFound === true ? (
 					// Handles not found
 					<Alert severity="error" icon={'😢'}>
