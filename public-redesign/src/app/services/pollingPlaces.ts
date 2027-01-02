@@ -10,20 +10,20 @@ import { api } from './api';
 import { CARD_FILE_ERROR, fetchPollingPlaceFromCardFile } from './cardFiles';
 import type { Election } from './elections';
 import { findNearbyFeatures } from './nearby';
-import { loadPointsFile } from './publishedData';
-import type { PublishedPointsFile } from './publishedDataTypes';
+import { fetchPublishedJSON, loadPointsFile } from './publishedData';
+import type { PublishedPointFeature, PublishedPointsFile, PublishedStallsFile } from './publishedDataTypes';
 
 const NOT_FOUND: FetchBaseQueryError = { status: 404, data: 'Not found' };
 // The error `isCardFileVersionPruned()` recognises, for a pruned points file.
 const PRUNED: FetchBaseQueryError = { status: 'CUSTOM_ERROR', error: CARD_FILE_ERROR, data: { isVersionPruned: true } };
 
 /**
- * The error to show for a points file that failed to load.
+ * The error to show for a points or stalls file that failed to load.
  *
  * The URL comes from the tab's own `elections.json`, so a 404 means its version was pruned, as for a card
  * file (round 134): the pruned-version error, so the reload message shows rather than Try again.
  *
- * @param error - The points file's error, from `loadPointsFile()`.
+ * @param error - The file's error, from `loadPointsFile()` or `fetchPublishedJSON()`.
  * @returns The pruned-version error for a 404, otherwise `error`.
  */
 export const toPointsFileError = (error: FetchBaseQueryError): FetchBaseQueryError =>
@@ -121,6 +121,28 @@ export const pollingPlacesApi = api.injectEndpoints({
 				return { data: cards.map((card) => (card as { data: IPollingPlace }).data) };
 			},
 		}),
+		// The booth a stall is at, for the stall links in emails. Gives the points file's details, which are
+		// all a booth permalink needs. A stall that isn't in the stalls file is a 404.
+		getPollingPlaceByStallIdLookup: builder.query<
+			PublishedPointFeature['properties'],
+			{ electionId: number; stallId: string }
+		>({
+			queryFn: async ({ electionId, stallId }, { getState, signal }) => {
+				const loaded = await loadElectionPoints(getState() as RootState, electionId);
+				if ('error' in loaded) {
+					return loaded;
+				}
+				const { election, points } = loaded.data;
+
+				const stalls = await fetchPublishedJSON<PublishedStallsFile>(election.files.stalls, signal);
+				if ('error' in stalls) {
+					return { error: toPointsFileError(stalls.error) };
+				}
+
+				const feature = points.features.find((f) => f.id === stalls.data[stallId]);
+				return feature === undefined ? { error: NOT_FOUND } : { data: feature.properties };
+			},
+		}),
 	}),
 });
 
@@ -128,4 +150,5 @@ export const {
 	useGetPollingPlaceByLatLonLookupQuery,
 	useGetPollingPlaceByUniqueDetailsLookupQuery,
 	useGetPollingPlaceByIdsLookupQuery,
+	useGetPollingPlaceByStallIdLookupQuery,
 } = pollingPlacesApi;

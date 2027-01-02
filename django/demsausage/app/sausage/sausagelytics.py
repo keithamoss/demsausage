@@ -308,9 +308,6 @@ def get_sausagelytics(election) -> SausagelyticsBase | None:
     Return the Sausagelytics (stats) builder for an election, or None if it has
     no stats.
 
-    Shared by the `elections/{id}/stats/` view and the publisher (A16), so the
-    view and the published copy agree on which elections have stats.
-
     Example:
         stats = get_sausagelytics(election)
         data = stats.get_stats() if stats is not None else None
