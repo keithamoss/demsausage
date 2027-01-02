@@ -546,3 +546,9 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **The file is wiped when the load finishes,** so backups don't grow. Uploading in admin stays as it is.
 - **No S3 bucket,** which would be one more thing to look after. Compressing the file into the message only just fits (0.84 MB).
 - **The later redesign of loading,** probably with review and approval, will rethink all of this.
+
+## Round 176: every load stage shows live after NSW (2027-01-02)
+
+- **The load's last eight stages stay in one transaction,** so a failed load never leaves half an election. Today they're in two.
+- **Each progress note is saved in its own transaction over a second database connection** (doc 13 §4.6), as anything written in the main one is hidden until it commits. Today progress goes to Redis, which is outside the transaction too. Tried on a throwaway database: admin sees each stage as it starts, never sees half-saved booths, and can see which stage a failed load had reached.
+- **Considered and turned down:** one "Saving to the database" stage in place of the eight.
