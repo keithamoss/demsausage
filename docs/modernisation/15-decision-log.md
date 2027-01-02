@@ -526,4 +526,4 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 
 ## Round 172: the public site's debug page is removed (2027-01-02)
 
-- **The whole `/debug` page goes** (#4751), with its `?live=true` switch. The maintainer had forgotten it existed. The address now shows "Page Not Found".
+- **The whole `/debug` page goes** (#4751), with its `?live=true` switch, including admin's leftover copy of it. The maintainer had forgotten it existed. The address now shows "Page Not Found".
