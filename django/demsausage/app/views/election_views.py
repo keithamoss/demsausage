@@ -23,6 +23,7 @@ from demsausage.app.sausage.elections import (
 )
 from demsausage.app.sausage.loader import RollbackPollingPlaces
 from demsausage.app.sausage.polling_places import data_quality
+from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.app.sausage.sausagelytics import (
     FederalSausagelytics,
     StateSausagelytics,
@@ -118,6 +119,12 @@ class ElectionsViewSet(viewsets.ModelViewSet):
             return Response({})
         else:
             raise BadRequest(serializer.errors)
+
+    @action(detail=True, methods=["post"], permission_classes=(IsAuthenticated,))
+    def republish(self, request, pk=None, format=None):
+        """Queue a publish of the election, for admin's Republish button (A14)."""
+        queue_election_publish(self.get_object().id)
+        return Response({})
 
     @action(
         detail=True,
