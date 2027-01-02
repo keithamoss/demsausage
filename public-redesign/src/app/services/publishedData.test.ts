@@ -14,6 +14,7 @@ import type {
 	PublishedElectionsFile,
 	PublishedPointFeature,
 	PublishedPointsFile,
+	PublishedStallsFile,
 	PublishedUpcomingElection,
 	PublishedUpcomingElectionsFile,
 } from './publishedDataTypes';
@@ -128,7 +129,7 @@ describe('published data fixtures', () => {
 
 		for (const election of elections) {
 			expect(Object.keys(election).sort()).toEqual(ELECTION_KEYS);
-			expect(Object.keys(election.files).sort()).toEqual(['cards', 'points']);
+			expect(Object.keys(election.files).sort()).toEqual(['cards', 'points', 'stalls']);
 			expect(election.files.points).toBe(`/data/${election.id}/${election.version_folder}/points.json`);
 			expect(election.version_folder).toMatch(new RegExp(`^v${election.published_version}-\\d{14}$`));
 			expect(election.polling_day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -136,6 +137,13 @@ describe('published data fixtures', () => {
 			const points = await load<PublishedPointsFile>(election.files.points);
 			loaded.add(election.files.points);
 			expect(points.features.length).toBeGreaterThan(0);
+
+			// Every stall is at a booth in the points file.
+			const stalls = await load<PublishedStallsFile>(election.files.stalls);
+			loaded.add(election.files.stalls);
+			const boothIds = points.features.map((feature) => feature.id);
+			expect(Object.values(stalls).length).toBeGreaterThan(0);
+			expect(boothIds).toEqual(expect.arrayContaining(Object.values(stalls)));
 
 			// Every booth's card is in the card file its `cf` names, and only there.
 			const cardFiles = new Map<string, PublishedCardFile>();
