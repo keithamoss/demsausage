@@ -2,12 +2,12 @@
 
 Move the public site from Django on the VM to the static site on S3 and CloudFront, in one weekend window (doc 15 §9.4; doc 20 §5, D12). The maintainer runs it; a Claude session can follow along and keep the notes.
 
-- **When:** Saturday 16 January 2027 after lunch; Sunday is spare. Fallback weekend 30-31 January.
-- **Rehearsed** on staging in the week of 4 January ([below](#the-rehearsal-on-staging)), timed, and this runbook fixed from what broke.
-- **Decided before the window:** [go/no-go, part 1](#gono-go-part-1-by-friday-15-january), by Friday 15 January.
+- **When:** Saturday 30 January 2027 after lunch; Sunday is spare. Saturday 16 January instead, only if the rehearsal is clean by Wednesday 13 January.
+- **Rehearsed** on staging on 11-13 January ([below](#the-rehearsal-on-staging)), timed, and this runbook fixed from what broke.
+- **Decided before the window:** [go/no-go, part 1](#gono-go-part-1-by-the-friday-before), by the Friday before.
 - No announcement, no maintenance page. Brief downtime is fine (round 75).
 
-**Contents:** [the rehearsal](#the-rehearsal-on-staging) · [go/no-go part 1](#gono-go-part-1-by-friday-15-january) · [the window](#the-window) · [rollback before the flip](#rollback-before-the-flip) · [after the window](#after-the-window)
+**Contents:** [the rehearsal](#the-rehearsal-on-staging) · [go/no-go part 1](#gono-go-part-1-by-the-friday-before) · [the window](#the-window) · [rollback before the flip](#rollback-before-the-flip) · [after the window](#after-the-window)
 
 Related runbooks: [publishing](publishing.md), [the `backend.` host](backend-host.md), [staging refresh](staging-refresh.md); the Terraform roots' READMEs ([`infra/cloudflare`](../../infra/cloudflare/README.md), [`infra/envs/production`](../../infra/envs/production/README.md)).
 
@@ -31,7 +31,7 @@ NGINX=<nginx service>
 
 ## The rehearsal (on staging)
 
-**Week of 4 January.** Staging already runs the new code, so the rehearsal is the staging flip itself, run the way production's window will be (round 158; doc 20 D12). Record each time in the [notes](#rehearsal-notes).
+**11-13 January.** Staging already runs the new code, so the rehearsal is the staging flip itself, run the way production's window will be (round 158; doc 20 D12). Record each time in the [notes](#rehearsal-notes).
 
 **Ready when:**
 - A16 merged into `staging`; A25 approved but not merged.
@@ -122,7 +122,7 @@ Fill this in at the rehearsal and copy the times into doc 20 §5.2 (replacing th
 
 ---
 
-## Go/no-go, part 1 (by Friday 15 January)
+## Go/no-go, part 1 (by the Friday before)
 
 Every item ticked, on staging, before the window starts (doc 15 §9.4; doc 20 §2). Each has its check.
 
@@ -270,7 +270,7 @@ On the VM. The running containers stay on the old image throughout; the old site
    time docker compose run --rm --no-deps --entrypoint django-admin $DJANGO \
      backfill --sink s3 --force --json | tee logs/backfill-production.jsonl
    ```
-   The running worker is the old code, which writes memcached, not S3, so it doesn't need stopping. The screenshots the backfill queues are taken by that old worker, so the map images stay the fallback cards until step 6 queues them again.
+   The running worker is the old code, which writes memcached, not S3, so it doesn't need stopping. The screenshots the backfill queues are taken by that old worker, so there are no map images in S3 until step 6 queues them again.
 4. The last line is the `backfill` summary. If it lists failures, re-run the same command without `--force`: up-to-date elections are skipped. A failure that repeats is a go/no-go question at step 8.
 
 ### 5. Spot-check on `preview.`
@@ -330,6 +330,7 @@ On `preview.`, before the DNS flip. Each item has its check:
 - [ ] **The site working against production storage.** Check: step 5 ran on `preview.`, which reads `demsausage-data-production`.
 - [ ] **`backend.` serving the write routes, with CORS and the rate-limit rule checked.** Check: step 7, items 1-3.
 - [ ] **`publish_status` showing every current election published at its latest version.** Check: step 6's last `publish_status`.
+- [ ] **The current map image exists,** so the home page's share image and the Cronitor check work from the flip. Check: in a browser logged in through Access, `https://preview.democracysausage.org/api/0.1/current_map_image/` shows an image. The other elections' images can still be rendering.
 
 **Go:** step 9. **No-go:** [roll back](#rollback-before-the-flip) and stop.
 
@@ -388,7 +389,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/      
 Then:
 
 - [ ] **The site** in a normal browser window: the map, a card, a permalink, search, Sausagelytics, an embed.
-- [ ] **Map images:** once step 9's republish has finished (the `cache_hydration` queue is empty), `api/0.1/map_image/<id>.png` shows booths for the current elections and two or three old ones, not an empty map or the fallback card. If one looks wrong, republish that election in admin.
+- [ ] **Every public election has a map image:** wait until the RQ dashboard's `cache_hydration` and `slow` queues are empty. No `task_generate_election_map_screenshot` job should be in the failed list; republish that election in admin if one is. Then open `api/0.1/map_image/<id>.png` for the current elections and two or three old ones: each shows booths, not an empty map or a 404.
 - [ ] **Writes:** as step 7 item 2, from the live site: a test stall if an election is open (then decline and delete it), otherwise the opt-out link.
 - [ ] **Admin:** log in at `admin.`, triage a test stall, and check `publish_status` shows the publish.
 - [ ] **Logpush:** new files under `http_requests/` with apex requests.
@@ -412,13 +413,13 @@ Only up to step 8. After step 9 there's no rollback for reads.
    The old code runs on the new schema: the release's migrations only add (go/no-go part 1).
 2. nginx hasn't changed (step 10 never ran); memcached still holds the old site's data.
 3. Leave `preview.`, `backend.` and the production bucket: they're unused by the old site. Remove `backend_server.conf` only if it causes trouble.
-4. Note what failed and pick the fallback weekend (30-31 January).
+4. Note what failed and pick another weekend (30-31 January if this was 16 January). NSW submissions open from about 6 February.
 
 ---
 
 ## After the window
 
-- **Week of 18 January:** D6 PR 5 removes `preview.`'s record and its Access app. Then remove `https://preview.democracysausage.org` from production's `ALLOWED_HOSTS_AND_WHITELIST` and restart Django ([backend-host.md](backend-host.md#after-the-switchover)).
+- **The week after:** D6 PR 5 removes `preview.`'s record and its Access app. Then remove `https://preview.democracysausage.org` from production's `ALLOWED_HOSTS_AND_WHITELIST` and restart Django ([backend-host.md](backend-host.md#after-the-switchover)).
 - D13: the `elections.json` Cronitor check.
 - `docker image prune` once you're sure there's no going back.
 - Move this window's times and anything that broke into doc 20 §5.2 and this runbook.
