@@ -558,3 +558,9 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 
 - **Admin gets one button that republishes every election** (doc 24 JB16). Today that's a command on the server, which goes. It's for a release that changes what's in the published files, files lost from S3, or an election deleted in the database.
 - **It asks to confirm first,** because publishes run one at a time and new stalls may wait behind it.
+
+## Round 178: a failed publish after NSW (2027-01-02)
+
+- **It steps out of the line, so other elections carry on,** and the every-minute check tries it again (doc 24 JB5).
+- **Three retries, as today, then it stops** and sends one Discord message. The maintainer didn't want it retrying forever. The next change, or Republish, starts it again.
+- **Accepted:** the first retry comes after about 2-3 minutes, not 10 seconds.
