@@ -9,7 +9,7 @@ from demsausage import util
 from demsausage.app.enums import StallSubmitterType
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.sausage import discord, polling_places
-from demsausage.app.views import election_views, stall_views
+from demsausage.app.views import stall_views
 
 
 @pytest.mark.parametrize(
@@ -82,63 +82,6 @@ def test_discord_webhook_does_not_hide_unexpected_errors(mocker):
 
     with pytest.raises(TypeError, match="unexpected"):
         discord.send_discord_webhook_message("New stall")
-
-
-def test_default_map_image_response_returns_image_bytes(mocker):
-    opened = mocker.mock_open(read_data=b"png data")
-    mocker.patch("builtins.open", opened)
-
-    response = election_views._default_map_image_response()
-
-    assert response.status_code == 200
-    assert response.data == b"png data"
-    opened.assert_called_once_with(
-        "/app/demsausage/static_maps/federal_2019_australia.png", "rb"
-    )
-
-
-def test_default_map_image_response_logs_file_errors(mocker, caplog):
-    mocker.patch("builtins.open", side_effect=FileNotFoundError("missing map"))
-
-    with caplog.at_level(logging.ERROR, logger=election_views.__name__):
-        response = election_views._default_map_image_response()
-
-    assert response.status_code == 400
-    assert "Could not read the default election map image" in caplog.text
-
-
-def test_default_map_image_response_does_not_hide_unexpected_errors(mocker):
-    mocker.patch("builtins.open", side_effect=TypeError("unexpected"))
-
-    with pytest.raises(TypeError, match="unexpected"):
-        election_views._default_map_image_response()
-
-
-@pytest.mark.parametrize(
-    ("view_class", "method", "kwargs"),
-    [
-        (election_views.ElectionMapStaticImageCurrentDefaultElectionViewSet, "get", {}),
-        (election_views.ElectionMapStaticImageViewSet, "retrieve", {"pk": 42}),
-        (election_views.ElectionMapStaticImageViewSet, "list", {}),
-    ],
-)
-def test_map_views_queue_generation_and_return_the_default_image(
-    mocker, view_class, method, kwargs
-):
-    mocker.patch.object(
-        election_views, "get_default_election", return_value=SimpleNamespace(id=42)
-    )
-    job = mocker.patch.object(election_views, "task_generate_election_map_screenshot")
-    response = mocker.sentinel.response
-    image = mocker.patch.object(
-        election_views, "_default_map_image_response", return_value=response
-    )
-
-    result = getattr(view_class(), method)(None, **kwargs)
-
-    assert result is response
-    job.delay.assert_called_once_with(election_id=42)
-    image.assert_called_once_with()
 
 
 @pytest.mark.django_db

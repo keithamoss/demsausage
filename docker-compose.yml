@@ -28,33 +28,6 @@ services:
     # https://github.com/docker-library/redis/issues/35#issuecomment-360810072
     sysctls:
       net.core.somaxconn: '511'
-  memcached:
-    image: memcached
-    expose:
-      - '11211'
-    command:
-      # 5mb to accommodate the larger polling place GeoJSON objects
-      - '--max-item-size=5242880'
-  memcached_gui:
-    # http://localhost/index.php (admin/admin)
-    image: jacksoncage/phpmemcachedadmin
-    environment:
-      - MEMCACHED_HOST=memcached
-      - MEMCACHED_PORT=11211
-    depends_on:
-      - memcached
-    ports:
-      - '80:80'
-  # memcached_gui:
-  #     # http://localhost/index.php (admin/admin)
-  #     image: bastienm/phpmemadmin
-  #     environment:
-  #         - MEMCACHED_HOST=memcached
-  #         - MEMCACHED_PORT=11211
-  #     depends_on:
-  #         - memcached
-  #     ports:
-  #         - "80:80"
   django:
     build: django/
     entrypoint: /app/docker-entrypoint.sh
@@ -74,7 +47,6 @@ services:
       - secrets/dev/sausage-web-db.dev.env
     depends_on:
       - db
-      - memcached
   python_rq_worker:
     build: django/
     entrypoint: /app/docker-entrypoint.sh

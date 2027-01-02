@@ -1,15 +1,12 @@
-import json
 import urllib.parse
 
 from django.contrib.auth.models import User
-from django.contrib.gis.db.models import Extent
-from django.core.cache import cache
 from django.db import transaction
-from django.db.models import F, Func
-from django.http import HttpResponseBadRequest, HttpResponseNotFound
+from django.db.models import F
+from django.http import HttpResponseNotFound
 from rest_framework import generics, mixins, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework_csv.renderers import CSVRenderer
@@ -24,7 +21,6 @@ from demsausage.app.enums import (
 )
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.filters import (
-    LonLatFilter,
     PollingPlacesBaseFilter,
     PollingPlacesNearbyFilter,
     PollingPlacesSearchFilter,
@@ -36,26 +32,17 @@ from demsausage.app.models import (
     PollingPlaces,
     Stalls,
 )
-from demsausage.app.sausage.elections import (
-    get_default_election,
-    get_default_election_map_png_cache_key,
-    get_election_map_png_cache_key,
-    get_polling_place_geojson_cache_key,
-    get_polling_place_json_cache_key,
-)
 from demsausage.app.sausage.polling_places import (
     find_by_lookup_terms,
     find_by_stall,
     get_active_polling_place_queryset,
 )
-from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.app.schemas import noms_schema
 from demsausage.app.serializers import (
     PollingPlaceFacilityTypeSerializer,
+    PollingPlacesAdminSerializer,
     PollingPlacesCSVDownloadSerializer,
     PollingPlaceSearchResultsSerializer,
-    PollingPlacesFlatJSONSerializer,
-    PollingPlacesGeoJSONSerializer,
     PollingPlacesSerializer,
     PollingPlacesSerializerForLookup,
     StallsSerializer,
@@ -80,7 +67,7 @@ class PollingPlacesViewSet(
     """
 
     queryset = get_active_polling_place_queryset().all().order_by("-id")
-    serializer_class = PollingPlacesSerializer
+    serializer_class = PollingPlacesAdminSerializer
     permission_classes = (IsAuthenticated,)
     renderer_classes = tuple(api_settings.DEFAULT_RENDERER_CLASSES) + (CSVRenderer,)
 
@@ -375,7 +362,7 @@ class PollingPlacesViewSet(
     @action(
         detail=False,
         methods=["get"],
-        permission_classes=(AllowAny,),
+        permission_classes=(IsAuthenticated,),
         serializer_class=PollingPlacesSerializerForLookup,
     )
     def lookup(self, request, format=None):
@@ -400,7 +387,12 @@ class PollingPlacesViewSet(
         else:
             raise BadRequest("No election_id provided.")
 
-    @action(detail=False, methods=["get"], permission_classes=(AllowAny,))
+    @action(
+        detail=False,
+        methods=["get"],
+        permission_classes=(IsAuthenticated,),
+        serializer_class=PollingPlacesSerializer,
+    )
     def stall_lookup(self, request, format=None):
         """
         Lookup the details for an individual polling place by the id of the stall attached to it.
@@ -415,40 +407,6 @@ class PollingPlacesViewSet(
         else:
             raise BadRequest("No stall_id provided.")
 
-    @action(detail=False, methods=["get"], permission_classes=(AllowAny,))
-    def nearby_bbox(self, request, format=None):
-        """
-        Retrieve the bounding box of the 15 polling places closest to a given latitude, longitude.
-
-        Uses the same parameters as /polling_places/nearby/
-        """
-        election_id = request.query_params.get("election_id", None)
-        lonlat = request.query_params.get("lonlat", None)
-
-        if election_id is None or election_id == "":
-            raise BadRequest("No election_id provided.")
-
-        if lonlat is None or lonlat == "":
-            raise BadRequest("No lonlat provided.")
-
-        polling_places_filter = LonLatFilter().filter(
-            get_active_polling_place_queryset().filter(election_id=election_id), lonlat
-        )
-        extent = polling_places_filter.annotate(
-            geom_as_geometry=Func("geom", template="geom::geometry")
-        ).aggregate(Extent("geom_as_geometry"))
-
-        pollingPlaceSerializer = PollingPlaceSearchResultsSerializer(
-            polling_places_filter, many=True
-        )
-
-        return Response(
-            {
-                "extent_wgs84": extent["geom_as_geometry__extent"],
-                "polling_places": pollingPlaceSerializer.data,
-            }
-        )
-
     @action(detail=True, methods=["patch"])
     @transaction.atomic
     def update_internal_notes(self, request, pk=None, format=None):
@@ -462,83 +420,6 @@ class PollingPlacesViewSet(
         return Response()
 
 
-class PollingPlacesGeoJSONViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """
-    Retrieve a list of all polling places and their food stall attributes for a given election in GeoJSON format.
-    """
-
-    queryset = get_active_polling_place_queryset()
-    serializer_class = PollingPlacesGeoJSONSerializer
-    permission_classes = (AllowAny,)
-    filter_class = PollingPlacesBaseFilter
-
-    def list(self, request, format=None):
-        # This ties to 'Project Cache'!
-        # We used it to bypass generate the full GeoJSON file for the election
-        # Comment out everything else below to re-enable.
-        # response = super(PollingPlacesGeoJSONViewSet, self).list(request, format)
-
-        response = super(PollingPlacesGeoJSONViewSet, self).list(request, format)
-
-        cache_key = get_polling_place_geojson_cache_key(
-            request.query_params.get("election_id")
-        )
-        cache.set(cache_key, json.dumps(response.data))
-        return response
-
-    @action(methods=["delete"], permission_classes=(IsAuthenticated,), detail=False)
-    def clear_cache(self, request, format=None):
-        if "election_id" in request.data:
-            cache_key_geojson = get_polling_place_geojson_cache_key(
-                request.data["election_id"]
-            )
-            cache.delete(cache_key_geojson)
-
-            cache_key_json = get_polling_place_json_cache_key(
-                request.data["election_id"]
-            )
-            cache.delete(cache_key_json)
-
-            cache_key_map_png = get_election_map_png_cache_key(
-                request.data["election_id"]
-            )
-            cache.delete(cache_key_map_png)
-
-            defaultElection = get_default_election()
-            if (
-                defaultElection is not None
-                and defaultElection.id == request.data["election_id"]
-            ):
-                cache_key_default_map_png = get_default_election_map_png_cache_key()
-                cache.delete(cache_key_default_map_png)
-
-            queue_election_publish(request.data["election_id"])
-
-            return Response({})
-        else:
-            return HttpResponseBadRequest()
-
-
-class PollingPlacesJSONViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """
-    Retrieve a list of all polling places and their food stall attributes for a given election as a set of flat JSON objects.
-    """
-
-    queryset = get_active_polling_place_queryset()
-    serializer_class = PollingPlacesFlatJSONSerializer
-    permission_classes = (AllowAny,)
-    filter_class = PollingPlacesBaseFilter
-
-    def list(self, request, format=None):
-        response = super(PollingPlacesJSONViewSet, self).list(request, format)
-
-        cache_key = get_polling_place_json_cache_key(
-            request.query_params.get("election_id")
-        )
-        cache.set(cache_key, json.dumps(response.data))
-        return response
-
-
 class PollingPlacesNearbyViewSet(generics.ListAPIView):
     """
     Retrieve a list of all polling places that are close to a given latitude, longitude.
@@ -546,7 +427,7 @@ class PollingPlacesNearbyViewSet(generics.ListAPIView):
 
     queryset = get_active_polling_place_queryset()
     serializer_class = PollingPlaceSearchResultsSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (IsAuthenticated,)
     filter_class = PollingPlacesNearbyFilter
 
 
@@ -557,7 +438,7 @@ class PollingPlacesSearchViewSet(generics.ListAPIView):
 
     queryset = get_active_polling_place_queryset()
     serializer_class = PollingPlacesSerializer
-    permission_classes = (AllowAny,)
+    permission_classes = (IsAuthenticated,)
     filter_class = PollingPlacesSearchFilter
 
 

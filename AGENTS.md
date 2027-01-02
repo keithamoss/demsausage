@@ -40,7 +40,6 @@ Small, plain code a part-time maintainer can review in minutes.
 **Don't copy these, even though they're in the repo:**
 - `admin/`, `public/`, `admin-legacy/`, `public-legacy/`: dead frontends. The live ones are `admin-redesign/` and `public-redesign/`.
 - Public serializers that subclass admin ones (`StallsOwnerManagementSerializer`, `StallsTipOffManagementSerializer`): every public endpoint gets its own serializer with an explicit field list.
-- memcached and `cache_rehydration_on_init_tasks`: being replaced by publishing (A25).
 
 **Keep it lean.**
 - Write only what the issue asks for: no options, settings, abstractions or fallbacks "for later".

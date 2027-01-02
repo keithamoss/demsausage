@@ -31,6 +31,7 @@ from demsausage.app.sausage.publishing import (
 from demsausage.app.views.election_views import ElectionsViewSet
 from demsausage.rq.jobs import (
     task_force_publish_election,
+    task_generate_election_map_screenshot,
     task_regenerate_cached_election_data,
 )
 
@@ -92,6 +93,8 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
                 "points": "/data/1/v3-20270116093012/points.json",
                 "cards": "/data/1/v3-20270116093012/cards/",
                 "stalls": "/data/1/v3-20270116093012/stalls.json",
+                # Id 1 is production's first election, which has no stats.
+                "stats": None,
             },
             "map_image_url": "/api/0.1/map_image/1/",
         }
@@ -131,6 +134,29 @@ def test_elections_json_lists_other_published_elections_in_id_order(
         (NSW, "v3-20270117000000"),
         (FEDERAL, "v7-20270116093012"),
     ]
+
+
+def test_unlisted_folder_advertises_stats_only_if_its_file_exists(
+    synthetic_small, sink
+):
+    set_versions(NSW, 3)
+    set_versions(FEDERAL, 7)
+    publish_election(FEDERAL, sink=sink, now=NOW)
+    stats_key = "data/2/v7-20270116093012/stats.json"
+    assert sink.get(stats_key) is not None
+
+    # As after a staging refresh: the manifest no longer lists the folder.
+    sink.put("data/elections.json", b"[]", "application/json", CACHE_SHORT)
+    publish_election(NSW, sink=sink, now=datetime(2027, 1, 17, tzinfo=timezone.utc))
+    federal = read_json(sink, "data/elections.json")[1]
+    assert federal["files"]["stats"] == "/" + stats_key
+
+    sink.delete(stats_key)
+    sink.put("data/elections.json", b"[]", "application/json", CACHE_SHORT)
+    set_versions(NSW, 4)
+    publish_election(NSW, sink=sink, now=datetime(2027, 1, 18, tzinfo=timezone.utc))
+    federal = read_json(sink, "data/elections.json")[1]
+    assert federal["files"]["stats"] is None
 
 
 def test_output_is_deterministic(synthetic_small, sink, tmp_path):
@@ -382,34 +408,11 @@ def no_job_logging():
         yield
 
 
-def test_job_publishes_when_publish_to_sink_is_on(settings, no_job_logging):
-    settings.PUBLISH_TO_SINK = True
-
+def test_job_publishes(no_job_logging):
     with patch("demsausage.app.sausage.publishing.publish_election") as publish:
         task_regenerate_cached_election_data(election_id=NSW, force=True)
 
     publish.assert_called_once_with(NSW, force=True)
-
-
-def test_job_writes_memcached_when_publish_to_sink_is_off(
-    settings, synthetic_small, no_job_logging
-):
-    settings.PUBLISH_TO_SINK = False
-
-    with (
-        patch("demsausage.app.sausage.publishing.publish_election") as publish,
-        patch("demsausage.rq.jobs.cache") as cache,
-        patch("demsausage.app.webdriver.get_map_screenshot", return_value=b"png"),
-    ):
-        task_regenerate_cached_election_data(election_id=NSW)
-
-    publish.assert_not_called()
-    assert [c.args[0] for c in cache.set.call_args_list] == [
-        "election_1_polling_places_geojson",
-        "election_1_polling_places_json",
-        "election_/api/0.1/map_image/1/_map_export_png",
-        "current_election_map_export_png",
-    ]
 
 
 @pytest.fixture
@@ -481,6 +484,20 @@ def test_forced_publish_is_not_absorbed_by_a_waiting_publish():
 
     names = [c.kwargs["meta"]["_custom_job_name"] for c in enqueue.call_args_list]
     assert names == ["task_force_publish_election_1"]
+
+
+def test_failed_publishes_and_screenshots_are_retried_three_times():
+    """A brief fault mustn't leave the site out of date or without a map image."""
+    with (
+        patch("demsausage.rq.custom_classes.is_job_queued", return_value=False),
+        patch("rq.queue.Queue.enqueue_call") as enqueue,
+    ):
+        task_regenerate_cached_election_data.delay(election_id=1)
+        task_force_publish_election.delay(election_id=1)
+        task_generate_election_map_screenshot.delay(election_id=1)
+
+    retries = [c.kwargs["retry"] for c in enqueue.call_args_list]
+    assert [(r.max, r.intervals) for r in retries] == [(3, [10, 30, 60])] * 3
 
 
 # publish_status

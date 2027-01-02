@@ -179,14 +179,9 @@ TEMPLATES = [
     },
 ]
 
-CACHES = {
-    "default": {
-        "BACKEND": "djpymemcache.backend.PyMemcacheCache",
-        "LOCATION": get_env("MEMCACHED_LOCATION"),
-        "TIMEOUT": None,
-        "KEY_PREFIX": "demsausage",
-    }
-}
+# A25: only the election stats cache (serializers.py) uses it, so each
+# process keeping its own copy is fine.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5Mb limit
 
@@ -311,10 +306,7 @@ sentry_sdk.set_extra("site", get_env("RAVEN_SITE_NAME"))
 
 # Project-specific settings
 
-# Publishing to static storage (A14, doc 15 §5.2). Off: the publish job keeps
-# writing memcached. On: it runs publish_election() through the sink below.
-# Production stays off until the switchover window (round 157).
-PUBLISH_TO_SINK = get_env("PUBLISH_TO_SINK", "false").lower() == "true"
+# Publishing to static storage (A14, doc 15 §5.2).
 # "local" (a folder, for dev and tests) or "s3".
 PUBLISH_SINK = get_env("PUBLISH_SINK", "local")
 PUBLISH_LOCAL_FOLDER = get_env("PUBLISH_LOCAL_FOLDER", "/publish")
