@@ -1,6 +1,6 @@
 # NSW 2027: merge order
 
-Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it, #4799 was added, and the review findings on the publishing pull requests were fixed. Updated 2027-01-02 after round 163: #4744 closed, #4808 added. #4809 added (round 170). The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
+Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it, #4799 was added, and the review findings on the publishing pull requests were fixed. Updated 2027-01-02 after round 163: #4744 closed, #4808 added. #4809 added (round 170) and #4810 added (round 171). The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
 
 ## How it works
 
@@ -8,7 +8,7 @@ Every pull request is already merged, in this order and with its conflicts resol
 
 - **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well. The same goes for #4733 (no longer keeps a list of the site's pages) in batch 9, #4672 (new tests) in batch 1, and #4653, #4674, #4671, #4675, #4706 and #4799 (new tests) and #4758 (now removes Microsoft login) in batch 2; #4705, #4710, #4734, #4738, #4739 and #4740 in batch 3; #4746 (republish after SQL fixes) and #4749 (switchover runbook) in batch 5; and #4709, #4735, #4743 and #4742 (new tests) #4736 and #4708 (so Knip passes) and #4808 in batch 4.
 - **`claude/nsw-batch-3`** is batch 3 on its own, with its latest commits and without #4744. The later batches merge onto it cleanly.
-- **`claude/nsw-merged-later-3`** adds #4797, #4808, #4809, #4800, #4801, #4802, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+- **`claude/nsw-merged-later-3`** adds #4797, #4808, #4809, #4810, #4800, #4801, #4802, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
 
 They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versions, which are out of date: don't use those.
 
@@ -44,7 +44,7 @@ They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versio
 | 1. Checks and test data | #4673, #4676, #4672, **#4677** | Tests on every pull request, the shared "is the election open" rule, synthetic data. #4677 edits old migrations so a new database can be built |
 | 2. Django fixes | #4653, **#4674**, **#4670**, #4671, **#4675**, #4701, **#4758**, **#4706**, **#4799** | Stall forms, emails, admin login, the `backend.` address, and the polling place search |
 | 3. Publishing | **#4705**, **#4710**, #4734, #4738, #4739, #4740 | Django writes each election's files to storage. #4705 has the only new migration |
-| 4. Public site | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4708, #4742, #4743, #4702, **#4703**, #4726, #4808, #4809 | The site reads the published files. #4809 is Django only: it saves a stall before emailing. #4703 is the privacy wording and #4808 the "couldn't send your stall" message; the maintainer approves the wording of both |
+| 4. Public site | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4708, #4742, #4743, #4702, **#4703**, #4726, #4808, #4809, #4810 | The site reads the published files. #4809 and #4810 are Django only: saving a stall before emailing, and removing the unused load undo. #4703 is the privacy wording and #4808 the "couldn't send your stall" message; the maintainer approves the wording of both |
 | 5. Runbooks | #4746, #4749 | Election, polling day and switchover runbooks |
 | **→ `staging`** | One pull request from `claude/nsw-build` | First deploy to the Pi |
 | 6. Terraform set-up | **#4727**, **#4728** | CI's access to AWS. The maintainer applies #4727 from their laptop first |
