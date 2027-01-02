@@ -8,7 +8,7 @@ import re
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Protocol
 
 import boto3
@@ -27,11 +27,7 @@ from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.elections import PERTH, get_polling_date
 from demsausage.app.sausage.polling_places import get_active_polling_place_queryset
 from demsausage.app.sausage.sausagelytics import get_sausagelytics
-from demsausage.app.serializers import (
-    ElectionsSerializer,
-    NomsBooleanJSONField,
-    PollingPlacesGeoJSONSerializer,
-)
+from demsausage.app.serializers import NomsBooleanJSONField
 from demsausage.rq.jobs import task_regenerate_cached_election_data
 from demsausage.util import get_url_safe_election_name, make_logger
 
@@ -720,67 +716,9 @@ def _build_stats(election: Elections) -> bytes | None:
 def _api_json_bytes(data) -> bytes:
     """
     Render `data` as today's `/api/0.1` views do (DRF's JSONRenderer: compact,
-    UTF-8), so a compat copy is byte-identical to the view's response (A16).
+    UTF-8), so the stats file matches the stats view's response (A16).
     """
     return JSONRenderer().render(data)
-
-
-def build_compat_copies(
-    election: Elections, stats: bytes | None, today: date
-) -> dict[str, bytes]:
-    """
-    Build the `/api/0.1` compatibility copies (A16, doc 15 §4.3): today's
-    public responses, byte for byte, built with the views' own serializers.
-
-    Documented differences from the views:
-    - `map/` lists booths in id order (the view's order is whatever Postgres
-      returns);
-    - `elections/public/` leaves out test elections (doc 15 §4.1);
-    - `elections/upcoming/` lists hidden, non-test elections from `today` on,
-      with no 12-week limit: the copy only changes on a publish, so the window
-      would go stale (doc 15 §4.3; the site applies it, rounds 129-130).
-
-    Args:
-        election: the election being published. A hidden or test election
-            gets only the two election lists, which no longer show it.
-        stats: its stats as the stats view renders them, or None if it has
-            none (or isn't public).
-        today: the publish date in Perth, the lower bound for upcoming.
-
-    Returns:
-        A dict of storage key to file body.
-    """
-    copies = {}
-
-    if not (election.is_hidden or election.is_test):
-        booths = (
-            get_active_polling_place_queryset()
-            .filter(election_id=election.id)
-            .order_by("id")
-        )
-        copies[publish_keys.COMPAT_MAP.format(election_id=election.id)] = (
-            _api_json_bytes(PollingPlacesGeoJSONSerializer(booths, many=True).data)
-        )
-
-        if stats is not None:
-            copies[publish_keys.COMPAT_STATS.format(election_id=election.id)] = stats
-
-    public = Elections.objects.filter(is_hidden=False, is_test=False).order_by(
-        "-election_day"
-    )
-    copies[publish_keys.COMPAT_ELECTIONS_PUBLIC] = _api_json_bytes(
-        ElectionsSerializer(public, many=True).data
-    )
-
-    hidden = Elections.objects.filter(is_hidden=True, is_test=False).order_by(
-        "-election_day"
-    )
-    upcoming = [e for e in hidden if get_polling_date(e) >= today]
-    copies[publish_keys.COMPAT_ELECTIONS_UPCOMING] = _api_json_bytes(
-        ElectionsSerializer(upcoming, many=True).data
-    )
-
-    return copies
 
 
 def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip, prune)
@@ -794,18 +732,13 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
 
     For a public election this writes a new version folder holding the points
     file, card files (A15) and stats (A16), lists it in `elections.json`,
-    writes the `/api/0.1` compat copies (A16), then prunes superseded
-    folders. For a hidden or test election it deletes the election's files
-    and drops it from `elections.json` (round 161). Either way the upcoming
-    file and the election list compat copies are rewritten.
+    then prunes superseded folders. For a hidden or test election it deletes
+    the election's files and drops it from `elections.json` (round 161).
+    Either way the upcoming file is rewritten.
 
     Only the publish worker calls this: `elections.json` is rebuilt from
     Postgres each time, so a second writer with an older read could roll it
     back. There's one worker on the publish queue.
-
-    The compat copies are built and written after the `elections.json` flip,
-    from a fresh read: on a federal election they take a few seconds, which
-    would otherwise delay the site's files (doc 15 §5.2).
 
     Version rule: `data_version` is read first, then every query runs in one
     REPEATABLE READ transaction, and that number names the folder and becomes
@@ -836,8 +769,8 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         "data_version", "published_version", "last_publish_error"
     ).get(id=election_id)
     version = versions["data_version"]
-    # A run that failed or was killed after recording its version (writing the
-    # compat copies or pruning) left an error; its retry must run again, not skip.
+    # A run that failed or was killed after recording its version (while pruning)
+    # left an error; its retry must run again, not skip.
     if (
         not force
         and versions["published_version"] >= version
@@ -984,14 +917,6 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
                 published_at=published_at,
                 **{**recorded, "last_publish_error": PUBLISH_UNFINISHED},
             )
-
-        # Compat: the /api/0.1 copies, stored uncompressed (round 125).
-        for key, body in build_compat_copies(election, stats, today).items():
-            put(key, body, CACHE_SHORT)
-        if is_public and stats is None:
-            # Don't leave an earlier version's stats up after a stats failure.
-            sink.delete(publish_keys.COMPAT_STATS.format(election_id=election_id))
-        end_stage("compat")
 
         # Prune: superseded versions of a public election (round 134); all of a
         # hidden or test election's files (round 161).
