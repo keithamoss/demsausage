@@ -53,15 +53,10 @@ export const isElectionOpen = (
  *
  * @param election - The election.
  * @param state - The booth's state, if known; federal elections use it to pick the time zone.
- * @returns True while the election is open (or on `/debug/?live=true`, for testing the UI).
+ * @returns True while the election is open.
  */
-export const isElectionLive = (election: Election, state: string | null = null) => {
-	if (window.location.pathname === '/debug/' && window.location.search === '?live=true') {
-		return true;
-	}
-
-	return isElectionOpen(election.election_day, election.jurisdiction, state);
-};
+export const isElectionLive = (election: Election, state: string | null = null) =>
+	isElectionOpen(election.election_day, election.jurisdiction, state);
 
 /**
  * Pick the upcoming elections to show: those still open with polling day within the next 12 weeks,

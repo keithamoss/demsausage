@@ -10,7 +10,6 @@ import AddStallSelectPollingPlace from '../../features/addStall/addStallSelectPo
 import AddStallStallCreatorForm from '../../features/addStall/addStallStallForm/addStallStallCreatorForm';
 import AddStallSubmitted from '../../features/addStall/addStallSubmitted/addStallSubmitted';
 import AddStallSubmitterType from '../../features/addStall/addStallSubmitterType/addStallSubmitterType';
-import DebugView from '../../features/debugView/debugView';
 import EditStall from '../../features/editStall/EditStall';
 import EditStallStallEditorForm from '../../features/editStall/editStallStallForm/editStallStallEditorForm';
 import EditStallSubmitted from '../../features/editStall/editStallSubmitted/editStallSubmitted';
@@ -159,10 +158,6 @@ export const router = sentryCreateBrowserRouter(
 							element: <EditStallSubmitted />,
 						},
 					],
-				},
-				{
-					path: '/debug',
-					element: <DebugView />,
 				},
 				{
 					path: '/:election_name/m/:map_lat_lon_zoom?/',

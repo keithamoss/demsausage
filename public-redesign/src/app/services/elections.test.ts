@@ -7,11 +7,6 @@ import type { RootState } from '../store';
 import { api } from './api';
 import { electionsApi } from './elections';
 
-// The code under test reads `window.location` for its `/debug/?live=true` override; the tests run without a DOM.
-vi.hoisted(() => {
-	vi.stubGlobal('window', { location: { pathname: '/', search: '' } });
-});
-
 describe('getElections', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
