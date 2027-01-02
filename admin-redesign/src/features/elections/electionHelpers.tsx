@@ -5,10 +5,6 @@ import type { Election } from '../../app/services/elections';
 export const isElectionLive = (election: Election) => {
 	// return true;
 
-	if (window.location.pathname === '/debug/' && window.location.search === '?live=true') {
-		return true;
-	}
-
 	return DateTime.local().endOf('day') <= DateTime.fromISO(election.election_day).endOf('day');
 };
 
