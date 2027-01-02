@@ -60,7 +60,6 @@
 		"@types/react-redux": "^7.1.33",
 		"@types/react-router-dom": "^5.3.3",
 		"@types/recompose": "^0.30.15",
-		"@vitejs/plugin-react": "^4.3.4",
 		"@vitejs/plugin-react-swc": "^3.8.0",
 		"jsdom": "^26.0.0",
 		"typescript": "^5.4.5",
@@ -69,14 +68,6 @@
 		"vite-plugin-checker": "^0.9.0",
 		"vite-plugin-svgr": "^4.3.0",
 		"vite-tsconfig-paths": "^5.1.4"
-	},
-	"browserslist": {
-		"production": [">0.2%", "not dead", "not op_mini all"],
-		"development": [
-			"last 1 chrome version",
-			"last 1 firefox version",
-			"last 1 safari version"
-		]
 	},
 	"packageManager": "pnpm@9.12.2",
 	"optionalDependencies": {
