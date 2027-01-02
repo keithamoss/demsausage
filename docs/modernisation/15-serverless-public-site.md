@@ -41,7 +41,7 @@ Browser ── reads ──► democracysausage.org (Cloudflare Free zone)
                       │  one CloudFront Function (rounds 145, 149):
                       │    403 without the secret header
                       │    /api/0.1 compat query strings → file paths
-                      │    known app routes (deep links) → index.html
+                      │    any address that isn't a file → index.html
                       │    410 for retired third-party GET routes
                       │  custom error response: branded 404.html (round 152)
                       ▼
@@ -123,7 +123,7 @@ Django after ingest ─► Discord ping with the pending count
 - **Open tabs and embeds update only on reload** for NSW (round 52). If a tab's version has been pruned, the card asks the user to reload.
 - **If `elections.json` can't be loaded,** the site uses today's error handling for a failed API call.
 - **Same-origin data paths:** the site always fetches `/data/...` from its own host, and every environment serves it there (round 51). Locally, an nginx container in the dev compose stack serves the local sink's folder with production-like headers (round 127). It doesn't copy the CloudFront Function's routing: Vite serves deep links in dev, and the function has its own unit tests (round 152).
-- **Deep links:** known app route shapes get `index.html`, from the CloudFront Function; the app shows its own "not found" for bad names. Any other unknown path gets the branded `404.html` with a real 404 status (round 152).
+- **Deep links:** the CloudFront Function sends any address that isn't a file to `index.html`, so there's no list of pages to keep up to date. The app shows its own "not found" for an address it doesn't know, with a 200 status and a `noindex` tag. A missing file, or any other path under `/api/` or `/data/`, gets the branded `404.html` with a real 404 status (maintainer, 2027-01-02, replacing round 51's list of known routes).
 - **Writes** go to `backend.democracysausage.org` through the site's existing `VITE_API_BASE_URL` (round 148, 6.0).
 - **Nearby search** is computed in the browser from the points file.
 - **The click cap stays at 20** (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`) (round 70).
@@ -392,7 +392,7 @@ On the Free plan, Cloudflare's Origin Rules can only override the destination po
 - **One CloudFront Function** (rounds 145, 146, 149, 150): JavaScript in the lightweight `cloudfront-js-2.0` runtime (not Lambda; up to 10 KB, under a millisecond, no network access, no cold starts). It:
   1. returns 403 without the secret origin header, on every behaviour, so all traffic goes through Cloudflare's cache, rate limit and Logpush (the only alternative, AWS WAF, costs about US$5+ a month);
   2. maps compat query strings to file paths;
-  3. sends known app routes to `index.html`;
+  3. sends any address that isn't a file to `index.html`;
   4. returns the 410s for retired third-party GET routes.
   
   It's unit-tested in CI and can be tested against AWS with `aws cloudfront test-function`. 2M invocations a month are free, then US$0.10 a million; federal scale is about 3.2M.

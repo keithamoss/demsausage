@@ -453,3 +453,9 @@ Three findings from the architect reviews of docs 15-22 (2026-12-05) needed the 
 - **Hiding an election deletes its published files** (version folders, compat copies, map image), in A14.
 
 The reviews' other findings were factual or clear-cut and were fixed directly: the tip-off serializer in A4, the `preview.` origin in A23, pruning measured from supersession, one `elections.json` writer, the version rule, the version bump after commit, `source` kept on approve, the approve row lock, Perth-time polling date in A26, A21 on the critical path, the deploy-repo maintainer tasks, the plan role's CloudFront log deny, and corrections to docs 16, 21 and 22.
+
+## Round 162: no list of the site's pages in the CloudFront Function (2027-01-02)
+
+- **Any address that isn't a file gets `index.html`.** The function used to match about 30 route shapes copied from `routes.tsx` (rounds 51 and 149), which had to be kept in step forever. AWS Amplify's hosting works the same way: pages get the site and a missing file is a 404.
+- **A file** is a path ending in a dot, a letter, then letters or digits. AWS's sample function treats any dot as a file, which would break our map URLs.
+- **The cost:** made-up addresses get a 200 rather than a 404, as they do from nginx today. The site's "not found" page carries a `noindex` tag, to keep them out of search results.
