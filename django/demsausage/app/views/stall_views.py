@@ -27,6 +27,7 @@ from demsausage.app.sausage.elections import (
     is_it_election_day,
 )
 from demsausage.app.sausage.mailgun import (
+    email_after_save,
     send_stall_approved_email,
     send_stall_edited_email,
     send_stall_submitted_email,
@@ -117,9 +118,7 @@ class StallsViewSet(viewsets.ModelViewSet):
                     # A4: every new submission waits for a moderator.
                     serializer.save(status=StallStatus.PENDING)
 
-                    send_stall_submitted_email(
-                        Stalls.objects.get(id=serializer.instance.id)
-                    )
+                    email_after_save(send_stall_submitted_email, serializer.instance.id)
                     return Response({}, status=status.HTTP_201_CREATED)
                 else:
                     raise BadRequest(serializer.errors)
@@ -185,7 +184,7 @@ class StallsViewSet(viewsets.ModelViewSet):
             # stay Pending. `status` is read-only, so the client can't set it.
             serializer.save(status=StallStatus.PENDING)
 
-            send_stall_edited_email(Stalls.objects.get(id=stall.id))
+            email_after_save(send_stall_edited_email, stall.id)
             return Response({})
         else:
             raise BadRequest(serializer.errors)
@@ -249,7 +248,7 @@ class StallsViewSet(viewsets.ModelViewSet):
         if serializer.is_valid() is True:
             serializer.save()
 
-            send_stall_approved_email(Stalls.objects.get(id=stall.id))
+            email_after_save(send_stall_approved_email, stall.id)
             return Response({})
         else:
             raise BadRequest(serializer.errors)

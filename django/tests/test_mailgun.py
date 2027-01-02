@@ -127,7 +127,8 @@ def test_website_that_is_not_http_is_left_out(sent, website):
     assert "Stall Website:  <br />" in html_of(sent)
 
 
-@pytest.mark.django_db
+# A real transaction, because the email goes out once the edit is saved.
+@pytest.mark.django_db(transaction=True)
 def test_editing_a_stall_emails_a_working_promotion_link(
     test_election, mocker, monkeypatch
 ):
