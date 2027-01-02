@@ -82,7 +82,7 @@ On the Pi:
    ```
    Repeat `publish_status` until the republish has finished (the rule in [staging-refresh.md](staging-refresh.md#3-republish-every-election)); record the time from the command to that point.
 
-`staging.` is down from here until step 4. The Pi's nginx image doesn't change, so production's new nginx image isn't tested here: that check is a [go/no-go item](#gono-go-part-1-by-friday-15-january).
+`staging.` is down from here until step 4. The Pi's nginx image doesn't change, so production's new nginx image isn't tested here: that check is a [go/no-go item](#gono-go-part-1-by-the-friday-before).
 
 ### 4. The `staging.` flip, timed
 
