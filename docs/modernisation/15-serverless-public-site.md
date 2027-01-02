@@ -136,13 +136,12 @@ Django after ingest ─► Discord ping with the pending count
 - When a submit or edit fails, the form shows an error, as today. Offline support is post-NSW.
 
 ### 4.3 External API compatibility
-- **Every fixed `/api/0.1` read stays for NSW** (round 134), published as compat copies in today's exact shapes (minus `stall.source`): `map`, `elections/public` (without test elections), `elections/upcoming` (public details only, with a lower date bound and no 12-week upper bound, which a copy rebuilt only on publish would apply stale; the site applies it, so not byte-identical), stats (today's `/elections/{id}/stats/` shape) and the map image routes (`map_image/`, `map_image/{id}/`, `current_map_image/`).
-- **`export` is dropped** (maintainer, 2026-12-31), reversing round 134 for that one route: the publisher never writes it, and #4745 removes the live route (not merged yet; doc 24 §9 Q14).
-- **The CloudFront Function maps their query strings to file paths,** since S3 ignores query strings (for example `/api/0.1/map/?election_id=58`). It ignores other parameters, such as the old site's `s=` cache-buster.
+- **Only the map image routes keep their old addresses** (maintainer, 2027-01-02, reversing round 134): `map_image/`, `map_image/{id}/` and `current_map_image/`, which link previews use. `map`, `elections/public`, `elections/upcoming`, `elections/{id}/stats/` and `export` aren't published: four years of logs show no outside users. They get a 404.
+- **The CloudFront Function maps their query strings to file paths,** since S3 ignores query strings (for example `/api/0.1/map_image/?election_id=58`). It ignores other parameters, such as the old site's `s=` cache-buster.
 - **Reversed for `search/` only (maintainer, 2026-12-31): it keeps working,** served by Django on the VM after the switchover, then by the public function from the published files (PR #4797, not merged yet; doc 24 §9 Q14). The other three stay retired as the next bullet says.
 - **Retired query reads** (`nearby`, `lookup`, `stall_lookup`) **return 410 Gone** with a short JSON body naming the replacement or saying the route is retired, and **help@democracysausage.org** (rounds 58, 59). That body is the only notice to outside users. They stay on the admin host behind login, for admin-redesign.
 - **The old write URLs on the public hostname just 404** (round 149): the site posts to `backend.` now.
-- **No CORS headers on the compat copies** (round 157), matching today's nginx-served responses. Round 137's edge CORS is dropped. Server-side callers aren't affected.
+- **No CORS headers on them** (round 157), matching today's nginx-served responses. Round 137's edge CORS is dropped. Server-side callers aren't affected.
 - **Embeds** use the same files and bundle as the main site. Anyone may embed the map (`?embed=1`); embedding sites are tracked through the referrer analysis, not blocked.
 - **Log analysis results (2026-12-03),** from nginx logs covering 30 Dec 2022 to 29 Nov 2026 (`log_analysis/serverless_api_usage.py`; reports kept by the maintainer, not committed):
   - **No other website calls the data API.** Requests with another site's referrer only ever fetch map images. Embeds load the `?embed` page (69K page loads in Federal 2025) and then call the API as the site itself.
