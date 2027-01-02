@@ -52,7 +52,8 @@ def task_force_publish_election(election_id):
 
 @job(
     "cache_hydration",
-    timeout=40,
+    # Starting Firefox, up to 30 seconds for the map, and 8 for the tiles.
+    timeout=90,
     meta={
         "_custom_job_name": "task_generate_election_map_screenshot_{election_id}",
         "_ensure_task_is_unique_in_scheduled_jobs": True,
