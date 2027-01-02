@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from demsausage.app.enums import PollingPlaceJurisdiction
 from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
+from demsausage.rq.jobs import task_regenerate_cached_election_data
 from demsausage.util import make_logger
 
 logger = make_logger(__name__)
@@ -25,6 +26,16 @@ def get_active_elections():
     return Elections.objects.filter(
         is_hidden=False, election_day__gte=timezone.now() - timedelta(days=1)
     )
+
+
+def cache_rehydration_on_init_tasks():
+    """Queue a publish of every active election, the primary first, when Django or the worker starts.
+
+    An election that's already up to date is skipped by the job, so this only
+    publishes changes whose job was lost.
+    """
+    for election in get_active_elections().order_by("-is_primary").values("id"):
+        task_regenerate_cached_election_data.delay(election_id=election["id"])
 
 
 # Admin saves election_day as midnight Perth, so the polling date is read in Perth.
