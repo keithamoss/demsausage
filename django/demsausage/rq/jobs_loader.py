@@ -1,5 +1,5 @@
 from django_rq import job
-from rq import Retry, get_current_job
+from rq import get_current_job
 
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.models import Elections
@@ -10,10 +10,11 @@ from demsausage.util import make_logger
 logger = make_logger(__name__)
 
 
+# A13: on the slow queue, so a long load doesn't hold up publishing (round 135).
+# No retry: a load that failed needs a person to look at why before it runs again.
 @job(
-    "cache_hydration",
+    "slow",
     timeout=900,
-    retry=Retry(max=1),
     meta={
         "_custom_job_name": "task_refresh_polling_place_data_{election_id}",
         "_ensure_task_is_unique": True,

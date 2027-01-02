@@ -99,8 +99,10 @@ def task_force_publish_election(election_id):
     task_regenerate_cached_election_data(election_id, force=True)
 
 
+# A13: slow jobs run on their own queue and worker, so a publish never waits
+# behind a screenshot (round 135).
 @job(
-    "cache_hydration",
+    "slow",
     # Starting Firefox, up to 30 seconds for the map, and 8 for the tiles.
     timeout=90,
     meta={
