@@ -1473,7 +1473,7 @@ __metadata:
     styled-components: "npm:6.7.0"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.3.8"
-    vite-plugin-checker: "npm:^1.1.0"
+    vite-plugin-checker: "npm:^1.2.0"
     vite-tsconfig-paths: "npm:^6.1.1"
     web-vitals: "npm:^6.2.3"
   languageName: unknown
@@ -1704,15 +1704,6 @@ __metadata:
   version: 0.1.6
   resolution: "change-emitter@npm:0.1.6"
   checksum: 10c0/6307733ce3efdc644177f989f46d56012fc13d4c9351c6430d35fec56ce2951eb66fefbd03d8bb2b9428a25d7a7bc5113a8422aad8659b17b2b344de16ffa55b
-  languageName: node
-  linkType: hard
-
-"chokidar@npm:^6.0.0":
-  version: 6.0.0
-  resolution: "chokidar@npm:6.0.0"
-  dependencies:
-    readdirp: "npm:^5.1.1"
-  checksum: 10c0/75651391e81b0cf7efa8ec373b68afaf1ad13283e8cae01737976bd0ff72fcb5afac75942ac3c07393d414269737229eb7648d74d32a1373764ecd0711b626b9
   languageName: node
   linkType: hard
 
@@ -3609,13 +3600,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"readdirp@npm:^5.1.1":
-  version: 5.1.1
-  resolution: "readdirp@npm:5.1.1"
-  checksum: 10c0/5e99755684b9104761e48801828f4d2614efa33b1698629929c5985184dc63a7f8233c827832c40dc7be16b00cc871d303cf9de396d2fb74b9465ee2aa2424a1
-  languageName: node
-  linkType: hard
-
 "recompose@npm:^0.26.0":
   version: 0.26.0
   resolution: "recompose@npm:0.26.0"
@@ -4408,12 +4392,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite-plugin-checker@npm:^1.1.0":
-  version: 1.1.0
-  resolution: "vite-plugin-checker@npm:1.1.0"
+"vite-plugin-checker@npm:^1.2.0":
+  version: 1.2.0
+  resolution: "vite-plugin-checker@npm:1.2.0"
   dependencies:
     "@babel/code-frame": "npm:^8.0.0"
-    chokidar: "npm:^6.0.0"
     clickable-path: "npm:^0.1.1"
     picomatch: "npm:^4.0.4"
     tinyexec: "npm:^1.2.4"
@@ -4453,7 +4436,7 @@ __metadata:
       optional: true
     vue-tsc:
       optional: true
-  checksum: 10c0/d0f64fc360a6353c31b60cc1be386333223215ca62234f92e9d628b779e31b34857b4c26976be6a1f6767397d69c8a03520ee638e6f5dff277d390731f4f0c9b
+  checksum: 10c0/388632a411d36374c66d3fb0d0db98b2ecabddef6fe960ad69e48500f7823cd06532fbf56e3053a50b3c2de3abaf09770d7d86363a63d4f7dfc388cbc880c0c8
   languageName: node
   linkType: hard
 
