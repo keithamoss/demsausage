@@ -377,7 +377,8 @@ In this order (A25; [publishing.md](publishing.md#the-switchover-clean-up-a25)):
 curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/                    # 200
 curl -s https://democracysausage.org/data/elections.json | head -c 300; echo               # the published list
 curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/<election URL name>/m/-33.86,151.21,z12.5/'   # 200 (app route with dots)
-curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/no-such/path/x       # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/no-such/path/x       # 200 (the site shows its own "not found")
+curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/no-such-file.js     # 404
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://democracysausage.org/api/0.1/current_map_image/   # 200 image/png
 curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/api/0.1/polling_places/lookup/   # 410
 curl -sI https://www.democracysausage.org/ | grep -i '^location'                         # the apex
