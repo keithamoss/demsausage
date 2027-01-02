@@ -10,6 +10,7 @@ import { electionsApi } from './elections';
 // `api.ts` imports `utils.ts`, which reads `window` on load. The tests run in Node.
 vi.hoisted(() => {
 	vi.stubGlobal('window', {});
+});
 
 describe('getElections', () => {
 	afterEach(() => {
