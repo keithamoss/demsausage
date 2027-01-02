@@ -509,3 +509,7 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 ## Round 168: two stall and search rules kept (2027-01-02)
 
 - **A stall's polling place must belong to its election** (#4670), and **a polling place search takes at most 20 comma-separated terms** (#4799). Both were added without asking; the maintainer has now agreed to them.
+
+## Round 169: run-out and "no stall here" tip-offs keep the 9:30am warning (2027-01-02)
+
+- **No set opening time.** The two tip-offs are accepted all polling day, in the booth's own time zone. Before 9:30am on the visitor's phone, the form warns that it's early, as today. Blocking them until 11am was considered and turned down.
