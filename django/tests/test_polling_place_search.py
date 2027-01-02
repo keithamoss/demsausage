@@ -112,6 +112,22 @@ def test_number_of_search_terms_is_limited(test_election, polling_places, admin_
     assert over.status_code == 400
 
 
+def test_lists_of_names_or_ids_have_no_term_limit(
+    test_election, polling_places, admin_client
+):
+    # Well over the limit on search terms, with the one that matches last.
+    others = [str(value) for value in range(900_000, 900_100)]
+    names = ",".join([*others, polling_places[0].name])
+    ids = ",".join([*others, str(polling_places[0].id)])
+
+    by_name = search(APIClient(), test_election, polling_place_names=names)
+    by_id = search(admin_client, test_election, ids=ids)
+
+    for response in (by_name, by_id):
+        assert response.status_code == 200
+        assert [p["id"] for p in response.data] == [polling_places[0].id]
+
+
 def test_results_do_not_each_need_their_own_query(
     test_election, polling_places, django_assert_num_queries
 ):

@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StallStatus } from './stalls';
 
 // B8 (round 148): the stall endpoints are the site's only writes. They go cross-origin to `backend.` and must
 // never send cookies there (doc 15 §6.0).
@@ -9,7 +10,7 @@ const WRITE_BASE = 'https://staging-backend.democracysausage.org/api';
 vi.stubEnv('VITE_API_BASE_URL', WRITE_BASE);
 vi.stubGlobal('window', { location: { pathname: '/', search: '' } });
 const { api } = await import('./api');
-const { stallsApi, StallSubmitterType, StallStatus } = await import('./stalls');
+const { stallsApi, StallSubmitterType } = await import('./stalls');
 
 const makeStore = () =>
 	configureStore({
@@ -67,7 +68,7 @@ describe('stall endpoints', () => {
 				...stall,
 				id: 12,
 				polling_place: null,
-				status: StallStatus.Pending,
+				status: 'Pending' as StallStatus,
 				tipoff_source_other: '',
 				token: 'tok',
 				signature: 'sig',

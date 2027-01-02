@@ -29,68 +29,10 @@ var RETIRED = [
 
 var SEARCH = "/api/0.1/polling_places/search/";
 
-// The route shapes in public-redesign/src/app/routing/routes.tsx, matched in
-// full so an unknown path still gets a 404. ":" is one path segment and a
-// trailing "?" makes a segment optional. The one-segment election route,
-// /:election_name, is checked in isAppRoute.
-var APP_SHAPES = [
-  "/",
-  "/elections",
-  "/sausagelytics/:?",
-  "/embed",
-  "/about",
-  "/media",
-  "/debug",
-  "/add-stall",
-  "/add-stall/:",
-  "/add-stall/:/search/place/:/:?",
-  "/add-stall/:/search/gps/:?",
-  "/add-stall/:/polling_places/:/:/:?",
-  "/add-stall/:/polling_places/:/:/:?/submitter/:",
-  "/add-stall/:/location/:/:/:/:",
-  "/add-stall/:/location/:/:/:/:/submitter/:",
-  "/add-stall/:/submitted",
-  "/edit-stall",
-  "/edit-stall/:",
-  "/edit-stall/:/submitted",
-  "/:/m/:?",
-  "/:/place/:/:?/m/:",
-  "/:/gps/:/m/:",
-  "/:/by_ids/:/m/:",
-  "/:/search",
-  "/:/search/m/:",
-  "/:/search/place/:/:?/m/:",
-  "/:/search/gps/:?/m/:",
-  "/:/search/by_ids/:/m/:",
-  "/:/polling_places/:/:/:?/m?/:?",
-  "/:/stalls/:",
-];
-
-/**
- * Turn a route shape such as "/:/m/:?" into a regular expression. Case-blind,
- * as React Router matches by default, so /About still gets the app.
- */
-function shapeToRegExp(shape) {
-  var pattern = "";
-  var parts = shape.split("/");
-  for (var i = 1; i < parts.length; i++) {
-    if (parts[i] === "") {
-      continue;
-    }
-    var optional = parts[i].slice(-1) === "?";
-    var name = optional ? parts[i].slice(0, -1) : parts[i];
-    var segment = "/" + (name === ":" ? "[^/]+" : name);
-    pattern += optional ? "(?:" + segment + ")?" : segment;
-  }
-  return new RegExp("^" + pattern + "/?$", "i");
-}
-
-var APP_ROUTES = APP_SHAPES.map(shapeToRegExp);
-
-// Election names can contain dots (get_url_safe_election_name keeps them), so
-// a one-segment path is an election unless it ends in a real asset extension.
-var ONE_SEGMENT = /^\/[^/]+\/?$/;
-var ASSET = /\.(js|css|map|png|svg|ico|webp|jpg|woff2|json|txt|xml|html|webmanifest)\/?$/;
+// A request for a file: the path ends in an extension such as ".js" or ".pdf".
+// Everything else is a page. The extension must start with a letter, as map URLs
+// (/federal_election_2025/m/-33.86,151.21,z12.5) carry dots too.
+var FILE = /\.[a-z][a-z0-9]*$/i;
 
 var NUMERIC = /^\d+$/;
 
@@ -140,18 +82,6 @@ function compatUri(uri, querystring) {
   return null;
 }
 
-function isAppRoute(uri) {
-  if (ONE_SEGMENT.test(uri)) {
-    return !ASSET.test(uri);
-  }
-  for (var i = 0; i < APP_ROUTES.length; i++) {
-    if (APP_ROUTES[i].test(uri)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function handler(event) {
   var request = event.request;
   var uri = request.uri;
@@ -163,7 +93,7 @@ function handler(event) {
   }
 
   // 2. The /api/0.1 compatibility copies (doc 15 §4.3).
-  if (uri.indexOf("/api/0.1/") === 0) {
+  if (uri.indexOf("/api/") === 0) {
     var rewritten = compatUri(uri, request.querystring);
     if (rewritten) {
       request.uri = rewritten;
@@ -197,14 +127,14 @@ function handler(event) {
     return request;
   }
 
-  // 5. App routes, before any extension check: map URLs carry dots
-  // (/federal_election_2025/m/-33.86,151.21,z12.5/).
-  if (isAppRoute(uri)) {
-    request.uri = "/index.html";
+  // 5. Files go to S3 unchanged; a missing one is a 404 and CloudFront serves
+  // 404.html.
+  if (FILE.test(uri)) {
     return request;
   }
 
-  // 6 and 7. Real assets and everything else go to S3 unchanged; a missing
-  // key is a 404 and CloudFront serves 404.html.
+  // 6. Everything else is a page. The app shows its own "not found" for an
+  // address it doesn't know.
+  request.uri = "/index.html";
   return request;
 }
