@@ -6,6 +6,7 @@ from random import getrandbits
 from urllib.parse import urlparse
 
 import requests
+from django.db import transaction
 from django.forms.models import model_to_dict
 from django.utils.html import conditional_escape
 from django.utils.safestring import mark_safe
@@ -22,6 +23,7 @@ from demsausage.app.enums import (
     StallSubmitterType,
     StallTipOffSource,
 )
+from demsausage.app.models import Stalls
 from demsausage.app.sausage.polling_places import getFoodDescription
 from demsausage.util import get_env, get_url_safe_election_name, make_logger
 
@@ -140,6 +142,24 @@ def get_linkable_website(website: str) -> str:
     if parsed.scheme.lower() in ("http", "https") and parsed.hostname:
         return website
     return ""
+
+
+def email_after_save(send_email, stall_id: int) -> None:
+    """
+    Save the stall first, then try once to email its submitter.
+
+    The email goes out after the current transaction commits. If it fails, the
+    stall stays saved, the request still succeeds and the error goes to Sentry.
+
+    Args:
+        send_email: one of the send_stall_*_email functions below.
+        stall_id: the stall that was just saved.
+    """
+    transaction.on_commit(
+        lambda: send_email(Stalls.objects.get(id=stall_id)),
+        # Django logs the error, which Sentry picks up, instead of raising it.
+        robust=True,
+    )
 
 
 def send_stall_submitted_email(stall):
