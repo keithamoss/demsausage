@@ -500,3 +500,8 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 
 - **OpenLayers' `getDistance` replaces our own formula** (#4736), about 75 fewer lines to maintain. OpenLayers measures on a sphere; PostGIS, and our formula, use the Earth's slightly squashed shape, which is more exact. Distances differ by up to about 0.5%.
 - **What changes for visitors:** over 3,000 test searches, 4 had a different nearest booth, 68 a different set of 15, and 486 the same 15 in a slightly different order. The booths that swap are almost the same distance away, and the distance is never shown.
+
+## Round 167: production site deploys wait for approval (2027-01-02)
+
+- **After a merge to `production`, the site builds, then waits for the maintainer to approve it in GitHub** (#4726). Otherwise a release changing both the site and Django would put the new site live before Django is updated by hand. Staging stays automatic.
+- **It's a GitHub setting, not code:** the maintainer is a required reviewer on the `site-production` environment. The setup steps already had it; the switchover's go/no-go list now checks it (#4749).
