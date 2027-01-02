@@ -104,3 +104,19 @@ Logged by the maintainer, 2026-12-31. Status below.
 1. ✅ **Go through what was pushed to `staging` on 31 December** (2027-01-01). Nothing in it breaks the build. Two small pull requests came out of it, both approved by the maintainer and safe to merge any time after batch 1, as they only touch local tools: **#4800** (the log dashboard reads Cloudflare's logs) and **#4801** (the ops dashboard shows publishing). Scanners: no code; Cloudflare's free managed rules, with a paid plan around elections after NSW (doc 24 §10). Map traffic tracking and email reputation wait until after NSW.
 2. ✅ **Factor in the maintainer's comments from reviewing the diagrams** (doc 21; 2027-01-02). Decisions are in round 163.
 3. ✅ **Check that every open pull request has tests for the code it adds or changes** (2027-01-01). Most do; the map screens (#4711) are the main gap, checked by hand for NSW. Decided: browser tests stay after NSW as planned (SM15), the slow Django tests stay manual, and the approach is written up in **#4802** (documents only; merge it any time after batch 1).
+
+## Code review rounds (agreed 2027-01-02)
+
+Claude reviews all 58 pull requests with code in them, in merge order, one round at a time. In each round: a short intro; the review, with every finding checked against the code; clear mistakes as one list; real choices one at a time; then fix, test, push, and ask the maintainer to approve the group. The next round starts when the last is finished.
+
+| Round | Pull requests | Status |
+|---|---|---|
+| 1. Checks, test data and the "is this election open" rule | #4673, #4676, #4672, #4677 | Under review |
+| 2. Django: stall forms, emails, admin login, old search | #4653, #4674, #4670, #4671, #4675, #4701, #4758, #4706, #4799 | |
+| 3. Publishing | #4705, #4710, #4734, #4738, #4739, #4740 | |
+| 4. Public site: map, search and booth pages | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4742, #4743 | |
+| 5. Public site: sending stalls, wording, deploys; load undo removed | #4708, #4702, #4703, #4726, #4808, #4809, #4810 | |
+| 6. AWS and Cloudflare | #4727, #4728, #4729, #4730, #4732, #4750, #4753, #4733, #4747, #4731 | |
+| 7. The switchover and after, and the local dashboards | #4745, #4797, #4752, #4748, #4754, #4757, #4751, #4741, #4755, #4760, #4759, #4800, #4801 | |
+
+#4710, #4734, #4739, #4797 and #4799 were reviewed on 1 January, so only what's changed since is checked.
