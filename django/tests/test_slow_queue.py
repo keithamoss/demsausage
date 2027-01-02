@@ -10,10 +10,12 @@ so each test uses its own election ids.
 """
 
 import uuid
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
 import rq.decorators
+from rq import SimpleWorker
 
 from demsausage.rq.jobs import task_generate_election_map_screenshot
 from demsausage.rq.jobs_loader import task_refresh_polling_place_data
@@ -29,10 +31,10 @@ def queue_of(task):
     return decorator.queue
 
 
-@pytest.fixture
-def screenshot_queue():
-    """The screenshot job's queue, renamed for the test and deleted afterwards."""
-    queue = queue_of(task_generate_election_map_screenshot)
+@contextmanager
+def renamed_queue(task):
+    """The task's queue, renamed for the test and deleted afterwards."""
+    queue = queue_of(task)
     name = f"test-a13-{uuid.uuid4().hex}"
 
     with (
@@ -44,6 +46,12 @@ def screenshot_queue():
         for job_id in queue.started_job_registry.get_job_ids():
             queue.started_job_registry.remove(job_id, delete_job=True)
         queue.delete(delete_jobs=True)
+
+
+@pytest.fixture
+def screenshot_queue():
+    with renamed_queue(task_generate_election_map_screenshot) as queue:
+        yield queue
 
 
 def job_names(job_ids, queue):
@@ -84,3 +92,20 @@ def test_screenshot_burst_queues_one_per_election(screenshot_queue):
         "task_generate_election_map_screenshot_903",
         "task_generate_election_map_screenshot_904",
     ]
+
+
+def test_failed_load_is_not_run_again():
+    with (
+        renamed_queue(task_refresh_polling_place_data) as queue,
+        patch(
+            "demsausage.rq.jobs_loader.Elections.objects.get",
+            side_effect=ValueError("synthetic failure"),
+        ) as load,
+    ):
+        job = task_refresh_polling_place_data.delay(
+            election_id=905, file={}, dry_run=False, config={}
+        )
+        SimpleWorker([queue], connection=queue.connection).work(burst=True)
+
+        assert load.call_count == 1
+        assert job.get_status(refresh=True) == "failed"
