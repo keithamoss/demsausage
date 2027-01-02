@@ -9,7 +9,7 @@ Terraform for the AWS account and the Cloudflare zone (doc 15 §7.4). CI plans a
 | `account/` | Account-wide settings and log buckets (D2) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `cloudflare/` | Every Cloudflare rule and record, and the ACM certificates (D6) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
 | `envs/staging/` | The staging AWS stack (D4) | CI, on push to `staging`, with `apply-staging` and the `terraform-staging` environment |
-| `envs/production/` | The production AWS stack | CI, on push to `production`, with `apply-production` and the `terraform-production` environment, after a reviewer approves |
+| `envs/production/` | The production AWS stack (D8) | CI, on push to `production`, with `apply-production` and the `terraform-production` environment, after a reviewer approves |
 | `modules/` | Shared modules, not roots: `static_site` (buckets and CloudFront) and `vm_publisher_user` (the VM's publishing user), D4; `cloudfront_function` (D5) | With the roots that use them |
 | `cloudfront-function/` | The CloudFront Function's code, route table and unit tests (D5, [README](cloudfront-function/README.md)); built by `modules/cloudfront_function` | With the roots that use that module |
 
