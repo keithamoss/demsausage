@@ -139,7 +139,8 @@ flowchart LR
   subgraph VPC["Private network, no NAT"]
     direction TB
     pf["<b>Public function</b><br/>Django in Lambda<br/>submit, search,<br/>edit, opt-out"]
-    jf["<b>Jobs function</b><br/>Django in Lambda<br/>saves queued stalls,<br/>migrations"]
+    jf["<b>Jobs function</b><br/>Django in Lambda<br/>saves queued stalls"]
+    lj["<b>Long jobs function</b><br/>Django in Lambda<br/>migrations"]
   end
   q[["Queue<br/>and dead-letter queue"]]
   pg[("Database<br/>RDS in elections, Pi between")]
@@ -156,6 +157,7 @@ flowchart LR
   pf -. "queues new stalls" .-> q
   q -. "starts" .-> jf
   jf -- "saves stalls" --> pg
+  lj -- "each release" --> pg
   pf -- "edits, opt-outs only" --> pg
   dj --> pg
   dj -. "publishes" .-> files

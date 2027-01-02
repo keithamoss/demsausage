@@ -534,3 +534,8 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **Its time limit is 90 seconds again,** as when it ran inside the publish job; it had become 40.
 - **Accepted:** an image taken seconds after a publish can miss the newest stall, because `elections.json` can be cached for a few seconds. The next publish corrects it.
 - **At the switchover the workers are paused from step 6 until just after the DNS flip** (#4749), so no image is taken from the old site.
+
+## Round 174: stats during an open election (2027-01-02)
+
+- **An election with no stats always says "No stats are available for this election."** (#4743). The page had promised them "after polling day", which was never agreed and isn't true: an open state election has stats from its first publish, and a federal one once its booths have vote estimates.
+- **The old federal checklist's open question about wrong booth locations is kept** in the election runbook (#4746).
