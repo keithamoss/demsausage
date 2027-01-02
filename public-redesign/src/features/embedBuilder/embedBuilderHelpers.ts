@@ -1,7 +1,17 @@
 import type { Election } from '../../app/services/elections';
 import { getBaseURL, getMapImageURL } from '../../app/utils';
 
-export const isEmbedModeActive = () => navigator.userAgent.includes('Demsausage-Webdriver-Screenshot-Service');
+// Read once, when the page loads: the map rewrites the URL as it moves, which drops the query string.
+const isEmbedPage = new URLSearchParams(window.location.search).has('embed');
+
+/**
+ * Whether the map is shown as an embed, without the add-stall button and search bar: on an embed page
+ * (`?embed=1` or `?embed`, doc 15 §4.3) or for the screenshot service (A24).
+ *
+ * @returns True in embed mode.
+ */
+export const isEmbedModeActive = () =>
+	isEmbedPage || navigator.userAgent.includes('Demsausage-Webdriver-Screenshot-Service');
 
 export const getEmbedStaticMapImageURL = (election: Election) => getMapImageURL(election.id);
 
