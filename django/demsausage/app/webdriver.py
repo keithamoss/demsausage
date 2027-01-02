@@ -4,12 +4,17 @@ from time import sleep
 import requests
 from django.conf import settings
 from selenium import webdriver
-from selenium.common.exceptions import NoSuchElementException, WebDriverException
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.firefox.options import Options as FirefoxOptions
 from selenium.webdriver.firefox.service import Service
+from selenium.webdriver.support import expected_conditions
+from selenium.webdriver.support.ui import WebDriverWait
 
 from demsausage.util import get_env, get_url_safe_election_name
+
+# Seconds to wait for the map's data to load.
+MAP_LOAD_TIMEOUT = 30
 
 
 def _add_cloudflare_access_cookie(driver: webdriver.Firefox, site_url: str) -> None:
@@ -117,20 +122,18 @@ def get_map_screenshot(election):
 
         driver.get(f"{site_url}/{get_url_safe_election_name(election.name)}?embed=1")
 
-        # Give the map and basemap tiles time to load
+        # The site adds `map-loaded` only once the map's data has loaded, so a
+        # page showing an error never becomes the map image: this raises, the
+        # last good image stays and the job is retried.
+        WebDriverWait(driver, MAP_LOAD_TIMEOUT).until(
+            expected_conditions.presence_of_element_located(
+                (By.CSS_SELECTOR, "div.map-loaded")
+            ),
+            message=f"The map for {election.name} didn't load",
+        )
+
+        # Give the icons and basemap tiles time to draw
         sleep(8)
-
-        def find_element_or_none():
-            try:
-                return driver.find_element(by=By.CSS_SELECTOR, value="div.map-loading")
-            except NoSuchElementException:
-                return None
-
-        # Try and wait for the map to finish loading
-        retryCounter = 0
-        while find_element_or_none() is not None and retryCounter < 10:
-            retryCounter += 1
-            sleep(2)
 
         # driver.save_screenshot('screenie.png')
         image = driver.get_full_page_screenshot_as_png()
