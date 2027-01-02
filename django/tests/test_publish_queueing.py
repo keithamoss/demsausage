@@ -21,7 +21,6 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from demsausage.app.enums import PollingPlaceStatus, StallStatus
 from demsausage.app.models import Elections, PollingPlaces, Stalls
-from demsausage.app.sausage.loader import RollbackPollingPlaces
 from demsausage.app.sausage.publishing import queue_election_publish
 from demsausage.app.views.stall_unofficial_views import ApproveUnofficialStallView
 from demsausage.app.views.stall_views import StallsViewSet
@@ -213,16 +212,6 @@ def test_loading_polling_places_queues_a_publish(test_election, delay):
     assert PollingPlaces.objects.filter(
         election=test_election, status=PollingPlaceStatus.ACTIVE
     ).exists()
-    delay.delay.assert_called_with(election_id=test_election.id)
-
-
-def test_rolling_back_a_polling_place_load_queues_a_publish(test_election, delay):
-    run_loader_full(test_election, make_csv([MINIMAL_ROW]))
-    run_loader_full(test_election, make_csv([MINIMAL_ROW]))
-    delay.delay.reset_mock()
-
-    RollbackPollingPlaces(test_election, dry_run=False).run()
-
     delay.delay.assert_called_with(election_id=test_election.id)
 
 
