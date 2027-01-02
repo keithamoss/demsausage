@@ -25,7 +25,7 @@ The checks are listed in [uptime-checks.md](uptime-checks.md). Sentry has the er
    ```
    One line per public election. A `lag …s` means approved changes are waiting to publish; an `error:` is the last publish failure. Normal lag is seconds.
 2. A lag that keeps growing: the publish worker is stuck or failing. Check `last_publish_error`, the RQ dashboard and Sentry.
-3. **Republish one election:** admin → the election → **Republish**.
+3. **Republish one election:** admin → the election → **Republish**. **Always do this after fixing data with SQL:** Django doesn't see SQL changes, so the site keeps the old details and `publish_status` still says it's up to date.
 4. **Republish every election** (current first):
    ```
    docker compose exec django python manage.py republish_all --force
