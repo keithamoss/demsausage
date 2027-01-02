@@ -49,7 +49,8 @@ The map shows the polling place, not the stall report: if an approved stall is e
 
 - `staging` is the working branch: every PR goes there. `main` is dead.
 - Merging to `staging` builds and pushes staging's images (`.github/workflows/staging_cicd.yml`); merging to `production` builds and pushes production's (`prod_cicd.yml`). Neither deploys: the new images are pulled and the containers restarted by hand on the server (doc 20 §10, question 6).
-- Nothing is released from `staging` to `production` before the switchover (16-17 January 2027). Urgent production fixes are cherry-picked onto a branch off `production` ([doc 20](docs/modernisation/20-nsw-implementation-plan.md) §7).
+- The public site is different: `site_deploy.yml` deploys it when `public-redesign/` changes, straight away on `staging`. On `production` it builds, then waits for the maintainer's approval in GitHub. If the release also changes Django, update Django on the server first, then approve the site.
+- Nothing is released from `staging` to `production` before the switchover (30-31 January 2027). Urgent production fixes are cherry-picked onto a branch off `production` ([doc 20](docs/modernisation/20-nsw-implementation-plan.md) §7).
 - Dependabot and CodeQL watch `staging` (`.github/dependabot.yml`, `.github/workflows/codeql-analysis.yml`).
 
 ## Where the docs are
