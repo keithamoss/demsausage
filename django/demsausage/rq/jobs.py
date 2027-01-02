@@ -59,6 +59,9 @@ def task_force_publish_election(election_id):
         "_custom_job_name": "task_generate_election_map_screenshot_{election_id}",
         "_ensure_task_is_unique_in_scheduled_jobs": True,
     },
+    # Retried like a failed publish, so a new election isn't left without an
+    # image until its next publish.
+    retry=Retry(max=3, interval=[10, 30, 60]),
 )
 def task_generate_election_map_screenshot(election_id):
     """

@@ -31,6 +31,7 @@ from demsausage.app.sausage.publishing import (
 from demsausage.app.views.election_views import ElectionsViewSet
 from demsausage.rq.jobs import (
     task_force_publish_election,
+    task_generate_election_map_screenshot,
     task_regenerate_cached_election_data,
 )
 
@@ -483,17 +484,18 @@ def test_forced_publish_is_not_absorbed_by_a_waiting_publish():
     assert names == ["task_force_publish_election_1"]
 
 
-def test_failed_publishes_are_retried_three_times():
-    """A brief S3 or database fault mustn't leave the public site out of date."""
+def test_failed_publishes_and_screenshots_are_retried_three_times():
+    """A brief fault mustn't leave the site out of date or without a map image."""
     with (
         patch("demsausage.rq.custom_classes.is_job_queued", return_value=False),
         patch("rq.queue.Queue.enqueue_call") as enqueue,
     ):
         task_regenerate_cached_election_data.delay(election_id=1)
         task_force_publish_election.delay(election_id=1)
+        task_generate_election_map_screenshot.delay(election_id=1)
 
     retries = [c.kwargs["retry"] for c in enqueue.call_args_list]
-    assert [(r.max, r.intervals) for r in retries] == [(3, [10, 30, 60])] * 2
+    assert [(r.max, r.intervals) for r in retries] == [(3, [10, 30, 60])] * 3
 
 
 # publish_status
