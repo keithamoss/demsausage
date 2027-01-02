@@ -18,7 +18,12 @@ import brotli
 import pytest
 from django.core.management import call_command
 
-from demsausage.app.models import Elections, PollingPlaceNoms, PollingPlaces
+from demsausage.app.models import (
+    Elections,
+    PollingPlaceNoms,
+    PollingPlaces,
+    Stalls,
+)
 from demsausage.app.sausage.publishing import (
     CACHE_IMMUTABLE,
     CARD_FILE_SIZE,
@@ -71,7 +76,7 @@ def read_file(sink: LocalFolderSink, key: str) -> bytes:
 
 
 def published_files(sink: LocalFolderSink) -> dict[str, dict]:
-    """Return the points file and every card file of version 3, parsed."""
+    """Return the points, stalls and card files of version 3, parsed."""
     return {
         key[len(FOLDER) :]: json.loads(read_file(sink, key))
         for key in sink.list(FOLDER)
@@ -109,6 +114,7 @@ def test_every_booth_is_in_exactly_one_card_file(sink, fixture):
 
     files = published_files(sink)
     points = files.pop("points.json")
+    del files["stalls.json"]
     booth_ids = list(
         PollingPlaces.objects.filter(election_id=NSW, status="Active")
         .order_by("id")
@@ -138,6 +144,7 @@ def test_files_carry_only_the_fields_the_site_reads(sink):
     publish("synthetic_small", sink)
     files = published_files(sink)
     points = files.pop("points.json")
+    del files["stalls.json"]
 
     for feature in points["features"]:
         assert set(feature["properties"]) == {
@@ -176,6 +183,36 @@ def test_deleted_stall_is_not_published(sink):
     assert feature["properties"]["noms"] is None
     card = files[f"cards/{feature['properties']['cf']}.json"][str(booth.id)]
     assert card["stall"] is None
+
+
+def test_stall_links_lead_to_the_stalls_booth(sink):
+    """
+    Emails link to a stall by id. The link has to work while an owner's edit
+    waits for review, and after a load gives the booth a new id and name.
+    """
+    call_command("loaddata", "synthetic_small", verbosity=0)
+    stalls = Stalls.objects.filter(election_id=NSW).exclude(polling_place=None)
+    stall, never_approved = stalls.filter(status="Pending").order_by("id")[:2]
+    Stalls.history.filter(id__in=[stall.id, never_approved.id]).delete()
+
+    stall.status = "Approved"
+    stall.save()
+    stall.status = "Pending"  # The owner edits it.
+    stall.save()
+    new_booth = (
+        PollingPlaces.objects.filter(election_id=NSW, status="Active")
+        .exclude(id=stall.polling_place_id)
+        .last()
+    )
+    # The loader repoints stalls with update().
+    Stalls.objects.filter(id=stall.id).update(polling_place=new_booth)
+    Elections.objects.filter(id=NSW).update(data_version=3)
+
+    publish_election(NSW, sink=sink, now=NOW)
+
+    booths = published_files(sink)["stalls.json"]
+    assert booths[str(stall.id)] == new_booth.id
+    assert str(never_approved.id) not in booths
 
 
 def make_version(sink: LocalFolderSink, name: str) -> None:

@@ -17,6 +17,8 @@ POINTS = VERSION_FOLDER + "points.json"
 CARDS_FOLDER = VERSION_FOLDER + "cards/"
 # `cf` is the card file key a booth carries in the points file (A15).
 CARDS = CARDS_FOLDER + "{cf}.json"
+# Each approved stall's booth, for the stall links in emails.
+STALLS = VERSION_FOLDER + "stalls.json"
 STATS = VERSION_FOLDER + "stats.json"
 
 # Map images (doc 15 §4.5, A24). The CloudFront Function (D5) sends the old
