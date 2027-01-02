@@ -137,7 +137,7 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
   - run `azure_login_usage.sql` (counts only) for A19 (inputs §11);
   - after A0 merges, revoke the token behind `GH_PERSONAL_ACCESS_TOKEN` and delete the secret.
 - **Week of 14 Dec:**
-  - the two Cloudflare tokens and the `cloudflare-apply` environment (doc 19 §9);
+  - the two Cloudflare tokens, the edit one in the `terraform-staging` environment (doc 19 §9);
   - the Access service token, by hand, into the Pi's secrets env file (doc 19 §9);
   - **the Pi's tunnel: remotely or locally managed?** (inputs §10);
   - inputs §6-9 (Mapbox, Federal 2025 database figures, browser versions, the Logpush check), §12 (`loader_duration.sql`) and §13 (Postgres `ssl = on`, for A18);
@@ -230,9 +230,9 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 **Do:**
 - Create `infra/bootstrap/` (its own state key in the hand-made state bucket) with:
   - the GitHub OIDC provider (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`), unless the maintainer already created it (import it then);
-  - a **`plan`** role any PR or branch in `keithamoss/demsausage` can assume: read-only (`ReadOnlyAccess`, or a narrower custom policy), read on all Terraform state, read/write on the lock files, and an **explicit deny on `s3:GetObject`** for the Logpush, CloudFront log and CloudTrail buckets, which hold visitor IPs (by name pattern, since `infra/account` creates them later) (round 158);
-  - **`apply-staging`**, trusted from `repo:keithamoss/demsausage:ref:refs/heads/staging` **and** `repo:keithamoss/demsausage:environment:cloudflare-apply` (the subject a job gets when it names that environment; round 158), and **`apply-production`**, trusted only from `refs/heads/production`. Start with admin-level permissions limited to `ap-southeast-2` and `us-east-1`, and note in the PR what a tighter policy would need;
-  - the **site-deploy** roles used by D7 (one per environment, write access to that environment's site bucket only, trusted from that branch). They can be added in D7 instead if the bucket names aren't known yet; say which in the PR.
+  - a **`plan`** role that PRs and the `staging` and `production` refs in `keithamoss/demsausage` can assume: read-only (`ReadOnlyAccess`, or a narrower custom policy), read on all Terraform state, read/write on the lock files, and an **explicit deny on `s3:GetObject`** for the Logpush, CloudFront log and CloudTrail buckets, which hold visitor IPs (by name pattern, since `infra/account` creates them later) (round 158);
+  - **`apply-staging`** and **`apply-production`**, trusted only from `repo:keithamoss/demsausage:environment:terraform-staging` and `...:environment:terraform-production` (the subject a job gets when it names that environment; round 158). The four GitHub environments (`terraform-staging`, `terraform-production`, `site-staging`, `site-production`) each allow only their branch and must exist before the apply. Start with admin-level permissions limited to `ap-southeast-2` and `us-east-1`, and note in the PR what a tighter policy would need;
+  - the **site-deploy** roles used by D7 (one per environment, write access to that environment's site bucket only, trusted from its `site-staging` or `site-production` environment). They can be added in D7 instead if the bucket names aren't known yet; say which in the PR.
 - A `README.md` in `infra/bootstrap/` with the exact commands for the maintainer: `terraform init` with the backend, `plan`, `apply`.
 
 **Acceptance:**
@@ -283,7 +283,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 **Do:**
 - `.github/workflows/terraform.yml`, triggered only on changes under `infra/` (and the workflow itself):
   - **on `pull_request`** to `staging` or `production`: for each changed root, `fmt -check`, `validate` and `plan`, with the `plan` role and, for `infra/cloudflare`, the read-only `CLOUDFLARE_API_TOKEN_PLAN`. Post the plan summary to the job summary. Skip cleanly on fork PRs, which get no OIDC token. A PR touching `infra/modules` plans every root that uses it.
-  - **on `push`** to `staging`: apply in order **`infra/account` → `infra/cloudflare` → `infra/envs/staging`**, each only if changed (a module change applies its users). The `infra/cloudflare` job names the **`cloudflare-apply` environment** for the edit token and assumes `apply-staging` (its subject is the environment one, D1).
+  - **on `push`** to `staging`: apply in order **`infra/account` → `infra/cloudflare` → `infra/envs/staging`**, each only if changed (a module change applies its users). The apply jobs name the **`terraform-staging` environment**, which holds the Cloudflare edit token, and assume `apply-staging` (their subject is the environment one, D1).
   - **on `push`** to `production`: apply `infra/envs/production` with `apply-production`.
   - Concurrency groups per root, so two applies never overlap.
 - Pin actions by version. No Dependabot for Terraform or Actions (round 152).
@@ -292,7 +292,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 **Acceptance:**
 - A no-op PR shows a clean plan.
 - A merge to `staging` applies only the staging-side roots, in order.
-- The Cloudflare edit token is used only in the job that names `cloudflare-apply`.
+- The Cloudflare edit token is read only by the `infra/cloudflare` apply job.
 
 **Ready when:** D1 applied. The Cloudflare jobs need doc 19 §9's tokens; until then they're skipped with a clear message.
 
