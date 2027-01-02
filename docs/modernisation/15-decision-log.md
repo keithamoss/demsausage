@@ -539,3 +539,10 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 
 - **An election with no stats always says "No stats are available for this election."** (#4743). The page had promised them "after polling day", which was never agreed and isn't true: an open state election has stats from its first publish, and a federal one once its booths have vote estimates.
 - **The old federal checklist's open question about wrong booth locations is kept** in the election runbook (#4746).
+
+## Round 175: the uploaded polling place file goes in the loads table (2027-01-02)
+
+- **After NSW, the file is saved in the load's database row,** and the load is started with just the row's id (doc 13 §4.6, doc 24 JB8). Redis does this job today. AWS limits a background call's message to [1 MB](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html); the federal 2025 file is about 3 MB.
+- **The file is wiped when the load finishes,** so backups don't grow. Uploading in admin stays as it is.
+- **No S3 bucket,** which would be one more thing to look after. Compressing the file into the message only just fits (0.84 MB).
+- **The later redesign of loading,** probably with review and approval, will rethink all of this.

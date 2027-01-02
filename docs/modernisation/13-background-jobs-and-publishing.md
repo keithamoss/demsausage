@@ -123,6 +123,7 @@ sweep():
 
 **The first step: a loads table** (maintainer, 2027-01-02; doc 24 JB6). It's the start of this model, without the review and approve steps:
 - **One row per load:** the election, who started it, when, the status, each stage and the result. Dry runs count.
+- **The row also holds the uploaded file** (maintainer, 2027-01-02, round 175), replacing Redis. Uploading in admin doesn't change. Admin saves the row, then starts the load with only the row's id, because a background Lambda call carries at most 1 MB and the federal 2025 file is about 3 MB. **The file is wiped when the load finishes,** whether it worked or not.
 - **Postgres refuses a second running load for the same election,** with a message like "already running, started by Alex at 2:15pm". Different elections can load at once.
 - **The whole load is one transaction, including marking it finished.** Today it's two. So a load that's cut off leaves no half-loaded booths.
 - **Three ways a failed load is marked as failed:**
