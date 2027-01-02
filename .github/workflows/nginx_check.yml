@@ -1,0 +1,44 @@
+# A23: check the production nginx config, with the backend. server block, passes `nginx -t`.
+name: nginx config
+
+on:
+  pull_request:
+    # claude/nsw-build is temporary: remove it once the NSW work reaches staging.
+    branches: [staging, production, claude/nsw-build]
+    paths:
+      - 'nginx-prod/**'
+      - '.github/workflows/nginx_check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  nginx-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The image's own build needs the site bundles, so run its base image with the
+      # config folder in place of /etc/nginx, as the Dockerfile's COPY does.
+      - name: Assemble the config with a stub upstream and a self-signed certificate
+        run: |
+          mkdir -p /tmp/nginx-test/keys
+          cp -r nginx-prod/nginx /tmp/nginx-test/etc
+          cat > /tmp/nginx-test/etc/conf.d/backend-test.conf <<'EOF'
+          upstream demsausage-backend {
+              server 127.0.0.1:8000;
+          }
+          include /etc/nginx/backend_server.conf;
+          EOF
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj "/CN=*.democracysausage.org" \
+            -keyout /tmp/nginx-test/keys/wildcard.democracysausage.org.key \
+            -out /tmp/nginx-test/keys/wildcard.democracysausage.org.pem
+
+      - name: nginx -t
+        run: |
+          image=$(awk '/^FROM/ {print $2; exit}' nginx-prod/Dockerfile)
+          docker run --rm \
+            -v /tmp/nginx-test/etc:/etc/nginx:ro \
+            -v /tmp/nginx-test/keys:/app/keys:ro \
+            "$image" nginx -t
