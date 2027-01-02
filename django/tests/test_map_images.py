@@ -12,6 +12,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from rest_framework.test import APIRequestFactory, force_authenticate
+from selenium.common.exceptions import NoSuchElementException, TimeoutException
 
 from demsausage.app import webdriver
 from demsausage.app.models import Elections
@@ -417,3 +418,41 @@ def test_access_failure_does_not_reveal_the_secret(settings):
 
     assert "client-secret" not in str(raised.value)
     assert raised.value.__suppress_context__
+
+
+@pytest.fixture
+def browser(monkeypatch):
+    """A fake Firefox, so the test covers what we do with the page it shows."""
+    monkeypatch.setattr(webdriver, "MAP_LOAD_TIMEOUT", 0.01)
+    monkeypatch.setenv("PUBLIC_SITE_URL", "https://site.example")
+    with (
+        patch.object(webdriver.webdriver, "Firefox") as firefox,
+        patch.object(webdriver, "Service"),
+        patch.object(webdriver, "Path"),
+        patch.object(webdriver, "sleep"),
+    ):
+        firefox.return_value.get_full_page_screenshot_as_png.return_value = b"png"
+        yield firefox.return_value
+
+
+def test_screenshot_is_taken_once_the_map_has_loaded(browser):
+    election = Elections(name="NSW Election 2027")
+
+    assert webdriver.get_map_screenshot(election) == b"png"
+    assert browser.find_element.call_args.args == ("css selector", "div.map-loaded")
+
+
+def test_a_map_that_does_not_load_keeps_the_last_good_image(
+    synthetic_small, sink, browser
+):
+    """The site shows an error message then, which must never become the image."""
+    sink.put(image_key(NSW), b"last good", "image/png", "")
+    browser.find_element.side_effect = NoSuchElementException()
+
+    with pytest.raises(TimeoutException, match="didn't load"):
+        publish_map_screenshot(NSW, sink=sink)
+
+    browser.get_full_page_screenshot_as_png.assert_not_called()
+    browser.quit.assert_called_once()
+    assert sink.get(image_key(NSW)) == b"last good"
+    assert Elections.objects.get(id=NSW).map_image_failures == 1
