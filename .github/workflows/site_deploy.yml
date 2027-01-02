@@ -10,6 +10,8 @@ on:
       - 'public-redesign/**'
       - '.github/workflows/site_deploy.yml'
       - '.github/scripts/site_deploy.sh'
+  # The "Run workflow" button: redeploys after a setting changes, such as the Mapbox key.
+  workflow_dispatch:
 
 # One deploy per branch at a time; never cancel one halfway through its uploads.
 concurrency:
