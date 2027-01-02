@@ -505,3 +505,7 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 
 - **After a merge to `production`, the site builds, then waits for the maintainer to approve it in GitHub** (#4726). Otherwise a release changing both the site and Django would put the new site live before Django is updated by hand. Staging stays automatic.
 - **It's a GitHub setting, not code:** the maintainer is a required reviewer on the `site-production` environment. The setup steps already had it; the switchover's go/no-go list now checks it (#4749).
+
+## Round 168: two stall and search rules kept (2027-01-02)
+
+- **A stall's polling place must belong to its election** (#4670), and **a polling place search takes at most 20 comma-separated terms** (#4799). Both were added without asking; the maintainer has now agreed to them.
