@@ -523,3 +523,7 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 
 - **The undo feature goes** (`RollbackPollingPlaces` and its `polling_places_rollback` address, #4810). Nothing in admin used it, and it was risky: after a second load with stalls it marked the election as having no polling places loaded, and after a first load it deleted them all. If a load goes wrong, load a corrected file.
 - **So does the Django admin page for elections** added in #4705: Django admin isn't switched on, so nobody could open it.
+
+## Round 172: the public site's debug page is removed (2027-01-02)
+
+- **The whole `/debug` page goes** (#4751), with its `?live=true` switch. The maintainer had forgotten it existed. The address now shows "Page Not Found".

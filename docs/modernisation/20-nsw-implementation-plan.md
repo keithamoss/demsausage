@@ -840,7 +840,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 **Do:**
 - Remove the unused endpoints and helpers left after B2-B10.
 - Remove the commented `lookup/` code in `appSlice.ts`.
-- Update `debugViewHelpers.tsx` to the new lookups.
+- ~~Update `debugViewHelpers.tsx` to the new lookups.~~ The `/debug` page is removed instead (round 172).
 - `grep` the site for `0.1/` and `getAPIBaseURL`; anything left is the stall endpoints or the documented image paths.
 - Update `ARCHITECTURE.md`.
 
