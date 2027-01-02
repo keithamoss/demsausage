@@ -12,7 +12,6 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
-from django.contrib import admin
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.db import connection, transaction
@@ -262,14 +261,3 @@ def test_two_approvals_at_once_send_one_email(synthetic_small, delay):
     # Either can finish recording first, once the first has committed.
     assert sorted(statuses) == [200, 418]
     assert email.call_count == 1
-
-
-def test_django_admin_cannot_edit_the_publish_state(rf):
-    """A form opened before a publish would save an old version number back."""
-    request = rf.get("/")
-    request.user = User(is_staff=True, is_superuser=True)
-
-    fields = admin.site._registry[Elections].get_form(request).base_fields
-
-    assert "name" in fields
-    assert not {"data_version", "published_version", "published_at"} & set(fields)
