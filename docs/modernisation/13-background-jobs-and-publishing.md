@@ -2,6 +2,8 @@
 
 Status: decision and design. Nothing is built. Research was done on 2026-11-29 by reading the code here and the source, docs and issue trackers of each candidate.
 
+> For NSW 2027 the serverless public site design in [15-serverless-public-site.md](15-serverless-public-site.md) changes the sequencing: RQ stays through NSW and calls a new `publish_election()`; afterwards SQS and a one-minute scheduled sweep replace the trigger, so the always-on LISTEN/NOTIFY publisher below isn't built. See its sections 5 and 13, which take precedence.
+
 ## 1. Decision
 - Replace the general-purpose job queue (Redis, RQ, django-rq, rq-dashboard) with two purpose-built pieces on the existing Postgres:
   1. A **publisher**: a Python process woken by Postgres `LISTEN/NOTIFY` that rebuilds an election's published data whenever its version changes.
@@ -115,10 +117,22 @@ sweep():
 - **Review and approve are in scope for the first version (decided).** After processing, the import stops at `ready_for_review`. An admin sees the diff against current data (added, removed, changed and unmatched booths) and must approve before it is applied. Reconciling individual differences, and letting other admins run imports, come later.
 - **Applying** is one transaction ending in `mark_election_changed()`.
 - **Runner:** the same process claims `uploaded` rows with `SELECT … FOR UPDATE SKIP LOCKED` and runs each in a subprocess with a timeout.
-  - Retry once on crash: an `attempts` counter.
-  - A heartbeat column lets a restarted runner reclaim stuck rows.
+  - **No automatic retry** (maintainer, 2027-01-02): a person looks at why a load failed before running it again.
 - Records who uploaded, who approved and the results. That replaces the RQ success/failure history rows for this job.
 - Fits the loader redesign (section 2, phase 2, and `LOADER_REDESIGN_PLAN.md`).
+
+**The first step: a loads table** (maintainer, 2027-01-02; doc 24 JB6). It's the start of this model, without the review and approve steps:
+- **One row per load:** the election, who started it, when, the status, each stage and the result. Dry runs count.
+- **The row also holds the uploaded file** (maintainer, 2027-01-02, round 175), replacing Redis. Uploading in admin doesn't change. Admin saves the row, then starts the load with only the row's id, because a background Lambda call carries at most 1 MB and the federal 2025 file is about 3 MB. **The file is wiped when the load finishes,** whether it worked or not.
+- **Postgres refuses a second running load for the same election,** with a message like "already running, started by Alex at 2:15pm". Different elections can load at once.
+- **Every stage shows live in admin, as today** (maintainer, 2027-01-02, round 176). The stages that change booths run in one transaction, which hides anything written in it until it commits. So each progress note is saved in its own transaction, over a second connection called **`load_progress`**: a second entry in `DATABASES` for the same database, and `.using("load_progress")`. **It's only open while a note is being saved:** Django opens it on first use, and the code closes it after each note. Nothing else uses it. Marking the load finished stays in the main transaction, as its last step.
+- **The whole load is one transaction, including marking it finished.** Today it's two. So a load that's cut off leaves no half-loaded booths.
+- **Three ways a failed load is marked as failed:**
+  1. An ordinary error: the loader marks it.
+  2. AWS cuts it off: Lambda's "on failure" setting starts the jobs function, which marks it.
+  3. Both miss it: a load still "running" after **35 minutes** counts as failed, checked only when someone starts another. Lambda stops everything at 30, so it can't still be going.
+- **A staging test** cuts a load off on purpose and checks all of this.
+- **`save_logs()` has to change:** it writes a file under `/app/logs/` once the data is saved, which fails on Lambda's read-only disk. The result goes in the row instead.
 
 ### 4.7 Process layout
 - One management command (`manage.py background`) runs two threads or event-loop tasks: the publisher, and the import runner.
