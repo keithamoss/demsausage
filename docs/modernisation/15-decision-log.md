@@ -513,3 +513,8 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 ## Round 169: run-out and "no stall here" tip-offs keep the 9:30am warning (2027-01-02)
 
 - **No set opening time.** The two tip-offs are accepted all polling day, in the booth's own time zone. Before 9:30am on the visitor's phone, the form warns that it's early, as today. Blocking them until 11am was considered and turned down.
+
+## Round 170: a stall is saved even if Mailgun is down (2027-01-02)
+
+- **Save first, then try Mailgun once** (#4809), for submissions, edits and approvals. Until now a Mailgun failure undid the whole request, and no one could submit a stall until it came back.
+- **No queue and no retries,** as Mailgun is being replaced after NSW. If the email fails, the error goes to Sentry and that person doesn't get that email or its edit link.
