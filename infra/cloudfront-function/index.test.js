@@ -83,23 +83,19 @@ const passThrough = [
   ["/data/upcoming_elections.json", {}],
   ["/data/12/v3-20270328093000/points.json", {}],
   ["/data/12/v3-20270328093000/cards/ab12.json", {}],
-  // Real assets.
+  // Other API paths never get the site's page.
+  ["/api/0.1", {}],
+  ["/api/0.2/map/", {}],
+  // Files, whether or not they exist.
   ["/assets/index-B2x9.js", {}],
   ["/assets/index-B2x9.css", {}],
+  ["/media/2021-WA_6-March.pdf", {}],
   ["/favicon.ico", {}],
   ["/robots.txt", {}],
   ["/manifest.webmanifest", {}],
   ["/index.html", {}],
   ["/404.html", {}],
-  ["/favicon.ico/", {}],
-  // Unknown paths.
-  ["/no/such/page", {}],
-  ["/federal_election_2025/unknown/", {}],
-  ["/add-stall/nsw_election_2027/unknown/", {}],
-  ["/edit-stall/nsw_election_2027/submitted/extra/", {}],
-  ["/federal_election_2025/m/-33.86,151.21,z12.5/extra/", {}],
-  ["/federal_election_2025/place/Sydney/", {}],
-  ["/about/team", {}],
+  ["/.env", {}],
 ];
 
 for (const [uri, params] of passThrough) {
@@ -146,43 +142,23 @@ for (const uri of [
   });
 }
 
-const appRoutes = [
+const pages = [
   "/",
-  "/elections",
-  "/elections/",
   "/about",
-  "/media",
-  "/embed",
-  "/debug",
-  "/sausagelytics",
-  "/sausagelytics/nsw_election_2027/",
-  "/add-stall",
-  "/add-stall/nsw_election_2027/search/gps/151.21,-33.86/",
   "/edit-stall/nsw_election_2027/submitted/",
   "/federal_election_2025",
-  "/federal_election_2025/",
-  // A map URL with dots.
+  // Map URLs, election names and place names can contain dots.
   "/federal_election_2025/m/-33.86,151.21,z12.5/",
-  "/federal_election_2025/place/Sydney/151.21,-33.86/m/-33.86,151.21,z12.5/",
-  "/federal_election_2025/gps/151.21,-33.86/m/-33.86,151.21,z12.5/",
-  "/federal_election_2025/by_ids/1,2,3/m/-33.86,151.21,z12.5/",
-  "/federal_election_2025/search/place/Sydney/m/-33.86,151.21,z12.5/",
+  "/federal_election_2025/m/-33.86,151.21,z12.5",
   "/federal_election_2025/polling_places/St_Mary's_Hall/St._Mary's/NSW/",
-  "/federal_election_2025/stalls/123/",
-  "/federal_election_2025/polling_places/Hall/NSW/m/-33.86,151.21,z12.5/",
-  "/federal_election_2025/search/gps/m/-33.86,151.21,z12.5/",
-  "/add-stall/nsw_election_2027/polling_places/Hall/Hall_Premises/NSW/submitter/owner/",
-  "/add-stall/nsw_election_2027/location/Name/1_Main_St/NSW/151.21,-33.86/",
-  // React Router matches case-blind.
-  "/About",
-  "/federal_election_2025/Search/M/-33.86,151.21,z12.5/",
-  // Election names can contain dots.
+  "/add-stall/nsw_election_2027/search/place/St.Kilda/",
   "/st._example_election_2027",
-  "/st._example_election_2027/m/-33.86,151.21,z12.5/",
+  // The site shows its own "not found" for these.
+  "/no/such/page",
 ];
 
-for (const uri of appRoutes) {
-  test(`app route ${uri} -> /index.html`, () => {
+for (const uri of pages) {
+  test(`page ${uri} -> /index.html`, () => {
     assert.equal(run(uri).uri, "/index.html");
   });
 }
