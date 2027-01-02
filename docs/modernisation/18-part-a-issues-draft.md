@@ -427,7 +427,7 @@ These fields are inserted unescaped:
 - `app/sausage/loader.py:1976, 2061, 2285`;
 - **Delete, don't replace,** the dry-run regeneration hacks at `loader.py:2098-2102` and `election_views.py:184-186`: `on_commit` makes them unnecessary;
 - `app/views/pollingplace_views.py:515`;
-- `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`, run from `apps.py:19` and `rq/init.py:15` on every start). A25 removes it.
+- `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`, run from `apps.py:19` and `rq/init.py:15` on every start). It stays (round 163).
 
 The loader-start call (`election_views.py:139`) stays as it is.
 
@@ -845,7 +845,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - `views/election_views.py:78, 82` (inside the `public` view) and `views/pollingplace_views.py:486, 540` (inside the `map/` and `export/` list views), and the `map/clear_cache/` action (`pollingplace_views.py:489-521`), replaced by A14's Republish;
   - `serializers.py:348, 374`: the election stats cache. **This one stays,** on Django's local-memory cache;
   - `django-pymemcache` in `pyproject.toml:24` and `uv.lock`; the `memcached` service in the dev `docker-compose.yml` (the deployed compose files are in `keithamoss/digitalocean-stack`; the maintainer removes it there, doc 20 §4.1); `MEMCACHED_LOCATION` in the env templates;
-  - `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`) and its calls in `apps.py:19` and `rq/init.py:15`.
+  - **Not** `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`) or its calls in `apps.py:19` and `rq/init.py:15`: it stays (round 163).
 - **nginx:** `nginx-prod/nginx/django_memcached.conf`; `ADD build/public-redesign.tgz` in `nginx-prod/Dockerfile:14`; the `public-redesign` build steps in `prod_cicd.yml` and `staging_cicd.yml` (the site deploys through D7 now).
 - **Public-only read views to remove:** `map/` (`PollingPlacesGeoJSONViewSet`), `export/` (`PollingPlacesJSONViewSet`), `elections/public/` and `elections/upcoming/` (actions on `ElectionsViewSet`), `map_image/` (`ElectionMapStaticImageViewSet`) and `current_map_image/` (`ElectionMapStaticImageCurrentDefaultElectionViewSet`, `urls.py:125-129`). admin-redesign calls none of them (grep checked 2026-12-05).
 - **Lookups that now require login** (all `AllowAny` today; PR #4797 then reopens `search/` to logged-out callers, by name only): `polling_places/search/` (`PollingPlacesSearchViewSet`), `polling_places/lookup/`, `polling_places/stall_lookup/`, `polling_places/nearby_bbox/` (actions on `PollingPlacesViewSet`), `polling_places/nearby/` (`PollingPlacesNearbyViewSet`) and `elections/{id}/stats/`.
@@ -947,7 +947,7 @@ Small, plain code a part-time maintainer can review in minutes.
 **Don't copy these, even though they're in the repo:**
 - `admin/`, `public/`, `admin-legacy/`, `public-legacy/`: dead frontends. The live ones are `admin-redesign/` and `public-redesign/`.
 - Public serializers that subclass admin ones (`StallsOwnerManagementSerializer`, `StallsTipOffManagementSerializer`): every public endpoint gets its own serializer with an explicit field list.
-- memcached and `cache_rehydration_on_init_tasks`: being replaced by publishing (A25).
+- memcached: being replaced by publishing (A25).
 
 **Keep it lean.**
 - Write only what the issue asks for: no options, settings, abstractions or fallbacks "for later".

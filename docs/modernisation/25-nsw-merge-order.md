@@ -54,7 +54,7 @@ They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versio
 
 ## At the rehearsal (4)
 
-1. **#4745**: Django stops serving the public reads, and the export endpoint goes. It also closes the old polling place search until #4797, so merge these three together. On its own, five search tests fail.
+1. **#4745** (its latest commit conflicts with #4706 in `apps.py`; `claude/nsw-merged-3` has it resolved, keeping both): Django stops serving the public reads, and the export endpoint goes. It also closes the old polling place search until #4797, so merge these three together. On its own, five search tests fail.
 2. #4756: architecture docs. #4797 needs it.
 3. **#4797**: the old search keeps working for external API users, by name only, and so do the opt-out links in emails.
 4. **#4752**: points `staging.` at CloudFront. Last, and timed.
