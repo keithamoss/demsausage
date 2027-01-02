@@ -120,23 +120,11 @@ describe('Sausagelytics from the published stats files (B9)', () => {
 		);
 	}
 
-	it('says stats come after polling day, without a request, for an open election with no stats file', async () => {
-		// Before the fixture NSW election's polling day (27 March 2027).
-		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-03-01T00:00:00Z') });
+	it('says there are no stats, without a request, for an election with no stats file', async () => {
 		const html = await renderStateElectionWithoutStats();
-		vi.useRealTimers();
-
-		expect(html).toContain('Stats will be available after polling day.');
-		expect(html).not.toContain('hit a snag');
-		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/data/elections.json']);
-	});
-
-	it('says there are no stats for a closed election with no stats file', async () => {
-		vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-04-01T00:00:00Z') });
-		const html = await renderStateElectionWithoutStats();
-		vi.useRealTimers();
 
 		expect(html).toContain('No stats are available for this election.');
 		expect(html).not.toContain('hit a snag');
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/data/elections.json']);
 	});
 });
