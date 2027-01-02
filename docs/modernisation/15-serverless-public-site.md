@@ -128,7 +128,7 @@ Django after ingest ─► Discord ping with the pending count
 - **Nearby search** is computed in the browser from the points file.
 - **The click cap stays at 20** (`OpenLayersMap.tsx:360` takes `features.slice(0, 20)`) (round 70).
 - **Polling-place permalinks** resolve in the browser by porting `find_by_lookup_terms` (`polling_places.py:41-64`: `ec_id` first, then name and state with `_` as space, premises optional, exactly one match).
-- **Stall permalinks for NSW** (round 154): Django's stall emails link to the **booth's URL** (`/{election}/polling_places/{name}/{premises}/{state}/`), which the site resolves from the points file, instead of `/{election}/stalls/{id}`. No stall lookup is published. Old stall links (past emails, shared links) go to not-found. Unofficial stalls with no booth get no link, as today. A renamed booth breaks its link, which is rare. Stall ULIDs (A8) stay after NSW.
+- **Stall links** (round 165, reversing 154): emails keep linking to `/{election}/stalls/{id}`, as the stall's id is the only one that survives a load. Each version folder has a `stalls.json` giving the booth id of every stall that was ever approved. The site looks the stall up there and goes to the booth. A stall that isn't in it gets "This link no longer works", with a link to the map. Stall ULIDs (A8) stay after NSW.
 - **Booth ids** stay as today's numeric ids, with no redirects when the Booth/Venue model (doc 02) changes them.
 - **Mapbox** stays the base map and the address search, called directly from the browser. OpenFreeMap as a fallback base map is post-NSW (doc 17).
 - **Analytics stay as they are** (round 122): Google Analytics and Cloudflare Web Analytics in the static build. **Sentry browser performance and Web Vitals** are on, sampled at about 10-20% of page loads (round 109). **No Sentry Session Replay** (round 110): the add-stall form holds names and emails.
@@ -411,7 +411,7 @@ On the Free plan, Cloudflare's Origin Rules can only override the destination po
 - **`preview.democracysausage.org`** points at production CloudFront, behind Access, for the go/no-go checks inside the switchover window, and is removed after the switchover (round 157).
 - **`backend.democracysausage.org`** (and `staging-backend.`): Cloudflare → nginx on the VM, public write routes only (round 148).
 - **The admin host** (`admin.democracysausage.org`, plus `staging-admin.` and `admin.test.`) stays pointing at the VM through Cloudflare, untouched by AWS: the admin site, the admin API, Google login, and the Mailgun webhook (moved there before the switchover). Checked (round 64): admin-redesign's API base is the admin host and the OAuth callbacks are on the admin hosts only.
-- **The lookups kept for admin require login** after the switchover (`lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/`, `elections/{id}/stats/`; all `AllowAny` today). `search/` stays open to logged-out callers for searches by name only, in public elections (PR #4797).
+- **The lookups kept for admin require login** after the switchover (`lookup/`, `nearby/` and `stall_lookup/`; all `AllowAny` today). `nearby_bbox/` and `elections/{id}/stats/` are removed (round 165). `search/` stays open to logged-out callers for searches by name only, in public elections (PR #4797).
 - **Staging** keeps today's hostnames (round 53). Django runs on the Raspberry Pi through Cloudflare Tunnel; the cloud side is a second stack in the same AWS account. It goes behind **Cloudflare Access** with part D's Terraform (rounds 139, 141), since it holds real personal data.
 
 ### 7.4 Infrastructure and CI
@@ -559,7 +559,7 @@ The triage and week-by-week schedule are in doc 18 (rounds 115-116, 142, 157). I
 
 Then point the public hostname at CloudFront. **No rollback to Django** for reads once the DNS has flipped; problems are fixed forward. Before the flip, a no-go means restarting the containers on the previous images: A12's migration only adds columns, so the old code runs on the new schema. **Removed the same day:**
 - the memcached-backed public routes and the public-redesign build from the production nginx image (A25), and the public server blocks on the VM (maintained by hand, so a runbook step, done before the new nginx image starts, because those blocks include `django_memcached.conf`);
-- Django's public-only read views (`map/`, `export/` (with no published copy, 2026-12-31), `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) (A25). **Kept, on the admin host, requiring login:** `polling_places/lookup/`, `nearby/`, `stall_lookup/`, `nearby_bbox/` and `elections/{id}/stats/`. `polling_places/search/` stays public for searches by name (PR #4797);
+- Django's public-only read views (`map/`, `export/` (with no published copy, 2026-12-31), `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`, and `polling_places/nearby_bbox/` and `elections/{id}/stats/`, round 165) (A25). **Kept, on the admin host, requiring login:** `polling_places/lookup/`, `nearby/` and `stall_lookup/`. `polling_places/search/` stays public for searches by name (PR #4797);
 - **memcached** (A25): the remaining `cache.*` calls are deleted with the views and job code they belong to; the election stats cache (`serializers.py:348, 374`) moves to Django's local-memory cache;
 - Django's public stall write endpoints **only if part C has landed**; in the NSW baseline they stay, fixed in part A.
 
@@ -716,7 +716,7 @@ A last pass (2026-12-05) read every round of [`15-decision-log.md`](15-decision-
 | Loading NSW and unofficial stalls | 14, 120-121 | §5.2; A11 |
 | NSW writes through `backend.` | 43, 147-148, 154, 157 | §6.0; A22, A23, B8 |
 | Part C design (stretch) | 7-9, 17-23, 26, 32, 35-36, 39-40, 78-81, 139, 155 | §6.0a-§6.6 |
-| Ids, ULIDs and permalinks | 8, 16, 19-20, 65-66, 116, 154 | §4.2, §6.4; A8 (deferred), A22, B5, B7 |
+| Ids, ULIDs and permalinks | 8, 16, 19-20, 65-66, 116, 154, 165 | §4.2, §6.4; A8 (deferred), A22, B5, B7 |
 | Django security fixes and known advisories | 26, 32-33, 54-55, 63, 83, 106-109 | §9.1, §11; A3-A7, A9, A19; doc 20 question 2 |
 | Email, Mailgun and the staging allowlist | 2, 20, 29-30, 32, 41, 63-65 | §6.0, §6.5; A6, A7, A10 |
 | Hostnames and DNS | 13-14, 53, 64, 67, 148, 157-158 | §7.3; A23; D6 |

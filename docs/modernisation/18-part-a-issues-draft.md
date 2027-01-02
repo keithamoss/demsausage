@@ -40,7 +40,7 @@ It covers parts A, B and the read side of D, about 6 weeks away at 3-5 reviews a
 | A0 automation to `staging`, `AGENTS.md` | 1 (first) | An hour of work; stops agents building on dead `main` |
 | A1 Django and site checks in CI | 1 (first) | Checks every later PR |
 | A23 `backend.` hostname: Django and nginx | 1 | The site's writes and opt-out links go there at the switchover (rounds 148, 157) |
-| A22 stall emails link to booths | 1 | Tiny. Without it, every NSW stall email's permalink leads to not-found after the switchover (round 154) |
+| A22 stall emails link to booths | 1 | Dropped (round 165): emails keep their stall links |
 | A19 Azure AD login | 1, or sooner | Possible admin takeover today. Reaches production only at the switchover unless hotfixed (doc 20 question) |
 | A18 Redis image swap | 1 (early) | `bitnami/redis:6.2-debian-10` can't be pulled, so a fresh deploy or rebuild could fail |
 | A18 other small fixes | 2 | Tiny; the dry-run removal follows A11 |
@@ -733,6 +733,8 @@ The loader-start call (`election_views.py:139`) stays as it is.
 
 ## A22. Stall emails link to the booth, not the stall (round 154)
 
+**Dropped (round 165): emails keep their stall links.**
+
 **Goal:** permalinks in NSW stall emails keep working after the switchover, without ULIDs.
 
 **Context:** today's stall permalink is `/{election}/stalls/{id}`, which the site resolves through `polling_places/stall_lookup/`. That route is retired for the public at the switchover, and no stall lookup is published.
@@ -848,7 +850,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
   - **Not** `cache_rehydration_on_init_tasks` (`sausage/elections.py:62-65`) or its calls in `apps.py:19` and `rq/init.py:15`: it stays (round 163).
 - **nginx:** `nginx-prod/nginx/django_memcached.conf`; `ADD build/public-redesign.tgz` in `nginx-prod/Dockerfile:14`; the `public-redesign` build steps in `prod_cicd.yml` and `staging_cicd.yml` (the site deploys through D7 now).
 - **Public-only read views to remove:** `map/` (`PollingPlacesGeoJSONViewSet`), `export/` (`PollingPlacesJSONViewSet`), `elections/public/` and `elections/upcoming/` (actions on `ElectionsViewSet`), `map_image/` (`ElectionMapStaticImageViewSet`) and `current_map_image/` (`ElectionMapStaticImageCurrentDefaultElectionViewSet`, `urls.py:125-129`). admin-redesign calls none of them (grep checked 2026-12-05).
-- **Lookups that now require login** (all `AllowAny` today; PR #4797 then reopens `search/` to logged-out callers, by name only): `polling_places/search/` (`PollingPlacesSearchViewSet`), `polling_places/lookup/`, `polling_places/stall_lookup/`, `polling_places/nearby_bbox/` (actions on `PollingPlacesViewSet`), `polling_places/nearby/` (`PollingPlacesNearbyViewSet`) and `elections/{id}/stats/`.
+- **Lookups that now require login** (all `AllowAny` today; PR #4797 then reopens `search/` to logged-out callers, by name only): `polling_places/search/` (`PollingPlacesSearchViewSet`), `polling_places/lookup/`, `polling_places/stall_lookup/` (actions on `PollingPlacesViewSet`) and `polling_places/nearby/` (`PollingPlacesNearbyViewSet`). `polling_places/nearby_bbox/` and `elections/{id}/stats/` are removed instead (round 165).
 
 **Do:**
 - `CACHES` becomes `django.core.cache.backends.locmem.LocMemCache`; delete every other memcached use above, and the `PUBLISH_TO_SINK` switch with the old job body (the publisher is always on).

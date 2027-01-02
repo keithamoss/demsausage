@@ -42,7 +42,7 @@ They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versio
 |---|---|---|
 | 0 | #4646 (not one of the 58) | The design docs into `staging`. Then make `staging` the default branch |
 | 1. Checks and test data | #4673, #4676, #4672, **#4677** | Tests on every pull request, the shared "is the election open" rule, synthetic data. #4677 edits old migrations so a new database can be built |
-| 2. Django fixes | #4653, **#4674**, **#4670**, #4671, #4700, **#4675**, #4701, **#4758**, **#4706**, **#4799** | Stall forms, emails, admin login, the `backend.` address, and the polling place search |
+| 2. Django fixes | #4653, **#4674**, **#4670**, #4671, **#4675**, #4701, **#4758**, **#4706**, **#4799** | Stall forms, emails, admin login, the `backend.` address, and the polling place search |
 | 3. Publishing | **#4705**, **#4710**, #4734, #4738, #4739, #4740 | Django writes each election's files to storage. #4705 has the only new migration |
 | 4. Public site | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4708, #4742, #4743, #4702, **#4703**, #4726, #4808 | The site reads the published files. #4703 is the privacy wording and #4808 the "couldn't send your stall" message; the maintainer approves the wording of both |
 | 5. Runbooks | #4746, #4749 | Election, polling day and switchover runbooks |

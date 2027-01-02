@@ -729,6 +729,8 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 
 ### B7. Stall permalink route: friendly not-found
 
+**Changed by round 165:** stall links work again, from the published `stalls.json` (#4737). The message below is now only for stalls that aren't in it.
+
 **Goal:** old `/{election}/stalls/{id}` links fail gracefully (round 154; A22 changes the emails).
 
 **Context:** `src/features/stalls/stallPermalink.tsx` calls `useGetPollingPlaceByStallIdLookupQuery` (`stall_lookup/`).

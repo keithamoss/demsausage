@@ -399,7 +399,7 @@ The log was moved out of doc 15 (where it was §15) on 2026-12-05, verbatim. The
 - **Round 153:**
   - **A16 (compat copies and stats) moves before the switchover,** into the week of 4 January, along with part B's stats page and embeds on the new files. The switchover then has no Django read dependency (CloudFront has no Django origin, and `backend.` allows only write routes). A17's `--diff` runs before the switchover too.
   - **If A16 slips:** a temporary CloudFront behaviour sends those GET routes to `backend.`, whose nginx block allows them until A16 lands. Then both are removed.
-- **Round 154:** **stall permalinks for NSW:** Django's stall emails link to the booth's URL instead of `/{election}/stalls/{id}`, and no stall lookup is published. Old stall links go to not-found (accepted). Edit links are unaffected: the edit page loads the stall with a token-checked `GET /api/0.1/stalls/{id}/` through `backend.`, so the `backend.` nginx block allows that `GET` as well as the submit and update routes. ULIDs (A8) stay after NSW. New issue A22.
+- **Round 154:** **stall permalinks for NSW:** Django's stall emails link to the booth's URL instead of `/{election}/stalls/{id}`, and no stall lookup is published. Old stall links go to not-found (accepted). Edit links are unaffected: the edit page loads the stall with a token-checked `GET /api/0.1/stalls/{id}/` through `backend.`, so the `backend.` nginx block allows that `GET` as well as the submit and update routes. ULIDs (A8) stay after NSW. New issue A22. **The stall link part is reversed by round 165.**
 - **Round 155:**
   - **Polling-day alerts use the current Discord channel,** which is also the phone push. There's no separate paging channel.
   - **If part C goes ahead for NSW, A2 (Django to Python 3.12) comes back with it,** so there's one Python version everywhere.
@@ -488,3 +488,10 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **A failed screenshot is retried three times,** after 10, 30 and 60 seconds, like a failed publish (#4738). After NSW it's Lambda's built-in two retries (doc 24 JB4).
 - **Upcoming elections:** the maintainer confirmed round 130: the site applies the 12 weeks, and the file can list every future hidden election, as that's public information anyway. Unlike today, an election left hidden after its polling day no longer shows as upcoming.
 - **Memcached goes** (#4745; maintainer confirmed in the code review): its data moves to S3 files. The hour-long cache of finished elections' admin stats moves to Django's own memory, one copy per process. The public Sausagelytics never used it.
+
+## Round 165: stall links stay in emails (2027-01-02)
+
+- **Emails keep linking to `/{election}/stalls/{id}`,** reversing round 154 (#4700 becomes empty). Each load gives every booth a new id, and names and premises sometimes change, so a booth link can break. NSW booths have no electoral commission id to use instead. The stall's id never changes. Links in past emails keep working too.
+- **Each publish adds `stalls.json`** to the version folder: the booth id of every stall that was ever approved (#4734). A stall goes back to pending when its owner edits it, so its current status can't decide.
+- **The site looks the stall up in that file and goes to the booth** (#4737). A stall that isn't in it gets "This link no longer works", as before.
+- **`polling_places/nearby_bbox/` and `elections/{id}/stats/` are removed** (#4745). Only the old public site used them. The new site works out the map area itself and reads `stats.json`. `lookup/`, `stall_lookup/` and `nearby/` stay, with a login.
