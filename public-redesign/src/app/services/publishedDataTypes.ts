@@ -43,6 +43,8 @@ export interface PublishedElection
 		points: string;
 		/** The folder holding the card files, ending in `/`. A booth's file is `{cards}{cf}.json`. */
 		cards: string;
+		/** The booth of each stall that was ever approved, for stall links in emails. */
+		stalls: string;
 	};
 	/** The election's national map image, a same-origin path such as `/api/0.1/map_image/58/` (A24). */
 	map_image_url: string;
@@ -88,6 +90,9 @@ export interface PublishedPointsFile {
 	type: 'FeatureCollection';
 	features: PublishedPointFeature[];
 }
+
+/** The whole stalls file: booth id by stall id (JSON keys are strings). */
+export type PublishedStallsFile = Record<string, number>;
 
 /** The stall fields a card shows. `stall.source` is never published (round 54). */
 export type PublishedCardStall = Pick<

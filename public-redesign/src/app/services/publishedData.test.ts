@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ELECTIONS_FILE_URL, UPCOMING_ELECTIONS_FILE_URL, fetchPublishedJSON, getCardFileURL } from './publishedData';
+import {
+	ELECTIONS_FILE_URL,
+	UPCOMING_ELECTIONS_FILE_URL,
+	fetchPublishedJSON,
+	getCardFileURL,
+	loadPointsFile,
+} from './publishedData';
 import type {
 	PublishedCard,
 	PublishedCardFile,
@@ -8,6 +14,7 @@ import type {
 	PublishedElectionsFile,
 	PublishedPointFeature,
 	PublishedPointsFile,
+	PublishedStallsFile,
 	PublishedUpcomingElection,
 	PublishedUpcomingElectionsFile,
 } from './publishedDataTypes';
@@ -122,7 +129,7 @@ describe('published data fixtures', () => {
 
 		for (const election of elections) {
 			expect(Object.keys(election).sort()).toEqual(ELECTION_KEYS);
-			expect(Object.keys(election.files).sort()).toEqual(['cards', 'points']);
+			expect(Object.keys(election.files).sort()).toEqual(['cards', 'points', 'stalls']);
 			expect(election.files.points).toBe(`/data/${election.id}/${election.version_folder}/points.json`);
 			expect(election.version_folder).toMatch(new RegExp(`^v${election.published_version}-\\d{14}$`));
 			expect(election.polling_day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -130,6 +137,13 @@ describe('published data fixtures', () => {
 			const points = await load<PublishedPointsFile>(election.files.points);
 			loaded.add(election.files.points);
 			expect(points.features.length).toBeGreaterThan(0);
+
+			// Every stall is at a booth in the points file.
+			const stalls = await load<PublishedStallsFile>(election.files.stalls);
+			loaded.add(election.files.stalls);
+			const boothIds = points.features.map((feature) => feature.id);
+			expect(Object.values(stalls).length).toBeGreaterThan(0);
+			expect(boothIds).toEqual(expect.arrayContaining(Object.values(stalls)));
 
 			// Every booth's card is in the card file its `cf` names, and only there.
 			const cardFiles = new Map<string, PublishedCardFile>();
@@ -181,5 +195,28 @@ describe('fetchPublishedJSON errors', () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>')));
 		const result = await fetchPublishedJSON(ELECTIONS_FILE_URL);
 		expect(result).toMatchObject({ error: { status: 'PARSING_ERROR', originalStatus: 200, data: '<html>' } });
+	});
+});
+
+describe('loadPointsFile', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('shares one request between callers, and fetches again after a failure', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(new Response('', { status: 500 }))
+			.mockResolvedValue(new Response('{"type":"FeatureCollection","features":[]}'));
+		vi.stubGlobal('fetch', fetchMock);
+		const url = '/data/1/v1-20270101000000/points.json';
+
+		expect(await loadPointsFile(url)).toMatchObject({ error: { status: 500 } });
+
+		const [first, second] = await Promise.all([loadPointsFile(url), loadPointsFile(url)]);
+		expect(first).toEqual({ data: { type: 'FeatureCollection', features: [] } });
+		expect(second).toBe(first);
+		expect(await loadPointsFile(url)).toBe(first);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 });

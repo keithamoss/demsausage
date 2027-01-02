@@ -2,7 +2,8 @@
 	{
 		"files": {
 			"cards": "/data/901/v3-20270320093000/cards/",
-			"points": "/data/901/v3-20270320093000/points.json"
+			"points": "/data/901/v3-20270320093000/points.json",
+			"stalls": "/data/901/v3-20270320093000/stalls.json"
 		},
 		"geom": {
 			"coordinates": [
