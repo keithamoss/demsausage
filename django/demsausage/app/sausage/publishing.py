@@ -658,7 +658,7 @@ def _elections_json_entry(
             "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
             "stats": "/" + publish_keys.STATS.format(**parts) if has_stats else None,
         },
-        # The compat route, which serves the election's map image (A24, doc 15 §4.5).
+        # The old API address, which serves the election's map image (A24, doc 15 §4.5).
         "map_image_url": f"/api/0.1/map_image/{election.id}/",
     }
 
@@ -1005,8 +1005,7 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         else:
             folder = publish_keys.ELECTION_FOLDER.format(election_id=election_id)
             sink.delete_folder(folder)
-            for template in publish_keys.ELECTION_COMPAT_KEYS:
-                sink.delete(template.format(election_id=election_id))
+            sink.delete(publish_keys.MAP_IMAGE.format(election_id=election_id))
             # The current copy is this election's image while it's primary.
             if election.is_primary:
                 sink.delete(publish_keys.CURRENT_MAP_IMAGE)
