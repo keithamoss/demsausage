@@ -1,8 +1,7 @@
-import { Alert, AlertTitle } from '@mui/material';
+import { Alert, AlertTitle, Button, Stack } from '@mui/material';
 import { skipToken } from '@reduxjs/toolkit/query';
 import React, { useCallback, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import ErrorElement from '../../../ErrorElement';
 import { useAppSelector } from '../../../app/hooks';
 import { navigateToEditStallSubmitted } from '../../../app/routing/navigationHelpers/navigationHelpersEditStall';
 import { getStringParamOrEmptyString } from '../../../app/routing/routingHelpers';
@@ -15,6 +14,8 @@ import {
 } from '../../../app/services/stalls';
 import { WholeScreenLoadingIndicator } from '../../../app/ui/wholeScreenLoadingIndicator';
 import { selectActiveElections } from '../../elections/electionsSlice';
+import { getStallChangesEmailLink, getStallEmailLink } from '../../stalls/stallEmail';
+import StallNotSavedMessage from '../../stalls/stallNotSavedMessage';
 import StallOwnerForm from '../../stalls/stallOwnerForm';
 import StallTipOffForm from '../../stalls/stallTipOffForm';
 
@@ -30,6 +31,8 @@ function EntrypointLayer1() {
 		isSuccess: isGetStallSuccessful,
 		isError: isGetStallErrored,
 		error,
+		isFetching: isGetStallFetching,
+		refetch: refetchStall,
 	} = useGetStallQuery(
 		Number.isNaN(stallId) === false && token !== null && signature !== null ? { stallId, token, signature } : skipToken,
 	);
@@ -59,7 +62,22 @@ function EntrypointLayer1() {
 	}
 
 	if (isGetStallErrored === true || (isGetStallSuccessful === true && stall === undefined)) {
-		return <ErrorElement />;
+		return (
+			<Alert severity="error">
+				<AlertTitle>We can&apos;t open your stall right now</AlertTitle>
+				Please try again in a few minutes. If it still doesn&apos;t work, email us your changes and we&apos;ll make them
+				for you.
+				<Stack direction="row" spacing={1} useFlexGap sx={{ mt: 2, flexWrap: 'wrap' }}>
+					<Button onClick={refetchStall} loading={isGetStallFetching} size="small" variant="contained" color="error">
+						Try again
+					</Button>
+
+					<Button href={getStallChangesEmailLink(stallId)} size="small" variant="outlined" color="error">
+						Email us your changes
+					</Button>
+				</Stack>
+			</Alert>
+		);
 	}
 
 	if (stall !== undefined && token !== null && signature !== null) {
@@ -104,7 +122,13 @@ function EditStallStallEditorForm(props: Props) {
 
 	const [
 		editStall,
-		{ isLoading: isEditingStallLoading, isSuccess: isEditingStallSuccessful, isError: isEditingStallErrored },
+		{
+			isLoading: isEditingStallLoading,
+			isSuccess: isEditingStallSuccessful,
+			isError: isEditingStallErrored,
+			originalArgs: submittedStall,
+			reset: resetEditStall,
+		},
 	] = useUpdateStallWithCredentialsMutation();
 
 	useEffect(() => {
@@ -130,11 +154,20 @@ function EditStallStallEditorForm(props: Props) {
 
 	return (
 		<React.Fragment>
-			{isEditingStallErrored === true && (
-				<Alert severity="error">
-					<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
-					Something went awry when we tried to submit your stall changes.
-				</Alert>
+			{isEditingStallErrored === true && submittedStall !== undefined && (
+				<StallNotSavedMessage
+					title="Sorry, we couldn't save your changes"
+					message="Nothing you've typed has been lost. Please try again in a few minutes. If it still doesn't work, email us your changes and we'll make them for you."
+					emailButtonLabel="Email us your changes"
+					emailLink={getStallEmailLink({
+						electionName: election.name,
+						pollingPlace: stall.polling_place ?? stall.location_info,
+						stall: submittedStall,
+						stallId: stall.id,
+						submitterType: stall.submitter_type,
+					})}
+					onClose={resetEditStall}
+				/>
 			)}
 
 			{stall.submitter_type === StallSubmitterType.Owner && (

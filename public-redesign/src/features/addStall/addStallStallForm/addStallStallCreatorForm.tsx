@@ -1,4 +1,3 @@
-import { Alert, AlertTitle } from '@mui/material';
 import React, { useCallback, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ErrorElement from '../../../ErrorElement';
@@ -23,6 +22,8 @@ import { WholeScreenLoadingIndicator } from '../../../app/ui/wholeScreenLoadingI
 import { enumFromStringValue } from '../../../app/utils';
 import { selectActiveElections } from '../../elections/electionsSlice';
 import type { IPollingPlace } from '../../pollingPlaces/pollingPlacesInterfaces';
+import { getStallEmailLink } from '../../stalls/stallEmail';
+import StallNotSavedMessage from '../../stalls/stallNotSavedMessage';
 import StallOwnerForm from '../../stalls/stallOwnerForm';
 import StallTipOffForm from '../../stalls/stallTipOffForm';
 import StallTipOffFormRunOut from '../../stalls/stallTipOffFormRunOut';
@@ -150,7 +151,13 @@ function AddStallStallCreatorForm(props: Props) {
 
 	const [
 		addStall,
-		{ isLoading: isAddingStallLoading, isSuccess: isAddingStallSuccessful, isError: isAddingStallErrored },
+		{
+			isLoading: isAddingStallLoading,
+			isSuccess: isAddingStallSuccessful,
+			isError: isAddingStallErrored,
+			originalArgs: submittedStall,
+			reset: resetAddStall,
+		},
 	] = useAddStallMutation();
 
 	useEffect(() => {
@@ -181,11 +188,19 @@ function AddStallStallCreatorForm(props: Props) {
 
 	return (
 		<React.Fragment>
-			{isAddingStallErrored === true && (
-				<Alert severity="error">
-					<AlertTitle>Sorry, we&lsquo;ve hit a snag</AlertTitle>
-					Something went awry when we tried to submit your stall.
-				</Alert>
+			{isAddingStallErrored === true && submittedStall !== undefined && (
+				<StallNotSavedMessage
+					title="Sorry, we couldn't submit your stall"
+					message="Nothing you've typed has been lost. Please try again in a few minutes. If it still doesn't work, email us the details and we'll add it for you."
+					emailButtonLabel="Email us your stall"
+					emailLink={getStallEmailLink({
+						electionName: election.name,
+						pollingPlace: pollingPlace ?? stallLocationInfo,
+						stall: submittedStall,
+						submitterType,
+					})}
+					onClose={resetAddStall}
+				/>
 			)}
 
 			{submitterType === StallSubmitterType.Owner && (

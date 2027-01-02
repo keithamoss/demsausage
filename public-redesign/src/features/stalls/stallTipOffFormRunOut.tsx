@@ -42,7 +42,12 @@ import { isItTimeForElectionDaySpecialTipOffs } from '../elections/electionHelpe
 import { selectActiveElections } from '../elections/electionsSlice';
 import { supportingIcons } from '../icons/iconHelpers';
 import type { IPollingPlace } from '../pollingPlaces/pollingPlacesInterfaces';
-import { getHiddenStepperButton, getPollingPlaceFormHeading, mobileStepperMinHeight } from './stallFormHelpers';
+import {
+	getHiddenStepperButton,
+	getPollingPlaceFormHeading,
+	mobileStepperMinHeight,
+	stallFormId,
+} from './stallFormHelpers';
 
 const StyledInteractableBoxFullHeight = styled(Box)(({ theme }) => ({
 	backgroundColor: theme.palette.mode === 'light' ? grey[100] : grey[800],
@@ -149,7 +154,7 @@ export default function StallTipOffFormRunOut(props: Props) {
 
 	return (
 		<StyledInteractableBoxFullHeight>
-			<form onSubmit={handleSubmit(onDoneWithForm)}>
+			<form id={stallFormId} onSubmit={handleSubmit(onDoneWithForm)}>
 				<Paper
 					square
 					elevation={0}
