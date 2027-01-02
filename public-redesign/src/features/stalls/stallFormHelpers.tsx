@@ -4,6 +4,9 @@ import type { IPollingPlace } from '../pollingPlaces/pollingPlacesInterfaces';
 
 export const mobileStepperMinHeight = 46.75;
 
+// Lets a button outside the form submit it. Only one stall form shows at a time.
+export const stallFormId = 'stall-form';
+
 export const getPollingPlaceFormHeading = (
 	stall: Stall | undefined,
 	pollingPlace: IPollingPlace | null | undefined,

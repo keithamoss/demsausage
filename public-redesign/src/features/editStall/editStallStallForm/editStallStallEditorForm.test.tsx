@@ -48,4 +48,12 @@ describe('EditStallStallEditorForm', () => {
 	it("says the link has expired or isn't valid when Django refuses the token", async () => {
 		expect(await renderAfterStallResponse(403)).toContain('This link has expired or isn&#x27;t valid');
 	});
+
+	it.each([500, 404])('offers another try and an email when the stall fails to load (%i)', async (status) => {
+		const html = await renderAfterStallResponse(status);
+
+		expect(html).toContain('We can&#x27;t open your stall right now');
+		expect(html).toContain('Try again');
+		expect(html).toContain('href="mailto:help@democracysausage.org?subject=Changes%20to%20stall%2012&amp;');
+	});
 });
