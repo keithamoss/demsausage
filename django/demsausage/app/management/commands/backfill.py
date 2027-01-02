@@ -6,7 +6,6 @@ from django.core.management.base import BaseCommand, CommandError
 
 from demsausage.app.sausage.publishing import (
     elections_in_publish_order,
-    ensure_map_images,
     get_sink,
     publish_election,
 )
@@ -41,11 +40,9 @@ class Command(BaseCommand):
         Publish each non-hidden, non-test election in turn with
         publish_election(), carrying on past failures.
 
-        Every public election also gets its map images (ensure_map_images()):
-        the fallback card if the sink has no image, and the current copy for
-        the primary, even when its publish is skipped as up to date. That
-        keeps the home page's og:image and the current_map_image/ check
-        working if the first screenshot after the flip fails.
+        Each publish queues the election's map screenshot, so with --force
+        every public election gets its image. An election skipped as up to
+        date queues none.
 
         Prints one line per election (the publish's log record, or a skipped
         or failed record), then a summary with each election's time. Exits
@@ -72,7 +69,6 @@ class Command(BaseCommand):
                     election.id, force=options["force"], sink=sink
                 )
                 if record is None:
-                    ensure_map_images(election, sink)
                     record = {"event": "publish_skipped", "election_id": election.id}
             # Carry on with the rest. A failed publish is also logged and kept
             # in last_publish_error by publish_election().

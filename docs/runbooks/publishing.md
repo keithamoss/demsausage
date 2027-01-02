@@ -27,7 +27,7 @@ A federal-size publish takes about 7 s on a 4-core machine, most of it brotli co
 
 Each public election's map image is at `api/0.1/map_image/{id}.png`, and the primary election's is copied to `api/0.1/current_map_image.png` (doc 15 §4.5).
 
-- Until its first successful render, an election's image is a **branded fallback card** (the logo and the election name), written by its first public publish.
+- **A new election has no image until its first screenshot succeeds**, usually shortly after its first public publish. Until then its address is a 404. If that screenshot fails, republish the election.
 - After every public publish, the publisher queues `task_generate_election_map_screenshot`, which renders the map in Firefox and writes it through the sink. Each publish of the primary election also rewrites the current copy, so it follows a change of primary even if the render fails.
 - **Screenshots and the loader run on the `slow` RQ queue**, with their own worker (`demsausage_python_rq_slow` in supervisord, logging to `rq_workers_slow.log`), so a publish on `cache_hydration` never waits behind them (A13). There's no throttling: each election has at most one screenshot running and one waiting, and extra requests are dropped. If images stop updating while publishes still work, check that worker is running.
 - **A failed render keeps the last good image.** Each failure goes to Sentry and adds one to the election's `map_image_failures`; the third in a row posts one Discord message. A success resets the count. To retry, republish the election.
@@ -51,10 +51,10 @@ python manage.py backfill --sink s3 --force --json
 ```
 - **Stop the publish worker first** (the RQ worker that runs publish jobs) and start it again afterwards. The backfill publishes in its own process, and two publishers at once can delete each other's unlisted version folders or roll back each other's `elections.json` entries. Publishes queued meanwhile wait and run when the worker restarts.
 - `--sink` (`local` or `s3`) is required and must match `PUBLISH_SINK`, so the target is stated, not assumed. Publish state (`published_version`, `published_at`) is shared, so a backfill to any other sink is refused. The bucket or folder comes from settings.
-- **Use `--force` for a new or emptied bucket** (the switchover, after a staging refresh). Without it, elections the database already records as published are skipped, and only their map images are written.
+- **Use `--force` for a new or emptied bucket** (the switchover, after a staging refresh). Without it, elections the database already records as published are skipped, and they get no map image.
 - **Also after loading a synthetic fixture** (`loaddata synthetic_small`, for local dev or tests): its elections have `data_version` and `published_version` both 0, so they count as up to date and `backfill --sink local` without `--force` publishes nothing.
 - One JSON line per election (its publish log line, or `publish_skipped` / `publish_failed`), then a `backfill` summary with each election's time and the total.
-- Every public election ends with an image at `api/0.1/map_image/{id}.png` (the fallback card if it has none) and the primary's copy at `api/0.1/current_map_image.png`, even when its publish was skipped. Each publish also queues the usual screenshot job, which writes through the worker's own `PUBLISH_SINK`: expect a long render queue after a full backfill, and possibly `map_image_failures` alarms.
+- Each publish queues the election's screenshot job, which writes through the worker's own `PUBLISH_SINK`: expect a long render queue after a full backfill, and possibly `map_image_failures` alarms. An election has no image until its screenshot is done, and one skipped as up to date queues none.
 - A failed election doesn't stop the rest; failures are listed at the end and the command exits non-zero. Re-running is safe: without `--force`, up-to-date elections are skipped.
 - Unlike `republish_all`, which queues jobs for the worker (and includes hidden elections, to delete their files), the backfill publishes in this process and reports as it goes.
 
