@@ -15,12 +15,12 @@ Status: **draft, rewritten 2026-12-31** for the four-function design ([doc 24](2
 
 **When:** doc 24's step 2, after its small items. It must land before the next federal election (round 95). There's no date: NSW is expected to be the only election in 2027.
 
-**Done when** no request from the public site, an embed or an external API user reaches the VM, and `backend.` is only a redirect for old opt-out links (C28).
+**Done when** no request from the public site, an embed or an external API user reaches the VM, and `backend.` is gone (C28).
 
 **The order changed** (maintainer, 2026-12-31). The earlier draft built a small separate function for submits first, then an edit function in Django later. Building one Django function once is simpler, but it needs Django's Lambda image, the upgrade to Django 5.2 and the private network's IPv6 to come **before** part C, not after. [What this rewrite changes](#what-this-rewrite-changes) lists the effects.
 
 **What still reaches the VM on `claude/nsw-trial`** (audited 2026-12-06, search added 2026-12-31):
-- **Through `backend.`:** stall submit; the edit page's read and save; the opt-out link in emails; the health check; and, once its PR merges, `search/`, which CloudFront sends there.
+- **Through `backend.`:** stall submit; the edit page's read and save; the health check; and, once their PR merges, `search/` and the opt-out links in emails, which CloudFront sends there.
 - **Not the VM:** map images, embeds and every other read come from S3 (A16, A24, B10).
 - **Indirectly:** the VM still publishes the files and renders map images. If it's down, the site keeps working on the last published data. Those move in doc 24's step 3c, not here.
 
@@ -64,8 +64,8 @@ Status: **draft, rewritten 2026-12-31** for the four-function design ([doc 24](2
 
 **Queue**
 - SQS standard queue plus a dead-letter queue, both with 14 days' retention (round 31) and SQS-managed encryption. The message holds the whole submission, the ULID, the time and the visitor's IP (round 19), with a version number that must match (round 23).
-- **`maxReceiveCount` goes from 5 to 1,000,** the most SQS allows. A stall that can't be saved because the database is down is retried about every 15 minutes, so 5 tries would send good stalls to the dead-letter queue after little more than an hour. At 1,000 they wait about 10 days. Bad messages don't loop: the code moves them to the dead-letter queue itself.
-- After an outage, waiting stalls can take **up to about 15 minutes** to appear. That's the jobs function's time limit, which loads need, and SQS won't retry a message sooner than that.
+- **`maxReceiveCount` goes from 5 to 1,000,** the most SQS allows. A stall that can't be saved because the database is down is retried about every 6 minutes, so 5 tries would send good stalls to the dead-letter queue after half an hour. At 1,000 they wait about 4 days. Bad messages don't loop: the code moves them to the dead-letter queue itself.
+- After an outage, waiting stalls appear **within a few minutes**. The jobs function stops after 1 minute (round 163), and AWS recommends waiting six times that before trying a message again.
 
 **Submissions**
 - The function applies today's rules: the open-election rule (round 35), and run-out and red-cross tip-offs on polling day only (round 26). The stricter food rules that run at approval today apply at submit (round 32).
@@ -86,7 +86,7 @@ Status: **draft, rewritten 2026-12-31** for the four-function design ([doc 24](2
 - **Signed, with no separate token** (maintainer, 6 Dec 2026): HMAC-SHA256 over the ULID, election, state, `submitter_type` and a purpose (`edit` or `opt-out`). They sit on `/edit/{ulid}#...` and `/opt-out/{ulid}#...`, with everything after the `#` (round 65).
 - Edit links stop when the election ends. Opt-out links never do.
 - **One key, in SSM,** separate from `SECRET_KEY` (round 9). Changing it breaks every live link. Accepted.
-- Links in the old format keep working until C28, then break (rounds 8, 37). Old opt-out links then redirect to a page saying the link has expired.
+- **Links in the old format stop working at C28** (maintainer, 2027-01-02), with no overlap, redirect or "expired" page. So C28 waits until at least **30 days after the last election's emails**, by-elections included.
 
 **Old booth search** (doc 24 §9 Q14)
 - `polling_places/search/` answers at the same address with the same layout, **from the published files, never the database**. No new file is published.
@@ -399,7 +399,7 @@ Steps in the same row can run in parallel.
 **Goal:** the queue and settings part C uses, per environment (doc 15 §6.3, §6.6, §7.4).
 
 **Do:**
-- **SQS** standard queue and **dead-letter queue**: 14 days' retention, SQS-managed encryption, `maxReceiveCount` 1,000, and a visibility timeout of at least the jobs function's 15-minute limit.
+- **SQS** standard queue and **dead-letter queue**: 14 days' retention, SQS-managed encryption, `maxReceiveCount` 1,000, and a visibility timeout of 6 minutes (six times the jobs function's 1-minute limit).
 - **SSM** parameters: the link key, the Turnstile secret, the secret header's value, and the email pause switch (plain, off by default). The maintainer sets the real values (round 40). Terraform uses the write-only `value_wo` argument, because with a plain `value` every refresh reads the real secret into its state, even with `ignore_changes`.
 - **Runbook:** setting the values; visitors' IPs sit in the queues for up to 14 days.
 
@@ -527,7 +527,7 @@ Steps in the same row can run in parallel.
 - **Runbook:**
   - pausing the queue's trigger for a polling place reload or a database move, and turning it back on;
   - stalls in the dead-letter queue: find the reason, fix it, then **Start DLQ redrive** in the AWS console, within 14 days of the submission (maintainer, 2026-12-31: no command of our own);
-  - after an outage, waiting stalls can take about 15 minutes to appear.
+  - after an outage, waiting stalls appear within a few minutes.
 
 **Don't:** check "are polling places loaded" at this point (§6.3a); send the confirmation email.
 
@@ -574,7 +574,6 @@ Steps in the same row can run in parallel.
 **Do:**
 - **`/edit/{ulid}`:** fill the form with the stall's current details. Not found: say it's still being processed, try again shortly. Database down: say editing is unavailable right now, try later. The email address is no longer shown or edited.
 - **`/opt-out/{ulid}`:** a button that sends the POST, then the result.
-- **An "opt-out link expired" page,** for C28's redirect.
 - Clear the part after the `#` from the address bar once read, and check Sentry and analytics don't carry it.
 - Keep `/edit-stall/...` until C28.
 
@@ -650,14 +649,15 @@ Steps in the same row can run in parallel.
 **Goal:** no public request reaches the VM: the definition of done.
 
 **Do:**
-- **Redirect old opt-out links:** a Cloudflare rule sends `/api/0.1/mail/opt_out/` on `backend.` and `staging-backend.` to C19's expired page. Both names stay proxied, with no VM behind them.
+- **Wait for 30 days** after the last election's emails, so few people still hold an old link.
+- **Remove both names,** `backend.` and `staging-backend.`, from DNS and Terraform. No redirect.
 - **Remove from Django:** the old link format and its helpers, the old `mail/opt_out/` view, the numeric lookup for old links, the old submit that saves straight to the database, and the unused `PUT`, `PATCH` and `DELETE` stall routes.
 - **Remove the rest:** `backend_server.conf`, the `backend.` origin in CloudFront, its CORS settings, the old opt-out address in the rate limit, and `/edit-stall` on the site and in the CloudFront Function.
-- **Runbook and `ARCHITECTURE.md`:** only the redirect remains.
+- **Runbook and `ARCHITECTURE.md`:** no mention of `backend.` remains.
 
 **Don't:** keep a fallback route (§14: fix forward).
 
-**Acceptance:** CI green; on staging the old routes no longer answer, admin triage still works, and an old opt-out link reaches the expired page. Doc 24's Z3 is the final check.
+**Acceptance:** CI green; on staging the old routes no longer answer, and admin triage still works. Doc 24's Z3 is the final check.
 
 **Ready when:** C25 has run in production for at least a week without a problem (suggested), and doc 24's Z2 has moved the health check.
 

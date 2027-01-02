@@ -32,7 +32,7 @@ For NSW the public map becomes a **static site reading published files** from Am
 | Constraint | Detail |
 |---|---|
 | People | One maintainer, part-time. Code is mostly written by AI agents (Claude, GitHub Copilot) from drafted issues, reviewed by the maintainer. |
-| Budget | Estimated AWS cost is well under US$1 a month, even in an election month (doc 15 §7). The new account has a US$20 monthly budget alert and a cost-anomaly alert. |
+| Budget | Estimated AWS cost is well under US$1 a month, even in an election month (doc 15 §7). The AWS account has a US$20 monthly budget alert and a cost-anomaly alert. |
 | Deadline | Switchover by 30-31 January 2027; polling day 27 March 2027 can't move. |
 | Load | Near zero most of the year, with a sharp spike on polling day. Estimate for NSW, scaled from Victoria's November 2026 election by population (about 1.2x: Victoria about 7.2M, NSW about 8.8M by March 2027, ABS): about 2.6M requests and 70 GB at Cloudflare in the election month, a third of it on polling day. CloudFront sees about 0.5M requests, because Cloudflare serves the rest from cache. |
 | Outages | Reads must survive a VM or database outage. Submissions may fail during one for NSW. |
@@ -47,7 +47,7 @@ For NSW the public map becomes a **static site reading published files** from Am
 | # | Decision | Why | Considered instead |
 |---|---|---|---|
 | 1 | **The public map reads versioned static files** from S3 | Survives VM outages, costs almost nothing, scales for polling day without capacity planning | Better caching in front of Django; a full serverless rebuild |
-| 2 | **Cloudflare Free stays in front; CloudFront and S3 sit behind it** in a new AWS account | Cloudflare already runs DNS, caching, the rate limit and logs for free. On the Free plan it can't fetch from a private S3 bucket (the needed host override is Enterprise-only), so CloudFront with Origin Access Control sits between them | Cloudflare-only (R2, Workers); AWS-only (Route 53, WAF) |
+| 2 | **Cloudflare Free stays in front; CloudFront and S3 sit behind it** in Democracy Sausage's own AWS account | Cloudflare already runs DNS, caching, the rate limit and logs for free. On the Free plan it can't fetch from a private S3 bucket (the needed host override is Enterprise-only), so CloudFront with Origin Access Control sits between them | Cloudflare-only (R2, Workers); AWS-only (Route 53, WAF) |
 | 3 | **Submissions stay in Django for NSW,** through a new `backend.` hostname | The serverless write path (Lambda, DynamoDB, SQS) is too much to build safely by January; it's a stretch goal, otherwise done before the federal election | Building the serverless write path now |
 | 4 | **Publishing stays in Django's existing job queue:** each publish writes a new version folder, then updates `elections.json` last | No visitor ever sees half a publish; version files can be cached for a year | Publishing from Lambda; overwriting files in place |
 | 5 | **Admin stays on the VM, with no AWS involvement** | Keeps the change small; admin is a handful of people | Moving admin now |
@@ -65,7 +65,7 @@ The serverless write path, moving admin off the VM, retiring the VM, moving the 
 
 ## 2. Stall lifecycle
 
-How a stall report moves from a member of the public to the map. Everything here is as the code works today, except that for NSW approval triggers a publish to S3 instead of refreshing a cache, edit and opt-out links point at `backend.`, and "closed" follows the new open rule (open until the end of polling day in the state's time zone).
+How a stall report moves from a member of the public to the map. Everything here is as the code works today, except that for NSW approval triggers a publish to S3 instead of refreshing a cache, edits are sent to `backend.`, and "closed" follows the new open rule (open until the end of polling day in the state's time zone).
 
 Who can submit:
 - **stall owners**, about their own stall;
@@ -195,7 +195,7 @@ gantt
 
 This section shows who is trusted to talk to what, and with which credential.
 
-There are **no VPCs or security groups in the new AWS account for NSW**. CloudFront and S3 are managed services that don't run in a VPC. Access to them is controlled by policy:
+There are **no VPCs or security groups in the AWS account for NSW**. CloudFront and S3 are managed services that don't run in a VPC. Access to them is controlled by policy:
 - Origin Access Control, so only this CloudFront distribution can read the buckets;
 - S3 "block public access";
 - IAM.
@@ -223,7 +223,7 @@ flowchart TB
     CFA("<b>admin.democracysausage.org</b><br/>[proxied hostname]"):::node
   end
 
-  subgraph AWSN[New AWS account: policy-controlled, no VPC]
+  subgraph AWSN[AWS, Democracy Sausage's account: policy-controlled, no VPC]
     EDGE("<b>CloudFront + Function</b><br/><br/>403 without the secret header"):::changed
     S3S[("<b>Site and data buckets</b><br/><br/>Private; block public access;<br/>readable only by this distribution")]:::changed
     S3L[("<b>Log bucket</b><br/><br/>Private; plan role can't read it")]:::changed
@@ -235,7 +235,7 @@ flowchart TB
     W("<b>RQ worker</b>"):::container
   end
 
-  subgraph DBZ[Existing AWS account]
+  subgraph DBZ[AWS, a separate account]
     PG[("<b>Postgres on EC2</b><br/><br/>Security group: allowlisted IPs only")]:::container
   end
 

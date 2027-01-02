@@ -459,3 +459,21 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **Any address that isn't a file gets `index.html`.** The function used to match about 30 route shapes copied from `routes.tsx` (rounds 51 and 149), which had to be kept in step forever. AWS Amplify's hosting works the same way: pages get the site and a missing file is a 404.
 - **A file** is a path ending in a dot, a letter, then letters or digits. AWS's sample function treats any dot as a file, which would break our map URLs.
 - **The cost:** made-up addresses get a 200 rather than a 404, as they do from nginx today. The site's "not found" page carries a `noindex` tag, to keep them out of search results.
+
+## Round 163: the maintainer's notes on the printed diagrams (2027-01-02)
+
+**For NSW:**
+- **The old API copies are dropped** (`map`, `elections/public`, `elections/upcoming`, `elections/{id}/stats`), reversing round 134. Four years of logs show no outside users. Map images stay, for link previews. A27, which only checked the copies, goes with them (#4744 closed).
+- **Opt-out links stay on the main domain,** reversing round 157. CloudFront passes them to Django, as it does the old search (#4797). Links already sent keep working.
+- **A failed load isn't run again automatically** (#4741). A person looks at why first.
+- **A friendlier message when a stall can't be saved,** offering to email the details to help@democracysausage.org, now the only address on the public site (#4808).
+
+**After NSW:**
+- **Five functions, not four.** Long jobs (loads and migrations) get up to 30 minutes and no retries. Ordinary jobs stop after 1 minute, so stalls waiting after an outage appear in a few minutes, not 15.
+- **Publishes go through a FIFO queue,** one at a time, with several changes to an election published together (doc 24 JB5).
+- **A loads table** stops two loads of one election and records failures (doc 13 §4.6).
+- **`backend.` goes completely,** and old-style edit and opt-out links with it, at least 30 days after the last election's emails. No redirect or "expired" page, reversing doc 23's Q9.
+- **Alarms:** two for the stall queue, in Terraform; the ops dashboard shows them too. Email bounce and complaint alarms come later. Budget alerts are imported into Terraform.
+- **No change** to what happens if AWS itself is down: the map relies on it being up.
+
+**Names:** the AWS account is Democracy Sausage's existing one, not a new one. The live database is in a separate AWS account.

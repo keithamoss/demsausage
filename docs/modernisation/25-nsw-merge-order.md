@@ -1,13 +1,14 @@
 # NSW 2027: merge order
 
-Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it, #4799 was added, and the review findings on the publishing pull requests were fixed. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
+Written 2026-12-31. Updated 2027-01-01, when the export removal (#4798) was folded into the pull requests that added it, #4799 was added, and the review findings on the publishing pull requests were fixed. Updated 2027-01-02 after round 163: #4744 closed, #4808 added. The order for the 58 open `claude/nsw-*` pull requests, checked by merging them in a scratch copy (results at the end). [Doc 20](20-nsw-implementation-plan.md) has the plan and dates; the [switchover runbook](https://github.com/keithamoss/demsausage/pull/4749) has the rehearsal and window steps.
 
 ## How it works
 
 Every pull request is already merged, in this order and with its conflicts resolved, on two branches:
 
-- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well. The same goes for #4733 (no longer keeps a list of the site's pages) in batch 9, #4672 (new tests) in batch 1, and #4653, #4674, #4671, #4675, #4706 and #4799 (new tests) and #4758 (now removes Microsoft login) in batch 2; #4705, #4710, #4734, #4738, #4739, #4740 and #4744 (new tests) in batch 3; and #4709, #4735, #4743 and #4742 (new tests) and #4736 and #4708 (so Knip passes) in batch 4.
-- **`claude/nsw-merged-later-3`** adds #4797, #4800, #4801, #4802, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
+- **`claude/nsw-merged-3`** has batches 1-9, #4745 and #4756. #4797 is based on it. #4727's latest commit is on top, so batch 6 needs it merged in as well. The same goes for #4733 (no longer keeps a list of the site's pages) in batch 9, #4672 (new tests) in batch 1, and #4653, #4674, #4671, #4675, #4706 and #4799 (new tests) and #4758 (now removes Microsoft login) in batch 2; #4705, #4710, #4734, #4738, #4739 and #4740 in batch 3; #4749 (switchover runbook) in batch 5; and #4709, #4735, #4743 and #4742 (new tests) #4736 and #4708 (so Knip passes) and #4808 in batch 4.
+- **`claude/nsw-batch-3`** is batch 3 on its own, with its latest commits and without #4744. The later batches merge onto it cleanly.
+- **`claude/nsw-merged-later-3`** adds #4797, #4808, #4800, #4801, #4802, #4752, the two switchover pull requests and the four after it. It includes the DNS changes, so never merge it whole.
 
 They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versions, which are out of date: don't use those.
 
@@ -27,7 +28,7 @@ They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versio
 |---|---|
 | 1 | `ea4372f8` |
 | 2 | `2b427a5d` |
-| 3 | `019d9a26` |
+| 3 | `01ae7323`, on `claude/nsw-batch-3` |
 | 4 | `aeb52b74` |
 | 5 | `6ab4e9ee` |
 | 6 | `05079552` |
@@ -42,8 +43,8 @@ They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versio
 | 0 | #4646 (not one of the 58) | The design docs into `staging`. Then make `staging` the default branch |
 | 1. Checks and test data | #4673, #4676, #4672, **#4677** | Tests on every pull request, the shared "is the election open" rule, synthetic data. #4677 edits old migrations so a new database can be built |
 | 2. Django fixes | #4653, **#4674**, **#4670**, #4671, #4700, **#4675**, #4701, **#4758**, **#4706**, **#4799** | Stall forms, emails, admin login, the `backend.` address, and the polling place search |
-| 3. Publishing | **#4705**, **#4710**, #4734, #4738, #4739, #4740, #4744 | Django writes each election's files to storage. #4705 has the only new migration |
-| 4. Public site | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4708, #4742, #4743, #4702, **#4703**, #4726 | The site reads the published files. #4703 is the privacy wording, which needs the maintainer's approval |
+| 3. Publishing | **#4705**, **#4710**, #4734, #4738, #4739, #4740 | Django writes each election's files to storage. #4705 has the only new migration |
+| 4. Public site | #4704, #4709, #4711, #4735, #4736, #4737, #4707, #4708, #4742, #4743, #4702, **#4703**, #4726, #4808 | The site reads the published files. #4703 is the privacy wording and #4808 the "couldn't send your stall" message; the maintainer approves the wording of both |
 | 5. Runbooks | #4746, #4749 | Election, polling day and switchover runbooks |
 | **→ `staging`** | One pull request from `claude/nsw-build` | First deploy to the Pi |
 | 6. Terraform set-up | **#4727**, **#4728** | CI's access to AWS. The maintainer applies #4727 from their laptop first |
@@ -55,7 +56,7 @@ They replace `claude/nsw-merged`, `claude/nsw-merged-2` and their `later` versio
 
 1. **#4745**: Django stops serving the public reads, and the export endpoint goes. It also closes the old polling place search until #4797, so merge these three together. On its own, five search tests fail.
 2. #4756: architecture docs. #4797 needs it.
-3. **#4797**: the old search keeps working for external API users, by name only.
+3. **#4797**: the old search keeps working for external API users, by name only, and so do the opt-out links in emails.
 4. **#4752**: points `staging.` at CloudFront. Last, and timed.
 
 #4797 replaces #4795, whose branch also held the DNS change and after-NSW work. #4798 (and #4796 before it) removed the export file that earlier pull requests added; those no longer add it, so it was closed.
@@ -89,10 +90,10 @@ Agreed with the maintainer, 2026-12-31:
 
 ## Checks
 
-- **Django:** 631 passed at batch 3; batches 4 and 5 don't change Django, so that covers the first staging deploy. 646 passed with everything up to the rehearsal except #4752, which is Terraform only. The 7 slow tests pass on the second, and lint is clean at both.
-- **Public site:** 163 tests, type checks and lint pass on both merged branches.
+- **Django:** 626 passed at batch 3 (rebuilt 2027-01-02); batches 4 and 5 don't change Django, so that covers the first staging deploy. 646 passed with everything up to the rehearsal except #4752, which is Terraform only. The 7 slow tests pass on the second, and lint is clean at both.
+- **Public site:** 174 tests, type checks and lint pass on both merged branches.
 - **Terraform:** every root validates up to the rehearsal, and the CloudFront Function's 77 tests pass.
-- **`claude/nsw-merged-later-3`:** 652 Django tests and the 7 slow ones passed, and its Terraform validates.
+- **`claude/nsw-merged-later-3`:** 665 Django tests passed (2027-01-02); the 7 slow ones passed before the latest changes, and its Terraform validates.
 - **`staging` as of 31 December is already merged in,** so moving there won't conflict. Its recent `log_analysis` note is carried into the election runbook.
 - **Not run:** any Terraform plan (no credentials here) or a real deploy.
 
@@ -101,5 +102,5 @@ Agreed with the maintainer, 2026-12-31:
 Logged by the maintainer, 2026-12-31. Status below.
 
 1. ✅ **Go through what was pushed to `staging` on 31 December** (2027-01-01). Nothing in it breaks the build. Two small pull requests came out of it, both approved by the maintainer and safe to merge any time after batch 1, as they only touch local tools: **#4800** (the log dashboard reads Cloudflare's logs) and **#4801** (the ops dashboard shows publishing). Scanners: no code; Cloudflare's free managed rules, with a paid plan around elections after NSW (doc 24 §10). Map traffic tracking and email reputation wait until after NSW.
-2. **Factor in the maintainer's comments from reviewing the diagrams** (doc 21). Not received yet.
+2. ✅ **Factor in the maintainer's comments from reviewing the diagrams** (doc 21; 2027-01-02). Decisions are in round 163.
 3. ✅ **Check that every open pull request has tests for the code it adds or changes** (2027-01-01). Most do; the map screens (#4711) are the main gap, checked by hand for NSW. Decided: browser tests stay after NSW as planned (SM15), the slow Django tests stay manual, and the approach is written up in **#4802** (documents only; merge it any time after batch 1).

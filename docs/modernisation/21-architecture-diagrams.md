@@ -1,6 +1,6 @@
 # 21. Architecture diagrams (C4): now, midterm and final
 
-Status: redrawn 2026-12-31 around three states (now, midterm, final), with the outside services in §1 and §7 and the four Lambda functions in the final state. The diagrams follow docs 15, 20, 23 and 24, and those docs win where they disagree. Doc 23 has the step between midterm and final, when the public function is live but admin and publishing are still on the VM. In the [C4 model](https://c4model.com) style.
+Status: redrawn 2026-12-31, and updated 2027-01-02 after the maintainer's notes on the printed pack (round 163), around three states (now, midterm, final), with the outside services in §1 and §7 and the five Lambda functions in the final state. The diagrams follow docs 15, 20, 23 and 24, and those docs win where they disagree. Doc 23 has the step between midterm and final, when the public function is live but admin and publishing are still on the VM. In the [C4 model](https://c4model.com) style.
 
 ## How to read these diagrams
 
@@ -92,8 +92,8 @@ flowchart LR
 | Logpush | Cloudflare's feature that copies every request log to storage (here, S3) |
 | Tunnel | Cloudflare Tunnel: reaches the Pi without opening ports |
 | `backend.`, `admin.`, `staging.` | Subdomains of democracysausage.org |
-| compat copies | Copies of published files at the old `/api/0.1` URLs, for third parties |
-| SQS, Lambda, EventBridge, Fargate | AWS managed services: queue, functions, scheduler/event bus, containers |
+| SQS, Lambda, EventBridge | AWS managed services: queue, functions, scheduler/event bus |
+| FIFO queue | An SQS queue that hands out messages in order, one batch at a time |
 | ULID | A sortable unique ID, planned for stalls after NSW |
 | SES | Amazon Simple Email Service |
 | Glacier IR | S3 Glacier Instant Retrieval: cheaper storage for old logs |
@@ -104,11 +104,11 @@ flowchart LR
 |---|---|---|---|---|---|
 | **Now** | Until the NSW switchover | Everything goes through Django on the VM | §1 | §2 | in §2 |
 | **Midterm** | From the switchover (30-31 January 2027), through NSW and until the VM is retired | The public site reads published files. Django on the VM handles writes, the old booth search and admin | §1 | §4 | §5 |
-| **Final** | Before the next federal election | No VM. Four Lambda functions share one Django image | §7 | §8 | §9 |
+| **Final** | Before the next federal election | No VM. Five Lambda functions share one Django image | §7 | §8 | §9 |
 
 **Extras:** §3 staging while the NSW work is built; §6 step-by-step flows for the midterm state; §10 what deploys and watches the final state; §11 email in the final state.
 
-**Between midterm and final** things change one at a time, so there's no separate diagram: the database moves to the Pi, email moves to SES, then the public function, the admin and jobs functions replace the VM piece by piece. The order is in doc 24 §6, which is due to be reworked for the four functions.
+**Between midterm and final** things change one at a time, so there's no separate diagram: the database moves to the Pi, email moves to SES, then the public, admin and job functions replace the VM piece by piece. The order is in doc 24 §6, which is due to be reworked for the five functions.
 
 ---
 
@@ -152,7 +152,7 @@ flowchart LR
   PUB -->|"Use the map, report stalls"| WEB
   ADM -->|"Run elections"| WEB
   EMB -->|"Show our map"| WEB
-  API_USERS -->|"Searches polling places by name"| BACK
+  API_USERS -->|"Search polling places by name"| BACK
   LNK -->|"Fetch map images"| BACK
   CRO -->|"Checks we're up"| BACK
   GH -.->|"Deploys"| BACK
@@ -201,7 +201,7 @@ flowchart TB
   TP("<b>Third parties</b><br/>[External API users,<br/>link previews]"):::externalorg
 
   subgraph DS[Democracy Sausage]
-    WEB("<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Map, search, stall forms"):::container
+    WEB("<b>Public site</b><br/>[Container: React SPA]<br/><br/>Map, search, stall forms"):::container
     ADMUI("<b>Admin site</b><br/>[Container: React SPA]<br/><br/>Election and stall management"):::container
     NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Serves both SPAs; answers some API<br/>reads straight from memcached"):::container
     API("<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Public API, admin API, auth"):::container
@@ -248,7 +248,7 @@ Staging today is the same stack on a Raspberry Pi, reached through Cloudflare Tu
 
 ## 3. Extra: deployment diagram for Democracy Sausage, staging while building (7 December 2026 to the switchover)
 
-Scope: the staging environment. Production stays exactly as in §2 until the switchover: nothing is promoted to `production` until then, apart from cherry-picked hotfixes (round 157). The new stack is built and tested here first, in a new AWS account in Sydney, behind Cloudflare Access.
+Scope: the staging environment. Production stays exactly as in §2 until the switchover: nothing is promoted to `production` until then, apart from cherry-picked hotfixes (round 157). The new stack is built and tested here first, in Democracy Sausage's AWS account, in Sydney, behind Cloudflare Access.
 
 ```mermaid
 ---
@@ -264,12 +264,12 @@ flowchart TB
     TUN("<b>Cloudflare Tunnel</b><br/>[Tunnel]"):::node
   end
 
-  subgraph AWSN[AWS: new account, ap-southeast-2]
+  subgraph AWSN[AWS: Democracy Sausage's account, ap-southeast-2]
     CFD("<b>CloudFront distribution: staging</b><br/>[CDN + CloudFront Function]<br/><i>★ changed in this stage</i>"):::changed
     subgraph S3N[Amazon S3]
       S3S[("<b>Site bucket</b><br/>[S3]<br/><br/>Public site build<br/><i>★ changed in this stage</i>")]:::changed
       S3L[("<b>Log bucket</b><br/>[S3]<br/><br/>Logpush, kept forever<br/><i>★ changed in this stage</i>")]:::changed
-      S3D[("<b>Data bucket</b><br/>[S3]<br/><br/>Published versions,<br/>compat copies, map images<br/><i>★ changed in this stage</i>")]:::changed
+      S3D[("<b>Data bucket</b><br/>[S3]<br/><br/>Published versions,<br/>map images<br/><i>★ changed in this stage</i>")]:::changed
     end
   end
 
@@ -317,7 +317,7 @@ What exists by the end of this stage (doc 20 §2): the AWS account baseline, Ter
 
 ## 4. Container diagram for Democracy Sausage, midterm (from the NSW switchover, 30-31 January 2027)
 
-Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. The old booth search (`search/`) still goes to Django, so external API users don't break (doc 24 §9 Q14; PR #4797, not merged yet). Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
+Scope: inside Democracy Sausage during NSW. Cloudflare is in front of every request, shown as "via Cloudflare" on the lines and as infrastructure in §5. The site's reads come from published static files and never touch Django. Two addresses on the public site still go to Django, passed on by CloudFront: the old booth search (`search/`), so external API users don't break (doc 24 §9 Q14), and the opt-out links in emails (round 163). Both are in PR #4797, not merged yet. Writes go straight from the site to Django through `backend.democracysausage.org`. Admin still goes straight to the VM. Memcached is gone (A25).
 
 ```mermaid
 ---
@@ -330,9 +330,9 @@ flowchart TB
   TP("<b>Third parties</b><br/>[External API users,<br/>link previews]"):::externalorg
 
   subgraph DS[Democracy Sausage]
-    WEB("<b>Public site</b><br/>[Container: React, Vite SPA]<br/><br/>Reads published files;<br/>posts writes cross-origin<br/><i>★ changed in this stage</i>"):::changed
-    EDGE("<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old API URLs and app routes to files<br/><i>★ changed in this stage</i>"):::changed
-    FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Site build, versioned election data,<br/>compat copies, map images<br/><i>★ changed in this stage</i>")]:::changed
+    WEB("<b>Public site</b><br/>[Container: React SPA]<br/><br/>Reads published files;<br/>posts writes cross-origin<br/><i>★ changed in this stage</i>"):::changed
+    EDGE("<b>Edge</b><br/>[Container: CloudFront + CloudFront Function]<br/><br/>Rejects requests without the secret header;<br/>maps old map image addresses<br/>and page addresses to files<br/><i>★ changed in this stage</i>"):::changed
+    FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Site build, versioned election<br/>data, map images<br/><i>★ changed in this stage</i>")]:::changed
     ADMUI("<b>Admin site</b><br/>[Container: React SPA]"):::container
     NG("<b>Web server</b><br/>[Container: nginx]<br/><br/>Admin, plus a backend. block:<br/>stall, opt-out, health and<br/>old search routes only<br/><i>★ changed in this stage</i>"):::changed
     API("<b>API</b><br/>[Container: Django, gunicorn]<br/><br/>Admin API, stall writes"):::container
@@ -350,9 +350,9 @@ flowchart TB
   PUB -->|"Views the map, reports stalls<br/>[browser]"| WEB
   ADM -->|"Runs elections"| ADMUI
   WEB -->|"Reads files<br/>[via Cloudflare]"| EDGE
-  TP -->|"Reads /api/0.1<br/>[HTTPS via Cloudflare cache]"| EDGE
+  TP -->|"Search by name,<br/>map images<br/>[via Cloudflare]"| EDGE
   EDGE -->|"Reads objects<br/>[S3 API, OAC]"| FILES
-  EDGE -->|"Old booth search only<br/>[HTTPS, backend.]"| NG
+  EDGE -->|"Opt-out links and<br/>old booth search only<br/>[HTTPS, backend.]"| NG
   WEB -->|"Submits and edits stalls<br/>[HTTPS via Cloudflare, backend.]"| NG
   ADMUI -->|"Calls the admin API<br/>[HTTPS via Cloudflare]"| NG
   NG -->|"Proxies allowed routes<br/>[HTTP]"| API
@@ -381,7 +381,7 @@ flowchart TB
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-If Django or Postgres is down in this stage, the map and every published read keep working, at the last published version. Submissions, edits, admin and the old booth search fail until it's back (doc 15 §1).
+If Django or Postgres is down in this stage, the map and every published read keep working, at the last published version. Submissions, edits, opt-outs, admin and the old booth search fail until it's back (doc 15 §1). The stall forms then offer to send the details by email instead (PR #4808, not merged yet).
 
 ---
 
@@ -402,7 +402,7 @@ flowchart TB
     LP("<b>Logpush job</b><br/>[HTTP requests dataset]"):::node
   end
 
-  subgraph AWSN[AWS: new account, ap-southeast-2, managed by Terraform]
+  subgraph AWSN[AWS: Democracy Sausage's account, ap-southeast-2, managed by Terraform]
     EDGE("<b>Edge</b><br/>[CloudFront, price class All,<br/>CloudFront Function, custom 404]"):::container
     subgraph S3N[Amazon S3]
       SITE[("<b>Site bucket</b>")]:::container
@@ -418,7 +418,7 @@ flowchart TB
     W("<b>Worker</b><br/>[RQ, Selenium]"):::container
   end
 
-  subgraph AWSOLD[AWS: existing account]
+  subgraph AWSOLD[AWS: a separate account]
     DB[("<b>Database</b><br/>[Postgres on EC2,<br/>IP allowlist]")]:::container
   end
 
@@ -431,7 +431,7 @@ flowchart TB
   H1 -->|"Forwards cache misses<br/>[HTTPS]"| EDGE
   EDGE -->|"Reads<br/>[S3 API, OAC]"| SITE
   EDGE -->|"Reads<br/>[S3 API, OAC]"| DATA
-  EDGE -->|"Old booth search<br/>[HTTPS]"| H2
+  EDGE -->|"Opt-out links,<br/>old booth search<br/>[HTTPS]"| H2
   LP -.->|"Writes gzipped logs<br/>[S3 API]"| LOGS
   H2 -->|"Forwards<br/>[HTTPS]"| NG
   H3 -->|"Forwards<br/>[HTTPS]"| NG
@@ -489,7 +489,6 @@ sequenceDiagram
   Q-)W: Delivers the job
   W->>DB: Reads the election's booths and stalls
   W->>S3: Writes a new version folder v{n}-{timestamp}
-  W->>S3: Writes compat copies
   W->>S3: Writes elections.json last (points at the new version)
   W-)Q: Enqueues the screenshot job, which writes the map image
   P->>CF: Requests elections.json
@@ -550,12 +549,12 @@ sequenceDiagram
   P->>CF: Requests elections.json and version files
   CF->>E: Forwards cache misses
   E-->>P: The last published version, so the map works
-  T->>CF: GET /api/0.1/... (old API)
+  T->>CF: GET a map image, for a link preview
   CF->>E: Forwards
-  E-->>T: Compat copies, at the last published version
+  E-->>T: Map images, at the last published version
   P->>CF: POST /api/0.1/stalls/ (backend.)
   CF-xVM: Can't connect
-  CF-->>P: Cloudflare error page (5xx)
+  CF-->>P: 5xx, so the form offers to email the details instead
   P-)SE: Reports the failed submission
   CR->>CF: Checks elections.json and a map image
   CF-->>CR: Both still served from S3, so they pass
@@ -611,7 +610,7 @@ flowchart LR
   PUB -->|"Use the map, report stalls"| WEB
   ADM -->|"Run elections"| WEB
   EMB -->|"Show our map"| WEB
-  API_USERS -->|"Searches polling places by name"| BACK
+  API_USERS -->|"Search polling places by name"| BACK
   LNK -->|"Fetch map images"| BACK
   CRO -->|"Checks we're up"| BACK
   GH -.->|"Deploys"| BACK
@@ -656,7 +655,7 @@ flowchart LR
 
 ## 8. Container diagram for Democracy Sausage, final (before the next federal election)
 
-Scope: inside Democracy Sausage once the VM is retired. **Four Lambda functions run one Django image**, each with its own entry point and permissions (doc 24 §9 Q12): public, admin, jobs and map images. New stalls go straight on the queue without touching the database, so people can still submit when it's down.
+Scope: inside Democracy Sausage once the VM is retired. **Five Lambda functions run one Django image**, each with its own entry point and permissions (doc 24 §9 Q12): public, admin, jobs, long jobs and map images. Long jobs are separate because a load can take many minutes, while an ordinary job should give up after one (round 163). New stalls go straight on the queue without touching the database, so people can still submit when it's down.
 
 ```mermaid
 ---
@@ -669,14 +668,16 @@ flowchart LR
   ADM(["<b>Maintainer and admins</b><br/>[Person]"]):::person
 
   subgraph DS[Democracy Sausage: all in AWS, except the Pi]
-    WEB("<b>Public site</b><br/>[Container: SPA on S3 + CloudFront]"):::container
-    ADMUI("<b>Admin site</b><br/>[Container: SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
-    FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Map data, old API copies,<br/>map images")]:::container
+    WEB("<b>Public site</b><br/>[Container: React SPA on S3 + CloudFront]"):::container
+    ADMUI("<b>Admin site</b><br/>[Container: React SPA on S3 + CloudFront]<br/><i>★ changed in this stage</i>"):::changed
+    FILES[("<b>Published files</b><br/>[Container: S3]<br/><br/>Map data, map images")]:::container
     PF("<b>Public function</b><br/>[Container: Django in Lambda]<br/><br/>New stalls, edits, opt-outs,<br/>old booth search<br/><i>★ changed in this stage</i>"):::changed
     AF("<b>Admin function</b><br/>[Container: Django in Lambda]<br/><br/>Everything the admin site does<br/><i>★ changed in this stage</i>"):::changed
-    Q[("<b>Queues</b><br/>[Container: SQS]<br/><br/>New stalls (with dead-letter<br/>queue); publish requests<br/><i>★ changed in this stage</i>")]:::changed
-    JF("<b>Jobs function</b><br/>[Container: Django in Lambda]<br/><br/>Saves queued stalls, publishes,<br/>loads polling places,<br/>reminder emails, migrations<br/><i>★ changed in this stage</i>"):::changed
-    IMG("<b>Map images function</b><br/>[Container: Lambda, same image]<br/><br/>Replaces Selenium<br/><i>★ changed in this stage</i>"):::changed
+    Q[("<b>New stall queue</b><br/>[Container: SQS]<br/><br/>With a dead-letter queue<br/><i>★ changed in this stage</i>")]:::changed
+    PQ[("<b>Publish queue</b><br/>[Container: SQS FIFO]<br/><br/>One publish at a time<br/><i>★ changed in this stage</i>")]:::changed
+    JF("<b>Jobs function</b><br/>[Container: Django in Lambda,<br/>1 minute at most]<br/><br/>Saves queued stalls, publishes,<br/>reminder emails<br/><i>★ changed in this stage</i>"):::changed
+    LJ("<b>Long jobs function</b><br/>[Container: Django in Lambda,<br/>30 minutes at most, no retries]<br/><br/>Loads polling places,<br/>migrations<br/><i>★ changed in this stage</i>"):::changed
+    IMG("<b>Map images function</b><br/>[Container: Lambda, same image]<br/><br/>Draws each election's share image<br/>on a Mapbox background, and saves<br/>it to S3. Replaces Selenium<br/><i>★ changed in this stage</i>"):::changed
     DB[("<b>Database</b><br/>[Container: Postgres]<br/><br/>RDS in elections,<br/>the Pi between them<br/><i>★ changed in this stage</i>")]:::changed
     EVB("<b>EventBridge</b><br/>[Container: schedules and rules]<br/><i>★ changed in this stage</i>"):::changed
   end
@@ -694,12 +695,17 @@ flowchart LR
   PF -->|"Edits, opt-outs<br/>[SQL]"| DB
   PF -->|"Reads, for<br/>booth search"| FILES
   AF -->|"Reads and writes<br/>[SQL]"| DB
-  AF -.->|"Asks for a publish<br/>or a load"| Q
+  AF -.->|"Asks for<br/>a publish"| PQ
+  AF -.->|"Starts a load"| LJ
   Q -.->|"Starts"| JF
+  PQ -.->|"Starts"| JF
   EVB -.->|"Starts on schedule"| JF
+  LJ -->|"Reads and writes<br/>[SQL]"| DB
+  LJ -.->|"Asks for<br/>a publish"| PQ
+  LJ -.->|"Reports a load<br/>that was cut off"| JF
   JF -->|"Reads and writes<br/>[SQL]"| DB
   JF -.->|"Publishes"| FILES
-  JF -.->|"Asks for images"| IMG
+  JF -..->|"Asks for images"| IMG
   IMG -.->|"Writes images"| FILES
   JF -.->|"Pings"| EVB
   EVB -.->|"Posts"| DIS
@@ -714,13 +720,13 @@ flowchart LR
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-Every web request goes through Cloudflare. The public function never opens the database for a new stall or a search (doc 23). How a load is started (through the queue as drawn, or directly) is settled when the loader is built (doc 24 JB8). Migrations are started by the release workflow (§10). Emails, which the public, admin and jobs functions all send, are in §11.
+Every web request goes through Cloudflare. The public function never opens the database for a new stall or a search (doc 23). The admin function starts a load directly, and a load that fails isn't run again by itself. Migrations are started by the release workflow (§10). Emails, which the public, admin and jobs functions all send, are in §11.
 
 **No copies are kept warm**, before an election or between them, so the first request after a quiet spell is slow. Provisioned concurrency is added only if performance turns out really poor (doc 24 §9 Q13).
 
-**When the database comes back after an outage,** stalls waiting on the queue can take about 15 minutes to appear (doc 23 C15).
+**When the database comes back after an outage,** stalls waiting on the queue appear within a few minutes (doc 23 C15).
 
-**What goes away by this stage:** the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, cron, Mailgun, and `backend.` (kept only as a redirect for old opt-out links).
+**What goes away by this stage:** the DigitalOcean VM, nginx, Redis, RQ and rq-dashboard, Selenium and Firefox, cron, Mailgun, and `backend.`. The old style of edit and opt-out links goes too, at least 30 days after the last election's emails (round 163).
 
 ---
 
@@ -737,10 +743,9 @@ flowchart LR
   subgraph CFN[Cloudflare: democracysausage.org zone, Free plan]
     H1("<b>democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Cache, rate limit,<br/>secret header"):::node
     H3("<b>admin.democracysausage.org</b><br/>[Proxied hostname]<br/><br/>Secret header"):::node
-    H2("<b>backend.democracysausage.org</b><br/>[Redirect only]<br/><br/>Old opt-out links to a<br/>'link expired' page"):::node
   end
 
-  subgraph AWSN[AWS: ap-southeast-2, managed by Terraform]
+  subgraph AWSN[AWS: Democracy Sausage's account, ap-southeast-2, managed by Terraform]
     CF1("<b>Public edge</b><br/>[CloudFront]"):::container
     CF2("<b>Admin edge</b><br/>[CloudFront]"):::container
     subgraph S3N[Amazon S3]
@@ -751,12 +756,14 @@ flowchart LR
     subgraph OUT[Outside the VPC, to reach Mapbox]
       IMG("<b>Map images function</b><br/>[Lambda, same image]"):::container
     end
-    Q[("<b>Queues</b><br/>[SQS]<br/><br/>Ingest (with dead-letter<br/>queue) and publish")]:::container
+    Q[("<b>New stall queue</b><br/>[SQS, with a<br/>dead-letter queue]")]:::container
+    PQ[("<b>Publish queue</b><br/>[SQS FIFO]")]:::container
     EVB("<b>EventBridge</b><br/>[Rules, schedules,<br/>API destinations]"):::container
     subgraph VPC[Private network, VPC: no NAT gateway, outbound over IPv6 only]
       PF("<b>Public function</b><br/>[Django in Lambda]"):::container
       AF("<b>Admin function</b><br/>[Django in Lambda]"):::container
       JF("<b>Jobs function</b><br/>[Django in Lambda]"):::container
+      LJ("<b>Long jobs function</b><br/>[Django in Lambda]"):::container
       DBS("<b>Database address</b><br/>[A setting: which database is live]"):::node
       RDS[("<b>Database, in elections</b><br/>[RDS Postgres, db.t4g.small]<br/><br/>Created before each election,<br/>destroyed after")]:::container
     end
@@ -774,12 +781,16 @@ flowchart LR
   CF2 -->|"Reads"| ASITE
   CF2 -->|"Admin API<br/>[function URL]"| AF
   PF -.->|"Queues new stalls"| Q
-  AF -.->|"Queues work"| Q
+  AF -.->|"Asks for<br/>a publish"| PQ
+  AF -.->|"Starts loads<br/>[Lambda API over IPv6]"| LJ
+  LJ -.->|"Asks for<br/>a publish"| PQ
   Q -.->|"Starts"| JF
+  PQ -.->|"Starts"| JF
   EVB -.->|"Schedules"| JF
   PF --> DBS
   AF --> DBS
   JF --> DBS
+  LJ --> DBS
   DBS -->|"In elections<br/>[SQL inside the VPC]"| RDS
   DBS -->|"Between elections<br/>[SQL over IPv6, TLS]"| PI
   JF -.->|"Writes files<br/>[S3 gateway endpoint]"| DATA
@@ -825,19 +836,20 @@ flowchart TB
 
   subgraph AWSN[AWS]
     ECR[("<b>ECR</b><br/>Container images")]:::node
-    LAM("<b>Lambda functions</b><br/>[Public, admin, jobs,<br/>map images: one image]"):::container
+    LAM("<b>Lambda functions</b><br/>[Public, admin, jobs, long jobs,<br/>map images: one image]"):::container
     SITES("<b>Public and admin sites</b><br/>[S3 + CloudFront]"):::container
     SSM[("<b>SSM Parameter Store</b><br/>Secrets")]:::node
-    CW("<b>CloudWatch</b><br/>Function logs, alarms"):::node
+    CW("<b>CloudWatch</b><br/>Function logs, queue numbers,<br/>two stall queue alarms"):::node
     EVB("<b>EventBridge</b><br/>Sends to Discord"):::node
     LOGS[("<b>Log bucket</b><br/>[S3]<br/><br/>Every web request")]:::node
-    BUD("<b>Budget and cost alerts</b>"):::node
+    BUD("<b>Budget and cost alerts</b><br/>Managed by Terraform"):::node
   end
 
   CF("<b>Cloudflare</b><br/>[In front of every request]"):::node
   CRON("<b>Cronitor</b><br/>[Uptime checks]"):::external
   SEN("<b>Sentry</b><br/>[Errors]"):::external
   DIS("<b>Discord</b><br/>[Phone alerts]"):::external
+  OPS("<b>Ops dashboard</b><br/>[On the maintainer's laptop]<br/><br/>Everything in one place"):::container
   ME(["<b>Maintainer</b>"]):::person
 
   TF -.->|"Creates and changes"| AWSN
@@ -860,6 +872,8 @@ flowchart TB
   DIS -.->|"Notifies"| ME
   SEN -.->|"Alert rules"| ME
   BUD -.->|"Emails"| ME
+  OPS -->|"Reads stalls waiting, failed<br/>stalls and active alarms<br/>[read-only AWS login]"| CW
+  ME -->|"Watches"| OPS
 
   classDef person fill:#fff,stroke:#297e06,stroke-width:3px,color:#297e06
   classDef container fill:#fff,stroke:#1168bd,stroke-width:3px,color:#1168bd
@@ -869,6 +883,8 @@ flowchart TB
   style AWSN fill:none,stroke:#444444,stroke-width:2px,stroke-dasharray:2 4,color:#444444
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
+
+**The two alarms** are for stalls: one that couldn't be saved, and one that has waited too long (doc 24 SM5). The ops dashboard shows the same things, with how many stalls are waiting.
 
 **What wakes the maintainer:** Discord, for alarms, Cronitor and Django's pings. Sentry's alert rules and the AWS budget emails arrive separately.
 
@@ -893,12 +909,9 @@ flowchart LR
     WEB("<b>Public site</b><br/>Edit and opt-out pages"):::container
     DB[("<b>Database</b><br/>Stalls, and every email<br/>event, kept forever")]:::container
     EV1("<b>EventBridge</b><br/>Email events to Django:<br/>sent, delivered, opened,<br/>bounced, complained"):::container
-    EV2("<b>EventBridge</b><br/>Alarms to Discord"):::container
-    CW("<b>CloudWatch alarms</b><br/>Bounce rate, complaint rate"):::container
   end
 
   SES("<b>Amazon SES</b><br/>[Keeps a searchable copy<br/>of events for 30 days]"):::external
-  DIS("<b>Discord</b>"):::external
 
   FN -.->|"1. Sends"| SES
   DJ -.->|"1. Sends"| SES
@@ -907,9 +920,6 @@ flowchart LR
   SES -.->|"3. Events"| EV1
   EV1 -.->|"4. Posts each event<br/>[HTTPS, admin host]"| DJ
   DJ -->|"5. Saves"| DB
-  SES -.->|"Overall rates"| CW
-  CW -.->|"Too high"| EV2
-  EV2 -.->|"Posts"| DIS
   SUB -->|"Clicks a link<br/>in the email"| WEB
   WEB -->|"Sends the edit or opt-out<br/>[HTTPS]"| FN
   FN -->|"Saves"| DB
@@ -922,7 +932,7 @@ flowchart LR
   linkStyle default stroke:#444444,stroke-width:1.5px,color:#444444
 ```
 
-The confirmation email carries an edit link only. EventBridge is drawn twice because its two jobs are unrelated. If Django or the database is down for over 24 hours, step 4's events are lost, which is accepted (doc 24 EM3).
+The confirmation email carries an edit link only. Alarms on bounces and complaints come later (doc 24 SM7). If Django or the database is down for over 24 hours, step 4's events are lost, which is accepted (doc 24 EM3).
 
 ---
 
@@ -936,7 +946,8 @@ The confirmation email carries an edit link only. EventBridge is drawn twice bec
 | Old booth search (external API users) | Django on the VM | Django on the VM | **Public function, from the published files** |
 | Other old lookups (`lookup/`, `nearby/`, `stall_lookup/`) | Django on the VM | **Retired** | Retired |
 | Admin | VM | VM | **Admin function + S3** |
-| Publishing, loads, reminder emails, migrations | VM | VM (publishes to S3) | **Jobs function** |
+| Publishing and reminder emails | VM | VM (publishes to S3) | **Jobs function** |
+| Loads and migrations | VM | VM | **Long jobs function** |
 | Map images | Selenium | Selenium | **Map images function** |
 | Database | AWS EC2 | EC2, then **the Pi after NSW** | **RDS in elections, the Pi between them** |
 | Email | Mailgun | Mailgun, then **SES after NSW** | SES |

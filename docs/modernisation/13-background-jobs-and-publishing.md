@@ -117,10 +117,20 @@ sweep():
 - **Review and approve are in scope for the first version (decided).** After processing, the import stops at `ready_for_review`. An admin sees the diff against current data (added, removed, changed and unmatched booths) and must approve before it is applied. Reconciling individual differences, and letting other admins run imports, come later.
 - **Applying** is one transaction ending in `mark_election_changed()`.
 - **Runner:** the same process claims `uploaded` rows with `SELECT … FOR UPDATE SKIP LOCKED` and runs each in a subprocess with a timeout.
-  - Retry once on crash: an `attempts` counter.
-  - A heartbeat column lets a restarted runner reclaim stuck rows.
+  - **No automatic retry** (maintainer, 2027-01-02): a person looks at why a load failed before running it again.
 - Records who uploaded, who approved and the results. That replaces the RQ success/failure history rows for this job.
 - Fits the loader redesign (section 2, phase 2, and `LOADER_REDESIGN_PLAN.md`).
+
+**The first step: a loads table** (maintainer, 2027-01-02; doc 24 JB6). It's the start of this model, without the review and approve steps:
+- **One row per load:** the election, who started it, when, the status, each stage and the result. Dry runs count.
+- **Postgres refuses a second running load for the same election,** with a message like "already running, started by Alex at 2:15pm". Different elections can load at once.
+- **The whole load is one transaction, including marking it finished.** Today it's two. So a load that's cut off leaves no half-loaded booths.
+- **Three ways a failed load is marked as failed:**
+  1. An ordinary error: the loader marks it.
+  2. AWS cuts it off: Lambda's "on failure" setting starts the jobs function, which marks it.
+  3. Both miss it: a load still "running" after **35 minutes** counts as failed, checked only when someone starts another. Lambda stops everything at 30, so it can't still be going.
+- **A staging test** cuts a load off on purpose and checks all of this.
+- **`save_logs()` has to change:** it writes a file under `/app/logs/` once the data is saved, which fails on Lambda's read-only disk. The result goes in the row instead.
 
 ### 4.7 Process layout
 - One management command (`manage.py background`) runs two threads or event-loop tasks: the publisher, and the import runner.

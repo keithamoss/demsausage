@@ -1,5 +1,7 @@
 # 20. NSW 2027 implementation plan
 
+> **Changed 2027-01-02 (round 163):** the old API copies aren't published, so **A27 is dropped** (#4744 closed) and A16 is stats only. Opt-out links stay on the main domain. Where a step below mentions compat copies, A27's `--diff` or opt-out links on `backend.`, skip it. The switchover runbook (#4749) is up to date.
+
 Status: **draft, 2026-12-05.** For the maintainer to review before the first issues are created. It follows doc 15 through round 158, and a last pass checked every round of the decision log against this doc, docs 15, 18 and 19 and the inputs file (doc 15 §16).
 
 ## 1. Purpose and how to use it
@@ -38,7 +40,6 @@ Issue drafts use doc 18's format and rules ("Rules for every issue" in doc 18 ap
 
 **Go/no-go, part 1, by Friday 29 January** (doc 15 §9.4; checked on staging):
 - the rehearsal (D12) done and timed, the runbook fixed, and the production backfill's time estimated (§5);
-- A27's diff clean, or each difference explained;
 - D9's staging checks and D10's basic load test done;
 - D8's production plan reviewed; the production certificate issued (D6);
 - Logpush delivering to the log bucket (D6);

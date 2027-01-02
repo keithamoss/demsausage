@@ -1,5 +1,7 @@
 # 18. Part A issues (draft for review)
 
+> **Changed 2027-01-02 (round 163):** A16's old API copies and all of A27 are dropped, and A23's opt-out links stay on the main domain.
+
 Status: **draft, 2026-12-05,** updated for doc 15 rounds 157-158. For the maintainer to edit before any issues are created (round 105). Once agreed, each becomes a GitHub issue under the **NSW 2027** milestone with the label **part-a**.
 
 **The cross-part plan** (milestones, critical path, week-by-week, the switchover window, and the part B and D issues) is [doc 20](20-nsw-implementation-plan.md).
