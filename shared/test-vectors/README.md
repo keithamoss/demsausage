@@ -10,7 +10,7 @@ Cases that Django (pytest) and the public site (Vitest) both run, so they agree.
 - `now`: the time to check, in UTC;
 - `open`: whether submissions and edits are accepted at `now`.
 
-`nearby.json` pins nearby search (doc 20 B6): Django's `polling_places/nearby/` results for a few points, computed over election 1 of the A21 synthetic fixture (`synthetic_small`). The public site's `findNearbyFeatures()` must return the same booths in the same order. It has:
+`nearby.json` pins nearby search (doc 20 B6): Django's `polling_places/nearby/` results for a few points, computed over election 1 of the A21 synthetic fixture (`synthetic_small`). The public site's `findNearbyFeatures()` must return the same booths, with distances within 0.5%: Django measures on the Earth's slightly squashed shape, and the site on a sphere. Booths that close to each other can swap places. It has:
 
 - `points`: the election's active booths, as `[id, lon, lat]`;
 - `cases`: each with a `name`, the search point's `lon` and `lat`, and Django's `results`, nearest first, each an `id` and its `distance_km` (rounded to 2 places, as Django returns it).

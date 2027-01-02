@@ -40,13 +40,18 @@ describe('findNearbyFeatures', () => {
 		expect(vectors?.cases.length).toBeGreaterThan(0);
 	});
 
-	it.each(vectors?.cases ?? [])('matches Django: $name', ({ lon, lat, results }) => {
-		const found = findNearbyFeatures(features, lon, lat).map(({ feature, distanceKm }) => ({
-			id: feature.id,
-			// Django rounds `distance_km` to 2 places.
-			distance_km: Math.round(distanceKm * 100) / 100,
-		}));
-		expect(found).toEqual(results);
+	// Django measures on the Earth's squashed shape and OpenLayers on a sphere, so distances can differ by up to
+	// 0.5% (plus 0.01 km, as Django rounds to 2 places), and booths that close to each other can swap places.
+	it.each(vectors?.cases ?? [])('finds the booths Django does: $name', ({ lon, lat, results }) => {
+		const found = findNearbyFeatures(features, lon, lat);
+		const djangoKm = new Map(results.map(({ id, distance_km }) => [id, distance_km]));
+
+		expect(found.map(({ feature }) => feature.id).sort()).toEqual(results.map(({ id }) => id).sort());
+		for (const [i, { distance_km }] of results.entries()) {
+			const tolerance = distance_km * 0.005 + 0.01;
+			expect(Math.abs(found[i].distanceKm - distance_km)).toBeLessThan(tolerance);
+			expect(Math.abs((djangoKm.get(found[i].feature.id) ?? 0) - distance_km)).toBeLessThan(tolerance);
+		}
 	});
 
 	it('orders booths at the same distance by id', () => {
