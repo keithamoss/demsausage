@@ -13,6 +13,7 @@ from unittest.mock import patch
 import brotli
 import pytest
 from django.core.management import call_command
+from rest_framework.renderers import JSONRenderer
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage.publishing import LocalFolderSink, publish_election
@@ -46,8 +47,8 @@ def test_stats_file_holds_the_elections_stats(sink, election_id):
 
     stats = get_sausagelytics(Elections.objects.get(id=election_id)).get_stats()
     folder = f"data/{election_id}/v3-20270116093012/"
-    published = json.loads(brotli.decompress(sink.get(folder + "stats.json")))
-    assert published == json.loads(json.dumps(stats))
+    published = brotli.decompress(sink.get(folder + "stats.json"))
+    assert published == JSONRenderer().render(stats)
 
     entry = json.loads(sink.get("data/elections.json"))[0]
     assert entry["files"]["stats"] == "/" + folder + "stats.json"
