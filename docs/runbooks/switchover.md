@@ -64,8 +64,9 @@ On the Pi:
 ### 3. Merge A25, and clean up the Pi's nginx first
 
 1. Merge A25 into `staging`, then the architecture docs (#4756), then the polling place search (#4797). `staging_cicd.yml` builds the new Django image (it builds no nginx image), and #4797 also changes staging's CloudFront. **After each merge, wait for both of its `staging_cicd.yml` runs to finish green before merging the next one:** they all write the same `latest-staging` image, so a slower, older run can overwrite a newer one. After #4797, wait for its `apply-staging` too, then pull.
-2. Restart the Django-image containers on it:
+2. Pause the workers ([why](#6-restart-on-the-new-images-and-republish)), then restart the Django-image containers on it:
    ```
+   docker compose exec $DJANGO django-admin rqsuspend
    docker compose pull $APP
    docker compose up -d --no-deps $APP
    ```
@@ -77,12 +78,12 @@ On the Pi:
    docker compose exec $NGINX nginx -s reload
    ```
 4. Stop and remove memcached (and its service in the stack's compose file); drop `MEMCACHED_LOCATION` and `PUBLISH_TO_SINK` from the env file ([publishing.md](publishing.md#the-switchover-clean-up-a25)).
-5. **Republish, timed, as window step 6 will.** Wait for the queue to be empty first ([why](staging-refresh.md#3-republish-every-election)), then:
+5. **Republish, timed, as window step 6 will:**
    ```
-   time docker compose exec $DJANGO django-admin republish_all --force
+   docker compose exec $DJANGO django-admin backfill --sink s3 --force
    docker compose exec $DJANGO django-admin publish_status
    ```
-   Repeat `publish_status` until the republish has finished (the rule in [staging-refresh.md](staging-refresh.md#3-republish-every-election)); record the time from the command to that point.
+   Record the backfill's total. The workers stay paused until the flip.
 
 `staging.` is down from here until step 4. The Pi's nginx image doesn't change, so production's new nginx image isn't tested here: that check is a [go/no-go item](#gono-go-part-1-by-the-friday-before).
 
@@ -96,7 +97,7 @@ curl -sI https://staging.democracysausage.org/ \
   | grep -i '^HTTP\|^x-amz-cf-id'    # 200 with x-amz-cf-id: served by CloudFront
 ```
 
-(The service token's values come from your shell's environment, never typed into a file.) Then redraw the map images from the new site, as window step 9 does: `docker compose exec $DJANGO django-admin republish_all --force`. If the plan showed a replace, expect a few seconds with no record.
+(The service token's values come from your shell's environment, never typed into a file.) Then start the workers again, as window step 9 does, which draws the map images from the new site: `docker compose exec $DJANGO django-admin rqresume`. If the plan showed a replace, expect a few seconds with no record.
 
 **Rollback: don't revert D6 PR 2.** The record is in Terraform's state, so a revert destroys it. Instead, in the Cloudflare dashboard edit `staging.` back to the CNAME to the Pi's tunnel, then run `terraform state rm cloudflare_dns_record.staging` in `infra/cloudflare` (from your laptop, with the state bucket) and fix the config forward.
 
@@ -131,7 +132,7 @@ Fill this in at the rehearsal and copy the times into doc 20 §5.2 (replacing th
 | 2. Backfill total (T_backfill upper bound) | | slowest stage: |
 | 2. Federal 2025 publish | | |
 | 3. A25 and the Pi's nginx | | |
-| 3.5 `republish_all --force` until `publish_status` is clean (window step 6) | | |
+| 3.5 Second backfill (window step 6) | | |
 | 4. `staging.` flip, merge to first good response | | |
 | 5. Checks after | | |
 
@@ -286,7 +287,7 @@ On the VM. The running containers stay on the old image throughout; the old site
    time docker compose run --rm --no-deps --entrypoint django-admin $DJANGO \
      backfill --sink s3 --force --json | tee logs/backfill-production.jsonl
    ```
-   The running worker is the old code, which writes memcached, not S3, so it doesn't need stopping. The screenshots the backfill queues are taken by that old worker, so there are no map images in S3 until step 6 queues them again.
+   The running worker is the old code, which writes memcached, not S3, so it doesn't need stopping. The screenshots the backfill queues are taken by that old worker, so there are no map images in S3 until step 9.
 4. The last line is the `backfill` summary. If it lists failures, re-run the same command without `--force`: up-to-date elections are skipped. A failure that repeats is a go/no-go question at step 8.
 
 ### 5. Spot-check on `preview.`
@@ -303,18 +304,24 @@ Note anything wrong. The `elections` list matches what the old site shows.
 
 From here the old site is degraded (its lookups need a login, and Django's public reads are gone), so keep steps 6-9 short.
 
-```
-docker compose up -d --no-deps $APP
-```
+1. **Pause the workers,** which stay paused until step 9. A map image is a screenshot of `https://democracysausage.org`, still the old site, and the job only accepts the new one, so until the flip every screenshot would fail and retry, holding up the queue.
+   ```
+   docker compose exec $DJANGO django-admin rqsuspend
+   ```
+   A job already running finishes first: wait until the RQ dashboard shows nothing running.
+2. Restart:
+   ```
+   docker compose up -d --no-deps $APP
+   ```
+   The new Django's entrypoint runs `migrate` (a no-op now). The pause survives the restart.
+3. Publish everything again, to pick up changes made since step 4. This publishes directly, so it doesn't need the workers, and queues each election's screenshot for step 9, current elections first:
+   ```
+   docker compose exec $DJANGO django-admin backfill --sink s3 --force
+   docker compose exec $DJANGO django-admin publish_status
+   ```
+   The summary should show no failures, and every current election published at its latest version with no error.
 
-**Wait for the queue to be empty first:** the RQ dashboard's `cache_hydration` queue shows nothing queued or running. A forced request for an election that already has a publish job queued or running is dropped (`rq/custom_classes.py`), so a job left in the queue would stop that election's forced republish. Jobs queued by the old code during the window run first. Then:
-
-```
-docker compose exec $DJANGO django-admin republish_all --force
-docker compose exec $DJANGO django-admin publish_status
-```
-
-Leave nginx alone: it changes in step 10. The new Django's entrypoint runs `migrate` (a no-op now). Repeat `publish_status` until the republish has finished: the RQ dashboard's `cache_hydration` queue empty with no failed publish jobs, and every current election published at its latest version with a last-published time after this step started and no error. (A forced republish doesn't change the versions, so the versions alone don't show it has finished.) Screenshots render against `https://democracysausage.org`, still the old site, so some map images are empty until step 9 redraws them.
+Leave nginx alone: it changes in step 10. Nothing saved in admin is published until step 9.
 
 ### 7. Write checks through `preview.`
 
@@ -350,7 +357,6 @@ On `preview.`, before the DNS flip. Each item has its check:
   https://preview.democracysausage.org/api/0.1/polling_places/search/?election_id=<a public id>&polling_place_names=<two names, comma-separated, URL-encoded>
   ```
 - [ ] **`publish_status` showing every current election published at its latest version.** Check: step 6's last `publish_status`.
-- [ ] **The current map image exists,** so the home page's share image and the Cronitor check work from the flip. Check: in a browser logged in through Access, `https://preview.democracysausage.org/api/0.1/current_map_image/` shows an image. The other elections' images can still be rendering.
 
 **Go:** step 9. **No-go:** [roll back](#rollback-before-the-flip) and stop.
 
@@ -370,10 +376,11 @@ D6 PR 4 is #4754; details in the [`infra/cloudflare` README](../../infra/cloudfl
    curl -s -o /dev/null -w '%{http_code}\n' https://<cloudfront_domain_name>/        # 403
    ```
 6. If a record was replaced, clear its record-id variable afterwards.
-7. **Redraw the map images from the new site.** The ones from step 6 are screenshots of the old site, which has lost the maps it didn't hold in memcached, so they can be empty with no error shown. It runs in the background, so go on to step 10:
+7. **Start the workers again.** The screenshots waiting since step 6 are now taken from the new site, and anything saved in admin meanwhile is published:
    ```
-   docker compose exec $DJANGO django-admin republish_all --force
+   docker compose exec $DJANGO django-admin rqresume
    ```
+   Within a few minutes, `https://democracysausage.org/api/0.1/current_map_image/` shows an image. Until then it's a 404, so Cronitor's map-image check may alert once. The rest draw in the background, so go on to step 10.
 
 **No rollback to Django for reads after this.** Fix forward (doc 15 §9.4). **Don't revert #4754:** the apex and `www` records are in Terraform's state, so removing them from the config destroys them and takes the site down. Emergency only, seconds after the apply and before step 10: in the Cloudflare dashboard, edit the apex record back to a proxied `A` record pointing at the VM, then fix the config forward. That only reaches the degraded old site: Django's public reads have been gone since step 6.
 
@@ -433,6 +440,7 @@ Only up to step 8. After step 9 there's no rollback for reads.
    docker compose up -d --no-deps $APP
    ```
    The old code runs on the new schema: the release's migrations only add (go/no-go part 1).
+   Then start the workers, paused in step 6: `docker compose exec $DJANGO django-admin rqresume`.
 2. nginx hasn't changed (step 10 never ran); memcached still holds the old site's data.
 3. Leave `preview.`, `backend.` and the production bucket: they're unused by the old site. Remove `backend_server.conf` only if it causes trouble.
 4. Note what failed and pick another weekend (30-31 January if this was 16 January). NSW submissions open from about 6 February.
