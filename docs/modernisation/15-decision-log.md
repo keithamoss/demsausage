@@ -478,3 +478,10 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **No change** to what happens if AWS itself is down: the map relies on it being up.
 
 **Names:** the AWS account is Democracy Sausage's existing one, not a new one. The live database is in a separate AWS account.
+
+## Round 164: no stand-in card for map images (2027-01-02)
+
+- **The fallback card is dropped** (#4738, #4740), reversing rounds 65 and 67, with Pillow and the copied logo. Images stay in S3 through restarts, so the card would show only between an election's first publish and its first screenshot. Facebook also [keeps an image by its address](https://developers.facebook.com/docs/sharing/webmasters/), so it could hold on to the card.
+- **In that gap the image is a 404.** If the election is also the new primary, the home page keeps the last primary's image until then.
+- **The switchover checks that every public election has an image** (#4749).
+- **The switchover runbook's dates now match the plan:** 30-31 January, or 16-17 January only if the rehearsal is clean by 13 January.

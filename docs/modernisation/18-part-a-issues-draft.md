@@ -610,7 +610,7 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Do:**
 - Add a `backfill` management command that publishes every non-hidden, non-test election once, synchronously, through a sink given on the command line (doc 16 row 9), and prints one JSON line per election (its A14 log line) plus a summary with the total time.
 - **`--force`** publishes even when `published_version >= data_version` (round 158).
-- Write the branded fallback card (A24) for any election with an empty `map_image_key`, and write `api/0.1/current_map_image.png` for the primary election, so the home page's `og:image` and the `current_map_image/` Cronitor check work even if the first screenshot after the flip fails.
+- ~~Write the fallback card for elections without an image~~ **Dropped (round 164):** each publish queues the election's screenshot, and the switchover runs with `--force`, so every public election gets one.
 - Safe to re-run; it carries on past a failed election and lists failures at the end, with a non-zero exit code.
 - Order: current elections first, then the rest, newest first.
 
@@ -812,14 +812,14 @@ The loader-start call (`election_views.py:139`) stays as it is.
 **Do:**
 - **Split the screenshot out of the publish job** (doc 15 §5.2): with `PUBLISH_TO_SINK` on, `publish_election()` enqueues `task_generate_election_map_screenshot` after a successful publish instead of taking it inline. (A13 later moves that job to its own queue.)
 - **The screenshot job writes through the sink** when `PUBLISH_TO_SINK` is on: `image/png`, short-cache class, at `api/0.1/map_image/{id}.png` from A14's key module, then sets `map_image_key`. If the election is the primary one, it also writes `api/0.1/current_map_image.png`. With the setting off, today's memcached writes stay (A25 removes them).
-- **The current copy follows the primary election:** when an election is saved with `is_primary` true (`set_primary`'s save fires `post_save`), copy its image, or its fallback card if it has none, to the current key.
-- **Branded fallback card:** when an election is created, draw a card with Pillow (the site's logo and the election name, 1200×630) and write it to the election's key. A17 uses the same function for elections without an image. Add `Pillow`.
+- **The current copy follows the primary election:** when an election is saved with `is_primary` true (`set_primary`'s save fires `post_save`), copy its image, if it has one, to the current key.
+- ~~**Branded fallback card**~~ **Dropped (maintainer, 2027-01-02, round 164):** a new election has no image until its first screenshot succeeds.
 - **Failures:** on a failed render, keep the last good image, send the error to Sentry and increment `map_image_failures`; reset it on success. On the **third failure in a row**, post one Discord message (round 65), through `send_discord_webhook_message()`.
 - **`get_default_election()`** returns `None` instead of raising when there's no primary election (moved from A18).
 - **Staging's site is behind Cloudflare Access** (D6). The screenshot job gets through with the Access service token: it requests the site with the `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers (from settings, set only on staging), takes the `CF_Authorization` cookie from the response, and adds it to the Selenium session before loading the page. D6 checks this works; the fallback is an Access bypass for the Pi's egress address.
 
 **Acceptance:**
-- Tests with the local sink: an image written per election; the current copy written for the primary and rewritten when the primary changes; the fallback card written on create; three failures post one Discord message and a success resets the count; no primary election doesn't raise.
+- Tests with the local sink: an image written per election; the current copy written for the primary and rewritten when the primary changes; three failures post one Discord message and a success resets the count; no primary election doesn't raise.
 - On staging: a publish produces an image at its key, through Access.
 
 **Ready when:** A14 merged (the key module and the setting); D6's Access service token exists for the staging check.

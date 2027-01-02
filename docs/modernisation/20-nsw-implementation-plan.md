@@ -193,7 +193,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 
 ### 5.3 How long will the backfill take? (the window's main unknown)
 
-**Concern:** the backfill publishes every election in one sitting: points, card files, compat copies, stats and a fallback card each. Election ids reach the high 50s, so up to about 60 elections. At A15's target of about 6 s for a federal-size publish, and smaller state elections, that's roughly 10-30 minutes. But the stats query is unmeasured (the stats view caches finished elections for an hour, which hints it's slow), and so is S3 upload time from the VM. If it runs over an hour, the window gets long and the old site is on stale data for longer.
+**Concern:** the backfill publishes every election in one sitting: points, card files, compat copies and stats each. Election ids reach the high 50s, so up to about 60 elections. At A15's target of about 6 s for a federal-size publish, and smaller state elections, that's roughly 10-30 minutes. But the stats query is unmeasured (the stats view caches finished elections for an hour, which hints it's slow), and so is S3 upload time from the VM. If it runs over an hour, the window gets long and the old site is on stale data for longer.
 
 **Estimate it on staging, at the rehearsal:**
 1. Refresh staging from production a few days before (`db-pg/scripts/replace-staging-with-prod.sh`), then `migrate` (A12 sets `data_version = 1`), so staging holds every election.
