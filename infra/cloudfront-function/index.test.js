@@ -74,7 +74,6 @@ const passThrough = [
   // Old write URLs aren't matched (round 149).
   ["/api/0.1/stalls/", {}],
   ["/api/0.1/stalls/12/update_and_resubmit/", {}],
-  ["/api/0.1/mail/opt_out/", {}],
   // Published data.
   ["/data/elections.json", {}],
   ["/data/upcoming_elections.json", {}],
@@ -103,10 +102,42 @@ for (const [uri, params] of passThrough) {
   });
 }
 
+const django = [
+  ["/api/0.1/polling_places/search/", { polling_place_names: "Anstey,St Mary's Hall", election_id: "42" }],
+  ["/api/0.1/mail/opt_out/", { format: "json", stall_id: "42", token: "a-b_c", signature: "0f" }],
+];
+
+for (const [uri, params] of django) {
+  test(`${uri} goes on to Django with its query string untouched`, () => {
+    const querystring = qs(params);
+    const request = run(uri, querystring);
+    assert.equal(request.statusCode, undefined);
+    assert.equal(request.uri, uri);
+    assert.equal(request.querystring, querystring);
+  });
+
+  test(`${uri} goes on to Django without X-Forwarded-For`, () => {
+    const headers = {
+      [HEADER]: { value: SECRET },
+      "x-forwarded-for": { value: "2001:db8::1, 192.0.2.1" },
+      accept: { value: "application/json" },
+    };
+    assert.deepEqual(Object.keys(run(uri, {}, headers).headers), [HEADER, "accept"]);
+  });
+
+  test(`${uri} still needs the secret header`, () => {
+    assert.equal(run(uri, {}, {}).statusCode, 403);
+  });
+}
+
+test("X-Forwarded-For is kept on everything else", () => {
+  const headers = { [HEADER]: { value: SECRET }, "x-forwarded-for": { value: "192.0.2.1" } };
+  assert.ok(run("/data/elections.json", {}, headers).headers["x-forwarded-for"]);
+});
+
 for (const uri of [
   "/api/0.1/polling_places/nearby/",
   "/api/0.1/polling_places/lookup/",
-  "/api/0.1/polling_places/search/",
   "/api/0.1/polling_places/stall_lookup/",
 ]) {
   test(`410 for retired ${uri}`, () => {

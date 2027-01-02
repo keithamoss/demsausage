@@ -55,9 +55,9 @@ The checks are listed in [uptime-checks.md](uptime-checks.md). Sentry has the er
 
 ## 6. Django or the database is down
 
-**Still works** (every read, from S3 through CloudFront and Cloudflare): the map, cards, search, permalinks, stats, embeds and map images, at the last published data.
+**Still works** (everything the public site reads, from S3 through CloudFront and Cloudflare): the map, cards, search, permalinks, stats, embeds and map images, at the last published data.
 
-**Fails:** stall submissions, edits and opt-outs; the admin site (logins, approvals); publishing (the map stops changing); map screenshots.
+**Fails:** stall submissions, edits and opt-outs; the polling place search external API users call (`/api/0.1/polling_places/search/`, which Django answers); the admin site (logins, approvals); publishing (the map stops changing); map screenshots.
 
 1. **Tell the admins** (Discord): admin is down, approvals wait, nothing already saved is lost. Submitters see an error and can try again later.
 2. **Tell the public on social media only.** No site banner (round 73).

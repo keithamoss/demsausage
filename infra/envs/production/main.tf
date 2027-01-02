@@ -26,8 +26,9 @@ module "function" {
 module "site" {
   source = "../../modules/static_site"
 
-  env          = "production"
-  function_arn = module.function.arn
+  env            = "production"
+  function_arn   = module.function.arn
+  backend_domain = "backend.democracysausage.org"
 
   # preview. is for the go/no-go checks inside the window and is removed the
   # week after (D6 PR 5); the apex takes over at the DNS flip (D6 PR 4).

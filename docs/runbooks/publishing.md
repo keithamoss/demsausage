@@ -64,11 +64,11 @@ python manage.py backfill --sink s3 --force --json
 
 ## The switchover clean-up (A25)
 
-A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/` and `nearby/`) now need a login. `nearby_bbox/` and `elections/{id}/stats/`, which only the old public site used, are gone. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
+A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. `polling_places/search/` stays public, for external API users. The other lookups admin uses (`polling_places/lookup/`, `stall_lookup/` and `nearby/`) now need a login. `nearby_bbox/` and `elections/{id}/stats/`, which only the old public site used, are gone. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
 
 **Three steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
 
-- **Step 6, the restart** of the Django, worker and cron containers on the new images: there's no `PUBLISH_TO_SINK` to set any more, because the new image always publishes. So don't restart them before the backfill (step 4) is done. From then on the old site's lookups need a login, and its map is empty for any election that isn't still in memcached.
+- **Step 6, the restart** of the Django, worker and cron containers on the new images: there's no `PUBLISH_TO_SINK` to set any more, because the new image always publishes. So don't restart them before the backfill (step 4) is done. From then on the old site's lookups need a login (it finds booths by id, and only `polling_places/search/` by name stays open), and its map is empty for any election that isn't still in memcached.
 - **The workers stay paused from step 6 until after step 9, the DNS flip** (`rq suspend`, then `rq resume`). Map images are screenshots of the public site, and the job only accepts a page with the new site's `map-loaded` mark, so none can be taken before the flip.
 - **Step 10, the VM clean-up, in this order.** The hand-maintained public server blocks `include /etc/nginx/django_memcached.conf`, which the new nginx image no longer has, so nginx won't start until they're gone:
   1. Remove the public server blocks (the ones with that `include`) from the VM's nginx config. Keep the admin and `backend.` blocks (`backend_server.conf`, A23).

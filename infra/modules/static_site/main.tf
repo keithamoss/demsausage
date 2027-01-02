@@ -249,6 +249,40 @@ resource "aws_cloudfront_cache_policy" "origin_headers" {
   }
 }
 
+# For the addresses Django answers (below). Django sends no
+# Cache-Control, so nothing is cached. The query string is in the key (which
+# also forwards it), so an error that CloudFront holds for a few seconds can't
+# be served for a different request. CloudFront only allows that when max_ttl is
+# above 0, hence the 1 second.
+#
+# None of the caller's headers are added: the request goes back through
+# Cloudflare to reach the VM, and Cloudflare refuses (error 1000) one that
+# already carries its CF-Connecting-IP header. It also keeps the secret origin
+# header here. CloudFront forwards X-Forwarded-For whatever this says, so the
+# function drops it (infra/cloudfront-function).
+resource "aws_cloudfront_cache_policy" "backend" {
+  name        = "demsausage-${var.env}-backend"
+  comment     = "What Django answers: every query string, no headers or cookies, not cached"
+  min_ttl     = 0
+  default_ttl = 0
+  max_ttl     = 1
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+    headers_config {
+      header_behavior = "none"
+    }
+    query_strings_config {
+      query_string_behavior = "all"
+    }
+  }
+}
+
 data "aws_cloudfront_cache_policy" "caching_disabled" {
   name = "Managed-CachingDisabled"
 }
@@ -277,6 +311,19 @@ resource "aws_cloudfront_distribution" "this" {
     origin_id                = "data"
     domain_name              = aws_s3_bucket.data.bucket_regional_domain_name
     origin_access_control_id = aws_cloudfront_origin_access_control.this.id
+  }
+
+  # Django, through Cloudflare (A23's nginx block). Only search/ and the opt-out links use it.
+  origin {
+    origin_id   = "backend"
+    domain_name = var.backend_domain
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
   }
 
   default_cache_behavior {
@@ -312,6 +359,30 @@ resource "aws_cloudfront_distribution" "this" {
       content {
         event_type   = "viewer-request"
         function_arn = function_association.value
+      }
+    }
+  }
+
+  # The public site's only two addresses that Django answers: the polling place
+  # search external API users call (doc 24 §9 Q14), and the opt-out links in
+  # emails. Before /api/0.1/*, which would match them.
+  dynamic "ordered_cache_behavior" {
+    for_each = ["/api/0.1/polling_places/search/", "/api/0.1/mail/opt_out/"]
+    content {
+      path_pattern           = ordered_cache_behavior.value
+      target_origin_id       = "backend"
+      viewer_protocol_policy = "redirect-to-https"
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      compress               = true
+      cache_policy_id        = aws_cloudfront_cache_policy.backend.id
+
+      dynamic "function_association" {
+        for_each = local.function_associations
+        content {
+          event_type   = "viewer-request"
+          function_arn = function_association.value
+        }
       }
     }
   }

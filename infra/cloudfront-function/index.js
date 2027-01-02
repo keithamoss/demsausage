@@ -19,9 +19,12 @@ var RETIRED_BODY = JSON.stringify({
 var RETIRED = [
   "/api/0.1/polling_places/nearby/",
   "/api/0.1/polling_places/lookup/",
-  "/api/0.1/polling_places/search/",
   "/api/0.1/polling_places/stall_lookup/",
 ];
+
+// Django still answers these: the search external API users call, and the opt-out
+// links in emails. Their own behaviours send them there (infra/modules/static_site).
+var DJANGO = ["/api/0.1/polling_places/search/", "/api/0.1/mail/opt_out/"];
 
 // A request for a file: the path ends in an extension such as ".js" or ".pdf".
 // Everything else is a page. The extension must start with a letter, as map URLs
@@ -78,6 +81,13 @@ function handler(event) {
         headers: { "content-type": { value: "application/json" } },
         body: { encoding: "text", data: RETIRED_BODY },
       };
+    }
+
+    // These go back through Cloudflare to reach Django, and Cloudflare
+    // refuses (error 1000) an X-Forwarded-For over 100 characters. CloudFront
+    // always forwards that header, so start it afresh.
+    if (DJANGO.indexOf(uri) !== -1) {
+      delete request.headers["x-forwarded-for"];
     }
     return request;
   }

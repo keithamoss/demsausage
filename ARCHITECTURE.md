@@ -14,7 +14,7 @@ The public site and its data are static files in S3, served through CloudFront; 
 |---|---|---|
 | Public site | `public-redesign/`: React + Vite SPA (map, search, stall forms) | S3 site bucket behind CloudFront, deployed by `.github/workflows/site_deploy.yml` |
 | Admin site | `admin-redesign/`: React SPA (elections, stall triage) | Built into the nginx image; served by nginx on the VM |
-| nginx | Serves the admin SPA and proxies the API to Django. On the `backend.` hosts it serves only the public write routes (`nginx-prod/nginx/backend_server.conf`) | VM, Docker |
+| nginx | Serves the admin SPA and proxies the API to Django. On the `backend.` hosts it serves only the public write routes, the health check and `polling_places/search/` (`nginx-prod/nginx/backend_server.conf`) | VM, Docker |
 | API | `django/`: Django 4.2 on gunicorn. Public API (`/api/0.1`), admin API, Google and Azure AD login | VM, Docker |
 | Published data | Versioned JSON files under `data/`, and the map images at their old `/api/0.1` addresses, written by the publish job (`django/demsausage/app/sausage/publishing.py`; [`docs/runbooks/publishing.md`](docs/runbooks/publishing.md)) | S3 data bucket behind CloudFront (`PUBLISH_SINK=s3`); a local folder in dev |
 | Jobs | Redis + two RQ workers (`django/demsausage/rq/`): publishing on the `cache_hydration` queue; map screenshots and the polling place loader on the `slow` queue | VM, Docker |
@@ -30,7 +30,7 @@ The `admin/`, `public/`, `admin-legacy/` and `public-legacy/` folders are dead f
 |---|---|
 | `democracysausage.org` | The public site and its API (`/api/0.1`), through Cloudflare to nginx on the VM |
 | `admin.democracysausage.org` | The admin site and admin API, through Cloudflare to the VM |
-| `backend.democracysausage.org`, `staging-backend.` | The public site's writes (stall submit and edit) and a health check (`/api/0.1/health/`), through Cloudflare to nginx and Django on the VM (staging: the Pi). CloudFront sends the email opt-out links here; their address is the public site's. Everything else is a 404 ([`docs/runbooks/backend-host.md`](docs/runbooks/backend-host.md)) |
+| `backend.democracysausage.org`, `staging-backend.` | The public site's writes (stall submit and edit) and a health check (`/api/0.1/health/`), through Cloudflare to nginx and Django on the VM (staging: the Pi). CloudFront sends two of the public site's addresses here: the email opt-out links, and `/api/0.1/polling_places/search/` for external API users. Everything else is a 404 ([`docs/runbooks/backend-host.md`](docs/runbooks/backend-host.md)) |
 | `staging.`, `staging-admin.` and other `staging-` hosts | Staging: the same Docker stack on a Raspberry Pi with an SSD, reached through Cloudflare Tunnel. Its database is a copy of production's, so it holds real personal data |
 | `*.test.democracysausage.org` | Local development (`docker-compose.yml`; see `README.md`) |
 
