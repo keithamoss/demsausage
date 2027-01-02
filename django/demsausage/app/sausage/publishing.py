@@ -21,7 +21,7 @@ from django.utils import timezone
 from redis.exceptions import RedisError
 from rest_framework.renderers import JSONRenderer
 
-from demsausage.app.enums import StallStatus
+from demsausage.app.enums import PollingPlaceStatus, StallStatus
 from demsausage.app.models import Elections, PollingPlaces, Stalls
 from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.elections import PERTH, get_polling_date
@@ -427,6 +427,28 @@ def _published_booths(election_id: int) -> list[PollingPlaces]:
     )
 
 
+def _stall_booths(election_id: int) -> dict[int, int]:
+    """
+    Return the booth id of each stall that has ever been approved, by stall id.
+
+    Emails link to stalls by id, because booths get new ids, and sometimes new
+    names, each time they're loaded. Editing a stall makes it pending again, so
+    its history decides, as for `has_approved_subs`.
+    """
+    approved = Stalls.history.filter(
+        election_id=election_id, status=StallStatus.APPROVED
+    ).values("id")
+    return dict(
+        Stalls.objects.filter(
+            id__in=approved,
+            polling_place__election_id=election_id,
+            polling_place__status=PollingPlaceStatus.ACTIVE,
+        )
+        .order_by("id")
+        .values_list("id", "polling_place_id")
+    )
+
+
 def _point_feature(booth: PollingPlaces, cf: str) -> dict:
     """
     Return a booth's feature in the points file: today's `/api/0.1/map/`
@@ -647,11 +669,12 @@ def _elections_json_entry(
         ),
         # The folder's name, for example v143-20270116093012 (round 158).
         "version_folder": "v{version}-{timestamp}".format(**parts),
-        # Same-origin paths (round 51). A15 writes the points and card files,
-        # A16 the stats file; elections without stats have none.
+        # Same-origin paths (round 51). A15 writes the points, card and stalls
+        # files, A16 the stats file; elections without stats have none.
         "files": {
             "points": "/" + publish_keys.POINTS.format(**parts),
             "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
+            "stalls": "/" + publish_keys.STALLS.format(**parts),
             "stats": "/" + publish_keys.STATS.format(**parts) if has_stats else None,
         },
         # The old API address, which serves the election's map image (A24, doc 15 §4.5).
@@ -731,10 +754,10 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     Publish an election's files and rewrite `elections.json` (A14, doc 15 §5.2).
 
     For a public election this writes a new version folder holding the points
-    file, card files (A15) and stats (A16), lists it in `elections.json`,
-    then prunes superseded folders. For a hidden or test election it deletes
-    the election's files and drops it from `elections.json` (round 161).
-    Either way the upcoming file is rewritten.
+    file, card files, stalls file (A15) and stats (A16), lists it in
+    `elections.json`, then prunes superseded folders. For a hidden or test
+    election it deletes the election's files and drops it from
+    `elections.json` (round 161). Either way the upcoming file is rewritten.
 
     Only the publish worker calls this: `elections.json` is rebuilt from
     Postgres each time, so a second writer with an older read could roll it
@@ -810,6 +833,7 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
             election = Elections.objects.get(id=election_id)
             is_public = not (election.is_hidden or election.is_test)
             booths = _published_booths(election_id) if is_public else []
+            stall_booths = _stall_booths(election_id) if is_public else {}
             # Stats take about 0.1 s on a federal election, so they're built
             # here, in the same snapshot as the booths (A16).
             stats = _build_stats(election) if is_public else None
@@ -830,7 +854,10 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         version_files = {}
         if is_public:
             points, cards = build_points_and_cards(booths)
-            uncompressed = {publish_keys.POINTS.format(**parts): points}
+            uncompressed = {
+                publish_keys.POINTS.format(**parts): points,
+                publish_keys.STALLS.format(**parts): stall_booths,
+            }
             for cf, file_cards in cards.items():
                 uncompressed[publish_keys.CARDS.format(**parts, cf=cf)] = file_cards
 
