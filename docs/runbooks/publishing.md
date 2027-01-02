@@ -15,7 +15,7 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
 
 ## What a publish writes
 
-Each publish of a public election writes a new version folder, `data/{id}/v{n}-{yyyymmddHHMMSS}/`, holding `points.json`, `cards/{cf}.json` (about 100 booths per card file) and `stats.json` (Sausagelytics; none for elections 1 and 29, which have no stats). They're stored brotli-only (`Content-Encoding: br`) and cached for a year, so they never change once written. Then `elections.json` is rewritten to point at the new folder.
+Each publish of a public election writes a new version folder, `data/{id}/v{n}-{yyyymmddHHMMSS}/`, holding `points.json`, `cards/{cf}.json` (about 100 booths per card file), `stalls.json` (the booth of each stall that was ever approved, so stall links in emails work) and `stats.json` (Sausagelytics; none for elections 1 and 29, which have no stats). They're stored brotli-only (`Content-Encoding: br`) and cached for a year, so they never change once written. Then `elections.json` is rewritten to point at the new folder.
 
 If pruning fails after that, the error is recorded and the job's retry publishes again, even though the version is already listed.
 
