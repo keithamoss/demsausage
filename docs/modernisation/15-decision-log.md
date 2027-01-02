@@ -487,3 +487,4 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **The switchover runbook's dates now match the plan:** 30-31 January, or 16-17 January only if the rehearsal is clean by 13 January.
 - **A failed screenshot is retried three times,** after 10, 30 and 60 seconds, like a failed publish (#4738). After NSW it's Lambda's built-in two retries (doc 24 JB4).
 - **Upcoming elections:** the maintainer confirmed round 130: the site applies the 12 weeks, and the file can list every future hidden election, as that's public information anyway. Unlike today, an election left hidden after its polling day no longer shows as upcoming.
+- **Memcached goes** (#4745; maintainer confirmed in the code review): its data moves to S3 files. The hour-long cache of finished elections' admin stats moves to Django's own memory, one copy per process. The public Sausagelytics never used it.
