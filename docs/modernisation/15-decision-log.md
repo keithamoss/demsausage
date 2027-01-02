@@ -495,3 +495,8 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 - **Each publish adds `stalls.json`** to the version folder: the booth id of every stall that was ever approved (#4734). A stall goes back to pending when its owner edits it, so its current status can't decide.
 - **The site looks the stall up in that file and goes to the booth** (#4737). A stall that isn't in it gets "This link no longer works", as before.
 - **`polling_places/nearby_bbox/` and `elections/{id}/stats/` are removed** (#4745). Only the old public site used them. The new site works out the map area itself and reads `stats.json`. `lookup/`, `stall_lookup/` and `nearby/` stay, with a login.
+
+## Round 166: nearby search uses OpenLayers' distance (2027-01-02)
+
+- **OpenLayers' `getDistance` replaces our own formula** (#4736), about 75 fewer lines to maintain. OpenLayers measures on a sphere; PostGIS, and our formula, use the Earth's slightly squashed shape, which is more exact. Distances differ by up to about 0.5%.
+- **What changes for visitors:** over 3,000 test searches, 4 had a different nearest booth, 68 a different set of 15, and 486 the same 15 in a slightly different order. The booths that swap are almost the same distance away, and the distance is never shown.
