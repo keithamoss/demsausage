@@ -34,7 +34,7 @@ NGINX=<nginx service>
 **Week of 4 January.** Staging already runs the new code, so the rehearsal is the staging flip itself, run the way production's window will be (round 158; doc 20 D12). Record each time in the [notes](#rehearsal-notes).
 
 **Ready when:**
-- A16 and A27 merged into `staging`; A25 approved but not merged.
+- A16 merged into `staging`; A25 approved but not merged.
 - D4 PR 2 (#4747) merged and `infra/envs/staging` applied with its alias (`staging.` on staging's CloudFront, with the staging certificate). D6 PR 2 (#4752) reads `envs/staging`'s state, so its plan needs this first.
 - D6 PR 2's workflow line (`CLOUDFLARE_STAGING_RECORD_ID`) landed on `staging` before the rehearsal: any change to `terraform.yml` applies every staging-side root.
 - The hand-made `staging.` record's id in `CLOUDFLARE_STAGING_RECORD_ID` (`GET /zones/$ZONE_ID/dns_records?name=staging.democracysausage.org`), and any other record on that name (such as an `AAAA`) deleted. Or leave the variable empty and delete the record by hand just before the merge.
@@ -57,12 +57,7 @@ On the Pi:
    ```
    The output holds election ids, names and timings, no personal data.
 3. **Start the app again:** `docker compose up -d $APP`.
-4. **Read the times** from the last line (the `backfill` summary): the total, and each election's time. In each election's `publish` line, `timings` shows query, build, upload, flip, compat and prune; note the slowest stage. Note the federal 2025 election's `total` separately: it's the largest publish.
-5. **The diff** (go/no-go), with no publishes pending:
-   ```
-   docker compose exec $DJANGO django-admin backfill --sink s3 --diff --json | tee logs/backfill-diff-rehearsal.json
-   ```
-   It exits non-zero if anything differs. The report lists keys and JSON paths, never values ([publishing.md](publishing.md#checking-the-compat-copies---diff)). Explain each difference in the notes. Run it before A25 merges: after A25 it compares against rebuilt responses, not the old views.
+4. **Read the times** from the last line (the `backfill` summary): the total, and each election's time. In each election's `publish` line, `timings` shows query, build, upload, flip and prune; note the slowest stage. Note the federal 2025 election's `total` separately: it's the largest publish.
 
 **T_backfill for production** (doc 20 §5.3): treat the Pi's total as the upper bound; the VM has more CPU and uploads from a data centre. If it's over 60 minutes, raise it at go/no-go: parallel elections in the backfill, the stats moved to after the flip, or an earlier start.
 
@@ -120,7 +115,6 @@ Fill this in at the rehearsal and copy the times into doc 20 §5.2 (replacing th
 | 1. Refresh and migrate | | |
 | 2. Backfill total (T_backfill upper bound) | | slowest stage: |
 | 2. Federal 2025 publish | | |
-| 2. `--diff` | | differences, each explained: |
 | 3. A25 and the Pi's nginx | | |
 | 3.5 `republish_all --force` until `publish_status` is clean (window step 6) | | |
 | 4. `staging.` flip, merge to first good response | | |
@@ -134,7 +128,6 @@ Every item ticked, on staging, before the window starts (doc 15 §9.4; doc 20 §
 
 - [ ] **The rehearsal done and timed; this runbook fixed; T_backfill estimated.** Check: the [rehearsal notes](#rehearsal-notes) are complete, and doc 20 §5.2 has the rehearsal's times.
 - [ ] **The federal publish timed on staging.** Check: the federal 2025 line from rehearsal step 2 is in the notes.
-- [ ] **A clean `backfill --diff`, or each difference explained.** Check: rehearsal step 2.5's exit code was 0, or the notes explain each listed key.
 - [ ] **D9's staging checks and D10's basic load test done.** Check: both issues closed with their results.
 - [ ] **D8's production plan reviewed; the production certificate issued (D6).** Check: D8's plan on its PR shows only the buckets, CloudFront and the publisher user; ACM (`us-east-1`) shows the `democracysausage.org` + `preview.` certificate as **Issued**.
 - [ ] **D5 merged before the release, and attached in production.** Check: `infra/envs/production/main.tf` on `staging` has `module "function"` and `function_arn = module.function.arn`.
@@ -228,7 +221,6 @@ In parallel with step 3, on the VM.
    | `PUBLISH_S3_BUCKET` | `demsausage-data-production` |
    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the new key (boto3's default credential chain reads them) |
    | `AWS_DEFAULT_REGION` | `ap-southeast-2` |
-   | `PUBLIC_API_BASE_URL` | `https://backend.democracysausage.org/api` |
    | `ALLOWED_HOSTS_AND_WHITELIST` | add `https://backend.democracysausage.org`, `https://democracysausage.org` and `https://preview.democracysausage.org` |
 
    Don't add `PUBLISH_TO_SINK`: A25 removed it, and the new image always publishes. The old containers ignore every new setting.
@@ -385,9 +377,8 @@ In this order (A25; [publishing.md](publishing.md#the-switchover-clean-up-a25)):
 curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/                    # 200
 curl -s https://democracysausage.org/data/elections.json | head -c 300; echo               # the published list
 curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/<election URL name>/m/-33.86,151.21,z12.5/'   # 200 (app route with dots)
-curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/no-such/path/x       # 404
-curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/api/0.1/elections/public/'    # 200
-curl -s -o /dev/null -w '%{http_code}\n' 'https://democracysausage.org/api/0.1/map/?election_id=<a public id>'   # 200
+curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/no-such/path/x       # 200 (the site shows its own "not found")
+curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/no-such-file.js     # 404
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://democracysausage.org/api/0.1/current_map_image/   # 200 image/png
 curl -s -o /dev/null -w '%{http_code}\n' https://democracysausage.org/api/0.1/polling_places/lookup/   # 410
 curl -sI https://www.democracysausage.org/ | grep -i '^location'                         # the apex
