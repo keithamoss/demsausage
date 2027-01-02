@@ -36,7 +36,7 @@ export interface Election {
 	published_version: number;
 	/** The version folder name, for example `v143-20270116093012`. */
 	version_folder: string;
-	/** Same-origin paths of this version's files. */
+	/** Same-origin paths of this version's files; `stats` is null when there are none. */
 	files: PublishedElection['files'];
 }
 
@@ -46,7 +46,7 @@ export interface Election {
  * @param entry - One election from `elections.json`.
  * @returns The election, with `polling_day` as `election_day`.
  */
-export const toElection = ({ polling_day, published_at, map_image_url, ...entry }: PublishedElection): Election => ({
+const toElection = ({ polling_day, published_at, map_image_url, ...entry }: PublishedElection): Election => ({
 	...entry,
 	election_day: polling_day,
 	is_hidden: false,
@@ -92,8 +92,10 @@ export const electionsApi = api.injectEndpoints({
 				return 'error' in result ? result : { data: getUpcomingElectionsToShow(result.data) };
 			},
 		}),
-		getElectionStats: builder.query<ISausagelyticsFederalStats | ISausagelyticsStateStats, number>({
-			query: (electionId) => `elections/${electionId}/stats/`,
+		// Takes the stats file path from the election's `files.stats` (A16); the page skips elections without one.
+		getElectionStats: builder.query<ISausagelyticsFederalStats | ISausagelyticsStateStats, string>({
+			queryFn: (statsURL, { signal }) =>
+				fetchPublishedJSON<ISausagelyticsFederalStats | ISausagelyticsStateStats>(statsURL, signal),
 		}),
 		// addMap: builder.mutation<Map, Partial<Map>>({
 		// 	query: (initialMap) => ({

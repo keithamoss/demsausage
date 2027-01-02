@@ -32,7 +32,11 @@ export const navigateToElectionAndReplace = (navigate: NavigateFunction, electio
 	const mapViewString = createMapViewURLPathComponent(view);
 
 	if (mapViewString !== undefined) {
-		navigate(`/${election.name_url_safe}/m/${mapViewString}/`, { state: { updateMapView: true }, replace: true });
+		// Keep the query string, such as an embed's `?embed=1` (B10).
+		navigate(
+			{ pathname: `/${election.name_url_safe}/m/${mapViewString}/`, search: window.location.search },
+			{ state: { updateMapView: true }, replace: true },
+		);
 	}
 };
 
@@ -57,7 +61,8 @@ export const addURLMapLatLonZoomToCurrentPathAndNavigateAndReplace = (
 				map_lat_lon_zoom: mapViewString,
 			});
 
-			navigate(generatedPath.endsWith('/') === true ? generatedPath : `${generatedPath}/`, {
+			// Keep the query string, such as an embed's `?embed=1` (B10).
+			navigate((generatedPath.endsWith('/') === true ? generatedPath : `${generatedPath}/`) + window.location.search, {
 				state: { updateMapView: true },
 				replace: true,
 			});
@@ -152,27 +157,34 @@ export const navigateToMap = (
 		return;
 	}
 
+	// Keep the query string, such as an embed's `?embed=1`, as the map moves (B10).
+	const { search } = window.location;
+
 	if (urlPollingPlaceIds !== undefined) {
-		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/by_ids/${urlPollingPlaceIds}/`, `m/${mapLatLonZoom}`), {
-			state,
-		});
+		navigate(
+			addComponentToEndOfURLPath(`/${urlElectionName}/by_ids/${urlPollingPlaceIds}/`, `m/${mapLatLonZoom}`) + search,
+			{
+				state,
+			},
+		);
 	} else if (urlGPSLonLat !== undefined) {
-		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/gps/${urlGPSLonLat}/`, `m/${mapLatLonZoom}`), {
+		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/gps/${urlGPSLonLat}/`, `m/${mapLatLonZoom}`) + search, {
 			state,
 		});
 	} else if (urlSearchTerm !== undefined && urlLonLat !== undefined) {
 		navigate(
-			addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/${urlLonLat}/`, `m/${mapLatLonZoom}`),
+			addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/${urlLonLat}/`, `m/${mapLatLonZoom}`) +
+				search,
 			{
 				state,
 			},
 		);
 	} else if (urlSearchTerm !== undefined) {
-		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/`, `m/${mapLatLonZoom}`), {
+		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/place/${urlSearchTerm}/`, `m/${mapLatLonZoom}`) + search, {
 			state,
 		});
 	} else {
-		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/`, `m/${mapLatLonZoom}`), {
+		navigate(addComponentToEndOfURLPath(`/${urlElectionName}/`, `m/${mapLatLonZoom}`) + search, {
 			state,
 		});
 	}

@@ -122,7 +122,7 @@ const fixtureFiles = import.meta.glob<string>('../../test-fixtures/data/**/*.jso
 	import: 'default',
 	eager: true,
 });
-const election = electionsFile[0] as PublishedElection;
+const election = electionsFile.find((e) => e.id === 901) as PublishedElection;
 const [booth] = (pointsFile as PublishedPointsFile).features;
 
 describe('fetchPollingPlaceFromCardFile', () => {

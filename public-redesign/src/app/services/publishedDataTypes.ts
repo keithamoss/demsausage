@@ -43,6 +43,8 @@ export interface PublishedElection
 		points: string;
 		/** The folder holding the card files, ending in `/`. A booth's file is `{cards}{cf}.json`. */
 		cards: string;
+		/** The stats file (A16), for example `/data/58/v143-20270116093012/stats.json`; null when there are no stats. */
+		stats: string | null;
 		/** The booth of each stall that was ever approved, for stall links in emails. */
 		stalls: string;
 	};

@@ -144,11 +144,15 @@ function DemSausageMap(props: Props) {
 	// Map Loading
 	// ######################
 	const [isMapDataLoading, setIsMapDataLoading] = useState(false);
+	const [isMapDataLoaded, setIsMapDataLoaded] = useState(false);
+	// Whether the loading Backdrop is on screen, including its fade-out.
+	const [isBackdropShown, setIsBackdropShown] = useState(false);
 	const [mapDataError, setMapDataError] = useState<FetchBaseQueryError | undefined>(undefined);
 
 	const onMapBeginLoading = useMemo(
 		() => () => {
 			setIsMapDataLoading(true);
+			setIsMapDataLoaded(false);
 			setMapDataError(undefined);
 		},
 		[],
@@ -165,6 +169,7 @@ function DemSausageMap(props: Props) {
 	const onMapDataLoaded = useMemo(
 		() => (pollingPlaces: PublishedPointsFile) => {
 			setIsMapDataLoading(false);
+			setIsMapDataLoaded(true);
 			dispatch(setPollingPlaces(pollingPlaces));
 		},
 		[dispatch],
@@ -298,7 +303,16 @@ function DemSausageMap(props: Props) {
 				</PollingPlaceLoadError>
 			</Box>
 
-			<Backdrop sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.drawer + 1 }} open={isMapDataLoading}>
+			{/* The screenshot service (A24, `webdriver.py`) waits for `div.map-loaded` before it takes the map image. It's
+			    only set once the map's data has loaded, so an error is never taken as the image, and once the
+			    Backdrop's fade-out has ended, so neither is the fading spinner. */}
+			<Backdrop
+				className={isMapDataLoaded && !isBackdropShown ? 'map-loaded' : undefined}
+				sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.drawer + 1 }}
+				open={isMapDataLoading}
+				onEnter={() => setIsBackdropShown(true)}
+				onExited={() => setIsBackdropShown(false)}
+			>
 				<CircularProgress color="inherit" />
 			</Backdrop>
 
