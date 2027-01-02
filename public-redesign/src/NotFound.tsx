@@ -36,6 +36,8 @@ function NotFound() {
 		<StyledInteractableBoxFullHeight>
 			<Helmet>
 				<title>Page Not Found | Democracy Sausage</title>
+				{/* CloudFront answers 200 for any page address, so this is what keeps made-up ones out of search results. */}
+				<meta name="robots" content="noindex" />
 
 				{getDefaultOGMetaTags()}
 			</Helmet>
