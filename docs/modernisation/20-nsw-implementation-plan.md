@@ -166,7 +166,7 @@ Things only the maintainer can do (credentials, dashboards, servers). Agents nev
 **Nothing is released from `staging` to `production` until the switchover weekend.** Consequences:
 - **Part A's fixes, security fixes included** (A3-A7, A9, A10, A19), run only on staging until the switchover (30 January). Production keeps today's behaviour, including the holes they fix, unless a fix is hotfixed (§7; question 2).
 - **The production stack is created inside the window.** `infra/envs/production` applies only on a push to `production` (D3), so D8 is written and planned in the week of 4 January and applied by the release. The production certificate is issued earlier, by the shared root (D6), so the window doesn't wait on DNS validation.
-- **The production backfill (A17), the publisher setting flip, `republish_all --force` (current elections first) and the preview checks all happen inside the window.**
+- **The production backfill (A17), the publisher setting flip, `backfill --sink s3 --force` and the preview checks all happen inside the window.** The job queue is paused from step 6 until after step 9 (round 173), so the backfill publishes each election itself rather than queueing it with `republish_all`.
 - **Doc 15's "local and staging only" rule** for storage writes holds until the switchover weekend.
 - **The site deploy (D7) and Terraform workflows** don't exist on `production` until the release brings them, so nothing runs there early.
 - **Production's Django deploy is a manual pull on the VM** (`prod_cicd.yml` builds and pushes images when a PR into `production` closes). The window relies on that: the VM keeps running the old containers until the maintainer restarts them (question 6).
@@ -182,7 +182,7 @@ The runbook (D12, `docs/runbooks/switchover.md`) holds the exact commands. Times
 | 3 | **D6 PR 3:** the `preview.` and `backend.` records. Merge into `staging`; the shared root applies. | 10 min |
 | 4 | **Backfill:** `docker compose pull`, then, with a one-off container on the new image (the running containers stay on the old one): `migrate`, then `backfill --force` to the production bucket. The old site keeps working meanwhile. | **T_backfill** (5.3) |
 | 5 | **Spot-check on `preview.`:** several past elections (map, cards, permalinks, stats, embeds). | 30 min |
-| 6 | **Restart** the Django, worker and cron containers on the new images with `PUBLISH_TO_SINK` on; `republish_all --force` (current elections first); `publish_status`. From here the old site is degraded (its lookups need login), so keep steps 6-9 short. | 15 min |
+| 6 | **Restart** the Django, worker and cron containers on the new images with `PUBLISH_TO_SINK` on; pause the job queue, then `backfill --sink s3 --force` (round 173); `publish_status`. From here the old site is degraded (its lookups need login), so keep steps 6-9 short. | 15 min |
 | 7 | **Write checks through `preview.`:** a submission to an `is_test` election (CORS preflight, then the POST), its edit link, an opt-out link from an allowlisted test email; a burst over the rate-limit threshold gets blocked. Delete the test stall. | 15 min |
 | 8 | **Go/no-go, part 2** (§2). A no-go here: restart the containers on the recorded digests and stop; A12's migration only adds columns. | 5 min |
 | 9 | **DNS flip, D6 PR 4:** the apex and `www` records, the redirect, and the cache and secret-header rules widened to the apex. Merge into `staging`; the shared root applies. | 10 min |
