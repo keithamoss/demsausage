@@ -66,7 +66,7 @@ On the Pi:
 1. Merge A25 into `staging`. `staging_cicd.yml` builds the new Django image (it builds no nginx image). **Wait for that run to finish green** before pulling, or the pull gets the previous image.
 2. Pause the workers ([why](#6-restart-on-the-new-images-and-republish)), then restart the Django-image containers on it:
    ```
-   docker compose exec $DJANGO django-admin rqsuspend
+   docker compose exec $DJANGO sh -c 'rq suspend --url "$RQ_REDIS_URL"'
    docker compose pull $APP
    docker compose up -d --no-deps $APP
    ```
@@ -95,7 +95,7 @@ curl -sI https://staging.democracysausage.org/ \
   | grep -i '^HTTP\|^x-amz-cf-id'    # 200 with x-amz-cf-id: served by CloudFront
 ```
 
-(The service token's values come from your shell's environment, never typed into a file.) Then start the workers again, as window step 9 does, which draws the map images from the new site: `docker compose exec $DJANGO django-admin rqresume`. If the plan showed a replace, expect a few seconds with no record.
+(The service token's values come from your shell's environment, never typed into a file.) Then start the workers again, as window step 9 does, which draws the map images from the new site: `docker compose exec $DJANGO sh -c 'rq resume --url "$RQ_REDIS_URL"'`. If the plan showed a replace, expect a few seconds with no record.
 
 **Rollback: don't revert D6 PR 2.** The record is in Terraform's state, so a revert destroys it. Instead, in the Cloudflare dashboard edit `staging.` back to the CNAME to the Pi's tunnel, then run `terraform state rm cloudflare_dns_record.staging` in `infra/cloudflare` (from your laptop, with the state bucket) and fix the config forward.
 
@@ -291,9 +291,9 @@ From here the old site is degraded (its lookups need a login, and Django's publi
 
 1. **Pause the workers,** which stay paused until step 9. A map image is a screenshot of `https://democracysausage.org`, still the old site, and the job only accepts the new one, so until the flip every screenshot would fail and retry, holding up the queue.
    ```
-   docker compose exec $DJANGO django-admin rqsuspend
+   docker compose exec $DJANGO sh -c 'rq suspend --url "$RQ_REDIS_URL"'
    ```
-   A job already running finishes first: wait until the RQ dashboard shows nothing running.
+   A job already running finishes first, and an idle worker can take one more: wait until the RQ dashboard shows nothing running. (`django-admin rqsuspend` doesn't work here: it needs a queue called `default`.)
 2. Restart:
    ```
    docker compose up -d --no-deps $APP
@@ -359,7 +359,7 @@ D6 PR 4 is #4754; details in the [`infra/cloudflare` README](../../infra/cloudfl
 6. If a record was replaced, clear its record-id variable afterwards.
 7. **Start the workers again.** The screenshots waiting since step 6 are now taken from the new site, and anything saved in admin meanwhile is published:
    ```
-   docker compose exec $DJANGO django-admin rqresume
+   docker compose exec $DJANGO sh -c 'rq resume --url "$RQ_REDIS_URL"'
    ```
    Within a few minutes, `https://democracysausage.org/api/0.1/current_map_image/` shows an image. Until then it's a 404, so Cronitor's map-image check may alert once. The rest draw in the background, so go on to step 10.
 
@@ -419,7 +419,7 @@ Only up to step 8. After step 9 there's no rollback for reads.
    docker compose up -d --no-deps $APP
    ```
    The old code runs on the new schema: the release's migrations only add (go/no-go part 1).
-   Then start the workers, paused in step 6: `docker compose exec $DJANGO django-admin rqresume`.
+   Then start the workers, paused in step 6: `docker compose exec $DJANGO sh -c 'rq resume --url "$RQ_REDIS_URL"'`.
 2. nginx hasn't changed (step 10 never ran); memcached still holds the old site's data.
 3. Leave `preview.`, `backend.` and the production bucket: they're unused by the old site. Remove `backend_server.conf` only if it causes trouble.
 4. Note what failed and pick another weekend (30-31 January if this was 16 January). NSW submissions open from about 6 February.
