@@ -744,12 +744,11 @@ def _upcoming_entry(election: Elections) -> dict:
 
 def _build_stats(election: Elections) -> bytes | None:
     """
-    Return an election's stats as the stats view renders them, or None if it
-    has none or they can't be built.
+    Return an election's stats as JSON, or None if it has none or they can't
+    be built.
 
     Stats are an extra (A16): an election whose vote counts break the
-    Sausagelytics queries (the stats view returns a 500 for it today) still
-    gets its points and card files. The error is logged, so it reaches Sentry.
+    Sausagelytics queries still gets its points and card files. The error is logged, so it reaches Sentry.
     """
     try:
         # A savepoint: a failed stats query mustn't abort the publish's
@@ -764,8 +763,8 @@ def _build_stats(election: Elections) -> bytes | None:
 
 def _api_json_bytes(data) -> bytes:
     """
-    Render `data` as today's `/api/0.1` views do (DRF's JSONRenderer: compact,
-    UTF-8), so the stats file matches the stats view's response (A16).
+    Render `data` with DRF's JSONRenderer (compact, UTF-8), so the stats file is
+    the same as the old `elections/{id}/stats/` response (A16).
     """
     return JSONRenderer().render(data)
 
