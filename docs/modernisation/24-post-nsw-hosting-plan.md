@@ -271,6 +271,7 @@ JB14 and JB10 are in step 2; the rest are in step 3c.
 - **JB11:** dropped (maintainer, 2026-12-31): the "Run command" workflow.
 - **JB12 (S):** EventBridge schedules that start JB9's command and SM6's check in the jobs function; remove crond. **Turn off Lambda's automatic retries for reminder emails:** it runs a failed scheduled job twice more by default, so some people could get the same reminder again.
 - **JB13 (M):** remove Redis, the RQ workers, rq-dashboard, `django-rq`, their env vars, containers, CI services and entrypoint waits (doc 13 §5 step 6), once JB4, JB5 and JB8 are live.
+- **A queue page in admin (parked, maintainer, 2027-01-02; to design before JB13):** once rq-dashboard goes, nothing shows all the jobs in one place. The maintainer wants something like it in admin: what's waiting, running and recently failed, for publishes, polling place loads, map images, reminder emails and stalls. It isn't a job for the ops dashboard, which is for election day.
 - **JB14 (S), in step 2:** Discord for code in the VPC (Q8), before the jobs function, which pings through it: Django's `discord.py` calls `PutEvents` over EventBridge's dual-stack endpoint, and a rule posts the event's `detail` unchanged through SM5's Discord API destination. Terraform plus a small change to the helper. Email needs nothing here: it already goes to SES (EM).
 - **JB15:** merged into doc 23's C15 (2026-12-31): the jobs function saves queued stalls from the start.
 
