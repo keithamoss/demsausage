@@ -527,3 +527,10 @@ The reviews' other findings were factual or clear-cut and were fixed directly: t
 ## Round 172: the public site's debug page is removed (2027-01-02)
 
 - **The whole `/debug` page goes** (#4751), with its `?live=true` switch, including admin's leftover copy of it. The maintainer had forgotten it existed. The address now shows "Page Not Found".
+
+## Round 173: a map that didn't load never becomes the map image (2027-01-02)
+
+- **The screenshot job waits for the site to say its map has loaded** (#4738, #4742). Before, an error message on the page would have replaced the last good image, with no retry. Today's code has the same gap.
+- **Its time limit is 90 seconds again,** as when it ran inside the publish job; it had become 40.
+- **Accepted:** an image taken seconds after a publish can miss the newest stall, because `elections.json` can be cached for a few seconds. The next publish corrects it.
+- **At the switchover the workers are paused from step 6 until just after the DNS flip** (#4749), so no image is taken from the old site.
