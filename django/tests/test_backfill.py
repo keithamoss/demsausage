@@ -16,7 +16,6 @@ pytestmark = pytest.mark.django_db(transaction=True)
 # synthetic_small: 1 is the open NSW election (primary), 2 a past federal
 # election, 3 a hidden VIC election.
 NSW, FEDERAL, HIDDEN = 1, 2, 3
-CURRENT = "api/0.1/current_map_image.png"
 
 
 @pytest.fixture
@@ -48,24 +47,29 @@ def test_backfill_publishes_public_elections_current_first(sink):
     assert summary["total"] >= 0
 
     assert sink.get("data/elections.json") is not None
-    assert sink.get("api/0.1/map_image/1.png") is not None
-    assert sink.get("api/0.1/map_image/2.png") is not None
-    assert sink.get("api/0.1/map_image/3.png") is None
-    assert sink.get(CURRENT) == sink.get("api/0.1/map_image/1.png")
 
 
-def test_rerun_skips_but_still_writes_missing_map_images(sink):
+def test_rerun_skips_up_to_date_elections(sink):
     backfill()
     elections_json = sink.get("data/elections.json")
-    sink.delete(CURRENT)
-    sink.delete("api/0.1/map_image/2.png")
 
     *records, summary = backfill()
 
     assert [r["event"] for r in records] == ["publish_skipped", "publish_skipped"]
     assert sink.get("data/elections.json") == elections_json
-    assert sink.get(CURRENT) == sink.get("api/0.1/map_image/1.png")
-    assert sink.get("api/0.1/map_image/2.png") is not None
+
+
+def test_forced_backfill_queues_every_public_elections_map_image(sink):
+    """The switchover relies on this: no election is left without an image."""
+    backfill()
+
+    with patch(
+        "demsausage.app.sausage.publishing.task_generate_election_map_screenshot"
+    ) as task:
+        backfill("--force")
+
+    queued = [call.kwargs["election_id"] for call in task.delay.call_args_list]
+    assert queued == [NSW, FEDERAL]
 
 
 def test_force_republishes_up_to_date_elections(sink):
