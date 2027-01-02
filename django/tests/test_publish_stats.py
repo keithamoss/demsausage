@@ -2,8 +2,8 @@
 A16: the stats file in each version folder, and retrying a publish that fails
 after the new version is listed.
 
-The stats file is compared byte for byte with the stats view's response (which
-needs a login since A25) for the same synthetic data.
+The federal stats file's exact contents are checked by the golden files in
+`test_publish_points_cards.py`.
 """
 
 import json
@@ -12,12 +12,11 @@ from unittest.mock import patch
 
 import brotli
 import pytest
-from django.contrib.auth.models import User
 from django.core.management import call_command
-from rest_framework.test import APIClient
 
 from demsausage.app.models import Elections
 from demsausage.app.sausage.publishing import LocalFolderSink, publish_election
+from demsausage.app.sausage.sausagelytics import get_sausagelytics
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -38,25 +37,17 @@ def publish(sink, election_id, now=NOW):
     return publish_election(election_id, sink=sink, now=now)
 
 
-def stats_view(election_id: int):
-    """Return the stats view's response to a logged-in GET."""
-    client = APIClient()
-    client.force_authenticate(User.objects.create(username="stats-reader"))
-    return client.get(f"/api/0.1/elections/{election_id}/stats/", secure=True)
-
-
 @pytest.mark.parametrize("election_id", [FEDERAL, HIDDEN])
-def test_stats_file_matches_the_stats_view(sink, election_id):
+def test_stats_file_holds_the_elections_stats(sink, election_id):
     # HIDDEN, made public, is the state election with stats: the synthetic
-    # NSW election has id 1, which the stats view refuses.
+    # NSW election has id 1, which has no stats.
     Elections.objects.filter(id=HIDDEN).update(is_hidden=False)
     publish(sink, election_id)
 
-    response = stats_view(election_id)
-    assert response.status_code == 200
-
+    stats = get_sausagelytics(Elections.objects.get(id=election_id)).get_stats()
     folder = f"data/{election_id}/v3-20270116093012/"
-    assert brotli.decompress(sink.get(folder + "stats.json")) == response.content
+    published = json.loads(brotli.decompress(sink.get(folder + "stats.json")))
+    assert published == json.loads(json.dumps(stats))
 
     entry = json.loads(sink.get("data/elections.json"))[0]
     assert entry["files"]["stats"] == "/" + folder + "stats.json"
@@ -81,8 +72,7 @@ def test_stats_failure_still_publishes_the_site_files(sink):
 
 
 def test_election_without_stats_gets_no_stats_file(sink):
-    # The stats view refuses id 1 (production's first election).
-    assert stats_view(NSW).status_code == 404
+    # Id 1 is production's first election, which has no stats.
     publish(sink, NSW)
 
     assert sink.get("data/1/v3-20270116093012/stats.json") is None

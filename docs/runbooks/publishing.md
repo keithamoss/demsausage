@@ -15,7 +15,7 @@ How to check and fix the static publish (doc 15 §5.2, §8). Run the commands in
 
 ## What a publish writes
 
-Each publish of a public election writes a new version folder, `data/{id}/v{n}-{yyyymmddHHMMSS}/`, holding `points.json`, `cards/{cf}.json` (about 100 booths per card file), `stalls.json` (the booth of each stall that was ever approved, so stall links in emails work) and `stats.json` (Sausagelytics; none for elections 1 and 29, which the stats view refuses). They're stored brotli-only (`Content-Encoding: br`) and cached for a year, so they never change once written. Then `elections.json` is rewritten to point at the new folder.
+Each publish of a public election writes a new version folder, `data/{id}/v{n}-{yyyymmddHHMMSS}/`, holding `points.json`, `cards/{cf}.json` (about 100 booths per card file), `stalls.json` (the booth of each stall that was ever approved, so stall links in emails work) and `stats.json` (Sausagelytics; none for elections 1 and 29, which have no stats). They're stored brotli-only (`Content-Encoding: br`) and cached for a year, so they never change once written. Then `elections.json` is rewritten to point at the new folder.
 
 If pruning fails after that, the error is recorded and the job's retry publishes again, even though the version is already listed.
 
@@ -64,7 +64,7 @@ python manage.py backfill --sink s3 --force --json
 
 ## The switchover clean-up (A25)
 
-A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/`, `nearby/`, `nearby_bbox/` and `elections/{id}/stats/`) now need a login. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
+A25 removes memcached, the public-only read routes (`map/`, `export/`, `elections/public/`, `elections/upcoming/`, `map_image/`, `current_map_image/`) and the public-redesign build from the nginx image. The lookups admin uses (`polling_places/search/`, `lookup/`, `stall_lookup/` and `nearby/`) now need a login. `nearby_bbox/` and `elections/{id}/stats/`, which only the old public site used, are gone. It merges into `staging` at the D12 rehearsal and reaches production in the switchover release (doc 20 §5).
 
 **Three steps of the window change** (doc 20 §5.2; the runbook is D12's `docs/runbooks/switchover.md`):
 

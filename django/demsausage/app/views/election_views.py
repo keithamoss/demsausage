@@ -14,7 +14,6 @@ from demsausage.app.models import Elections
 from demsausage.app.sausage.loader import RollbackPollingPlaces
 from demsausage.app.sausage.polling_places import data_quality
 from demsausage.app.sausage.publishing import queue_election_publish
-from demsausage.app.sausage.sausagelytics import get_sausagelytics
 from demsausage.app.serializers import (
     ElectionsCreationSerializer,
     ElectionsSerializer,
@@ -128,13 +127,6 @@ class ElectionsViewSet(viewsets.ModelViewSet):
             raise BadRequest({"message": "Rollback", "logs": rollback.collects_logs()})
         rollback.collects_logs()
         return Response({})
-
-    @action(detail=True, methods=["get"], permission_classes=(IsAuthenticated,))
-    def stats(self, request, pk=None, format=None):
-        stats = get_sausagelytics(self.get_object())
-        if stats is None:
-            return HttpResponseNotFound()
-        return Response(stats.get_stats())
 
     @action(detail=True, methods=["get"], permission_classes=(IsAuthenticated,))
     def data_quality(self, request, pk=None, format=None):

@@ -25,6 +25,8 @@ REMOVED_ROUTES = [
     "/api/0.1/map_image/1/",
     "/api/0.1/map_image/",
     "/api/0.1/current_map_image/",
+    "/api/0.1/polling_places/nearby_bbox/?election_id=1&lonlat=151.2,-33.9",
+    "/api/0.1/elections/2/stats/",
 ]
 
 
@@ -41,7 +43,7 @@ def admin_client():
 
 
 def lookup_urls() -> list[str]:
-    """The six lookups kept for admin, with parameters that find something."""
+    """The four lookups kept for admin, with parameters that find something."""
     booth = (
         PollingPlaces.objects.filter(election_id=NSW, status="Active")
         .order_by("id")
@@ -53,9 +55,7 @@ def lookup_urls() -> list[str]:
         f"/api/0.1/polling_places/search/?election_id={NSW}&ids={booth.id}",
         f"/api/0.1/polling_places/lookup/?election_id={NSW}&ec_id={booth.ec_id}",
         f"/api/0.1/polling_places/stall_lookup/?stall_id={stall.id}",
-        f"/api/0.1/polling_places/nearby_bbox/?election_id={NSW}&lonlat={lonlat}",
         f"/api/0.1/polling_places/nearby/?election_id={NSW}&lonlat={lonlat}",
-        f"/api/0.1/elections/{FEDERAL}/stats/",
     ]
 
 
