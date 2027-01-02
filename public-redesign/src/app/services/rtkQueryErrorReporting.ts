@@ -4,7 +4,10 @@ import { CARD_FILE_ERROR } from './cardFiles';
 type UnknownRecord = Record<string, unknown>;
 
 // These lookups use 404 to indicate that no matching polling place was found.
-export const EXPECTED_404_ENDPOINTS = new Set(['getPollingPlaceByUniqueDetailsLookup']);
+export const EXPECTED_404_ENDPOINTS = new Set([
+	'getPollingPlaceByUniqueDetailsLookup',
+	'getPollingPlaceByStallIdLookup',
+]);
 
 // Queries whose arguments carry a secret: getStall's are the owner's edit token and signature.
 export const SECRET_ARGS_ENDPOINTS = new Set(['getStall']);

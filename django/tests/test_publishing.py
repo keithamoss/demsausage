@@ -31,6 +31,7 @@ from demsausage.app.sausage.publishing import (
 from demsausage.app.views.election_views import ElectionsViewSet
 from demsausage.rq.jobs import (
     task_force_publish_election,
+    task_generate_election_map_screenshot,
     task_regenerate_cached_election_data,
 )
 
@@ -91,7 +92,8 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
             "files": {
                 "points": "/data/1/v3-20270116093012/points.json",
                 "cards": "/data/1/v3-20270116093012/cards/",
-                # The stats view refuses id 1 (production's first election).
+                "stalls": "/data/1/v3-20270116093012/stalls.json",
+                # Id 1 is production's first election, which has no stats.
                 "stats": None,
             },
             "map_image_url": "/api/0.1/map_image/1/",
@@ -111,10 +113,10 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
     assert election.published_at == NOW.replace(microsecond=0)
     assert election.last_publish_error == ""
     assert record["version"] == 3
-    # The points file, 3 card files for 300 booths, the map image's fallback
-    # card and current copy (NSW is primary), and the two lists.
+    # The points file, 3 card files for 300 booths, the stalls file and the two
+    # lists. The map image comes later, from the screenshot job.
     assert record["booths"] == 300
-    assert record["files_written"] == 8
+    assert record["files_written"] == 7
     assert set(record["timings"]) == {"query", "build", "upload", "flip", "prune"}
 
 
@@ -247,15 +249,14 @@ def test_every_put_sets_its_file_class_headers(synthetic_small, tmp_path):
     publish_election(NSW, sink=RecordingSink(str(tmp_path)), now=NOW)
 
     # The version folder first, as brotli with the immutable class (round
-    # 125), then the map images (A24), then the lists last (round 128).
+    # 125), then the lists last (round 128).
     folder = "data/1/v3-20270116093012/"
     assert puts == [
         (folder + "points.json", "application/json", CACHE_IMMUTABLE, "br"),
+        (folder + "stalls.json", "application/json", CACHE_IMMUTABLE, "br"),
         (folder + "cards/0.json", "application/json", CACHE_IMMUTABLE, "br"),
         (folder + "cards/1.json", "application/json", CACHE_IMMUTABLE, "br"),
         (folder + "cards/2.json", "application/json", CACHE_IMMUTABLE, "br"),
-        ("api/0.1/map_image/1.png", "image/png", CACHE_SHORT, None),
-        ("api/0.1/current_map_image.png", "image/png", CACHE_SHORT, None),
         ("data/upcoming_elections.json", "application/json", CACHE_SHORT, None),
         ("data/elections.json", "application/json", CACHE_SHORT, None),
     ]
@@ -485,17 +486,18 @@ def test_forced_publish_is_not_absorbed_by_a_waiting_publish():
     assert names == ["task_force_publish_election_1"]
 
 
-def test_failed_publishes_are_retried_three_times():
-    """A brief S3 or database fault mustn't leave the public site out of date."""
+def test_failed_publishes_and_screenshots_are_retried_three_times():
+    """A brief fault mustn't leave the site out of date or without a map image."""
     with (
         patch("demsausage.rq.custom_classes.is_job_queued", return_value=False),
         patch("rq.queue.Queue.enqueue_call") as enqueue,
     ):
         task_regenerate_cached_election_data.delay(election_id=1)
         task_force_publish_election.delay(election_id=1)
+        task_generate_election_map_screenshot.delay(election_id=1)
 
     retries = [c.kwargs["retry"] for c in enqueue.call_args_list]
-    assert [(r.max, r.intervals) for r in retries] == [(3, [10, 30, 60])] * 2
+    assert [(r.max, r.intervals) for r in retries] == [(3, [10, 30, 60])] * 3
 
 
 # publish_status

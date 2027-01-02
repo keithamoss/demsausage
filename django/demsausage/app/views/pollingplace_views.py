@@ -1,9 +1,8 @@
 import urllib.parse
 
 from django.contrib.auth.models import User
-from django.contrib.gis.db.models import Extent
 from django.db import transaction
-from django.db.models import F, Func
+from django.db.models import F
 from django.http import HttpResponseNotFound
 from rest_framework import generics, mixins, viewsets
 from rest_framework.decorators import action
@@ -22,7 +21,6 @@ from demsausage.app.enums import (
 )
 from demsausage.app.exceptions import BadRequest
 from demsausage.app.filters import (
-    LonLatFilter,
     PollingPlacesBaseFilter,
     PollingPlacesNearbyFilter,
     PollingPlacesSearchByNameFilter,
@@ -409,40 +407,6 @@ class PollingPlacesViewSet(
             return HttpResponseNotFound()
         else:
             raise BadRequest("No stall_id provided.")
-
-    @action(detail=False, methods=["get"], permission_classes=(IsAuthenticated,))
-    def nearby_bbox(self, request, format=None):
-        """
-        Retrieve the bounding box of the 15 polling places closest to a given latitude, longitude.
-
-        Uses the same parameters as /polling_places/nearby/
-        """
-        election_id = request.query_params.get("election_id", None)
-        lonlat = request.query_params.get("lonlat", None)
-
-        if election_id is None or election_id == "":
-            raise BadRequest("No election_id provided.")
-
-        if lonlat is None or lonlat == "":
-            raise BadRequest("No lonlat provided.")
-
-        polling_places_filter = LonLatFilter().filter(
-            get_active_polling_place_queryset().filter(election_id=election_id), lonlat
-        )
-        extent = polling_places_filter.annotate(
-            geom_as_geometry=Func("geom", template="geom::geometry")
-        ).aggregate(Extent("geom_as_geometry"))
-
-        pollingPlaceSerializer = PollingPlaceSearchResultsSerializer(
-            polling_places_filter, many=True
-        )
-
-        return Response(
-            {
-                "extent_wgs84": extent["geom_as_geometry__extent"],
-                "polling_places": pollingPlaceSerializer.data,
-            }
-        )
 
     @action(detail=True, methods=["patch"])
     @transaction.atomic

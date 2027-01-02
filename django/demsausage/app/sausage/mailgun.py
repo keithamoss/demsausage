@@ -1,10 +1,9 @@
 import hashlib
 import hmac
 import os
-import re
 import time
 from random import getrandbits
-from urllib.parse import quote, urlparse
+from urllib.parse import urlparse
 
 import requests
 from django.forms.models import model_to_dict
@@ -261,7 +260,11 @@ def send_stall_approved_email(stall):
                 "STALL_OPENING_HOURS": stall.opening_hours,
                 "STALL_WEBSITE": get_linkable_website(stall.website),
                 "DELICIOUSNESS": getFoodDescription(stall),
-                "STALL_PERMALINK": get_booth_permalink(stall),
+                "STALL_PERMALINK": "{site_url}/{election_name}/stalls/{stall_id}".format(
+                    site_url=get_env("PUBLIC_SITE_URL"),
+                    stall_id=stall.id,
+                    election_name=get_url_safe_election_name(stall.election.name),
+                ),
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
@@ -292,7 +295,11 @@ def send_stall_approved_email(stall):
                     if stall.tipoff_source != StallTipOffSource.Other
                     else f"{stall.tipoff_source.title()} ({stall.tipoff_source_other})"
                 ),
-                "STALL_PERMALINK": get_booth_permalink(stall),
+                "STALL_PERMALINK": "{site_url}/{election_name}/stalls/{stall_id}".format(
+                    site_url=get_env("PUBLIC_SITE_URL"),
+                    stall_id=stall.id,
+                    election_name=get_url_safe_election_name(stall.election.name),
+                ),
                 "STALL_EDIT_URL": create_stall_edit_url(
                     get_env("PUBLIC_SITE_URL"),
                     get_url_safe_election_name(stall.election.name),
@@ -318,7 +325,11 @@ def send_stall_approved_email(stall):
                 "POLLING_PLACE_NAME": location_info["name"],
                 "POLLING_PLACE_ADDRESS": location_info["address"],
                 "TIPOFF_SOURCE": stall.tipoff_source_other,
-                "STALL_PERMALINK": get_booth_permalink(stall),
+                "STALL_PERMALINK": "{site_url}/{election_name}/stalls/{stall_id}".format(
+                    site_url=get_env("PUBLIC_SITE_URL"),
+                    stall_id=stall.id,
+                    election_name=get_url_safe_election_name(stall.election.name),
+                ),
                 "CONFIRM_OPTOUT_URL": "{api_url}/0.1/mail/opt_out/?format=json&stall_id={stall_id}&token={token}&signature={signature}".format(
                     api_url=get_env("PUBLIC_API_BASE_URL"),
                     stall_id=stall.id,
@@ -338,7 +349,11 @@ def send_stall_approved_email(stall):
                 "POLLING_PLACE_NAME": location_info["name"],
                 "POLLING_PLACE_ADDRESS": location_info["address"],
                 "TIPOFF_SOURCE": stall.tipoff_source_other,
-                "STALL_PERMALINK": get_booth_permalink(stall),
+                "STALL_PERMALINK": "{site_url}/{election_name}/stalls/{stall_id}".format(
+                    site_url=get_env("PUBLIC_SITE_URL"),
+                    stall_id=stall.id,
+                    election_name=get_url_safe_election_name(stall.election.name),
+                ),
                 "CONFIRM_OPTOUT_URL": "{api_url}/0.1/mail/opt_out/?format=json&stall_id={stall_id}&token={token}&signature={signature}".format(
                     api_url=get_env("PUBLIC_API_BASE_URL"),
                     stall_id=stall.id,
@@ -360,34 +375,12 @@ def send_stall_approved_email(stall):
     )
 
 
-def get_booth_permalink(stall) -> str:
-    """Return the public site URL of the booth the stall is at (A22, round 154).
-
-    The site no longer resolves stall IDs after the switchover, so emails link
-    to the booth instead, built the same way as the site's
-    `getPollingPlacePermalinkFromProps()`:
-    `/{election}/polling_places/{name}/{premises}/{state}/`, leaving out
-    `{premises}` when it's empty. The name and premises are encoded like the
-    site's `encodeURIComponent(value.replace(/\s/g, "_"))`: `safe` leaves the
-    same characters unescaped as `encodeURIComponent`.
-
-    A stall with no polling place links to the election's map, `/{election}/`.
-
-    Example: "https://democracysausage.org/nsw_2027/polling_places/Example_School/Example_Hall/NSW/"
-    """
-    site_url = get_env("PUBLIC_SITE_URL")
-    election_name = get_url_safe_election_name(stall.election.name)
-    polling_place = stall.polling_place
-
-    if polling_place is None:
-        return f"{site_url}/{election_name}/"
-
-    names = [polling_place.name]
-    if polling_place.premises != "":
-        names.append(polling_place.premises)
-    encoded = [quote(re.sub(r"\s", "_", value), safe="!~*'()") for value in names]
-
-    return f"{site_url}/{election_name}/polling_places/{'/'.join(encoded)}/{polling_place.state}/"
+def get_stall_permalink(stall):
+    return "{site_url}/{election_name}/stalls/{stall_id}".format(
+        site_url=get_env("PUBLIC_SITE_URL"),
+        stall_id=stall.id,
+        election_name=get_url_safe_election_name(stall.election.name),
+    )
 
 
 # Edited stalls may never have been approved (e.g. unofficial submissions with no polling place yet), so the permalink would lead nowhere
@@ -401,9 +394,8 @@ def get_edited_stall_promotion_html(stall, promote_text):
     ):
         return ""
 
-    # Escaped here because the HTML is marked safe to skip escaping in get_mail_template.
-    # escape() leaves the URL's percent-encoding alone and only changes & < > " '.
-    permalink = conditional_escape(get_booth_permalink(stall))
+    permalink = get_stall_permalink(stall)
+    # Built here from our own URL, so it's marked safe to skip escaping in get_mail_template.
     return mark_safe(
         f'<strong>Promoting your stall</strong>\n<br />\n{promote_text} <a href="{permalink}">{permalink}</a>\n<br />\n<br />\n'
     )
@@ -564,8 +556,8 @@ def verify_webhook(token, timestamp, signature):
 
 def make_confirmation_hash(stall_id, token):
     """
-    Return the HMAC that signs a stall's emailed link: over "<stall id>:<token>".
+    Return the HMAC that signs a stall's emailed link: over "<stall id><token>".
 
-    The separator keeps each (stall id, token) pair's message distinct.
+    Links already emailed are signed this way, so changing it breaks them all.
     """
-    return generate_signature(get_env("SECRET_KEY"), f"{stall_id}:{token}")
+    return generate_signature(get_env("SECRET_KEY"), f"{stall_id}{token}")

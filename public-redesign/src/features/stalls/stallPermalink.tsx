@@ -1,17 +1,67 @@
 import PublicIcon from '@mui/icons-material/Public';
-import { Alert, Button } from '@mui/material';
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import { Alert, Button, LinearProgress } from '@mui/material';
+import { skipToken } from '@reduxjs/toolkit/query';
+import { Navigate, Link as RouterLink, useLocation, useParams } from 'react-router-dom';
 import { getURLParams } from '../../app/routing/navigationHelpers/navigationHelpers';
+import { getStringParamOrUndefined } from '../../app/routing/routingHelpers';
+import { useGetElectionsQuery } from '../../app/services/elections';
+import { useGetPollingPlaceByStallIdLookupQuery } from '../../app/services/pollingPlaces';
 import { StyledInteractableBoxFullHeight } from '../../app/ui/styledInteractableBoxFullHeight';
+import { getPollingPlacePermalinkFromProps } from '../pollingPlaces/pollingPlaceHelpers';
+import PollingPlaceLoadError from '../pollingPlaces/pollingPlaceLoadError';
 
 /**
- * The page for old `/:election_name/stalls/:stall_id/` links from past emails.
+ * The page for `/:election_name/stalls/:stall_id/`, the stall links in emails: goes to the stall's booth.
  *
- * Round 154: the static site can't look a booth up from a stall id, so every id gets the same
- * message and a link to the election's map. A22 changes the emails to link to booths instead.
+ * Emails link to the stall because its id never changes, while a booth can get a new id and name each time
+ * the election's booths are loaded.
  */
 function StallPermalinkEntrypoint() {
-	const { urlElectionName } = getURLParams(useParams());
+	const params = useParams();
+	const { search } = useLocation();
+	const { urlElectionName } = getURLParams(params);
+	const stallId = getStringParamOrUndefined(params, 'stall_id');
+
+	const elections = useGetElectionsQuery();
+	const election = Object.values(elections.data?.entities ?? {}).find((e) => e.name_url_safe === urlElectionName);
+	const stallLookup = useGetPollingPlaceByStallIdLookupQuery(
+		election !== undefined && stallId !== undefined ? { electionId: election.id, stallId } : skipToken,
+	);
+
+	const pollingPlace = stallLookup.data;
+	// The elections list has to load first, so its errors show here too.
+	const { error, refetch } = elections.error !== undefined ? elections : stallLookup;
+	const isFetching = elections.isFetching || stallLookup.isFetching;
+
+	if (election !== undefined && pollingPlace !== undefined) {
+		const { name, premises, state } = pollingPlace;
+		// Replaces this page in the history, so Back doesn't come here and get sent on again.
+		return (
+			<Navigate
+				to={getPollingPlacePermalinkFromProps(election.name_url_safe, name, premises, state) + search}
+				replace={true}
+			/>
+		);
+	}
+
+	if (isFetching === true && error === undefined) {
+		return <LinearProgress color="secondary" />;
+	}
+
+	if (error !== undefined && !('status' in error && error.status === 404)) {
+		return (
+			<StyledInteractableBoxFullHeight>
+				<PollingPlaceLoadError
+					error={error}
+					isFetching={isFetching}
+					onTryAgain={refetch}
+					prunedTitle="There’s newer information about this stall."
+				>
+					Something went awry when we tried to load this stall.
+				</PollingPlaceLoadError>
+			</StyledInteractableBoxFullHeight>
+		);
+	}
 
 	return (
 		<StyledInteractableBoxFullHeight>
