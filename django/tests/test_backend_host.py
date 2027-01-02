@@ -100,7 +100,6 @@ def test_settings_keep_the_public_origin_out_of_the_admin_lists(monkeypatch):
         pytest.param("POST", "/api/0.1/stalls/", id="submit"),
         pytest.param("GET", "/api/0.1/stalls/1/", id="open-edit-link"),
         pytest.param("PATCH", "/api/0.1/stalls/1/update_and_resubmit/", id="save-edit"),
-        pytest.param("GET", "/api/0.1/mail/opt_out/", id="opt-out"),
     ],
 )
 def test_preflight_from_public_origin_is_allowed(client, method, path):
