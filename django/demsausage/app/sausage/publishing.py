@@ -19,12 +19,14 @@ from django.db import connection, transaction
 from django.db.models import Case, Exists, F, OuterRef, Q, When
 from django.utils import timezone
 from redis.exceptions import RedisError
+from rest_framework.renderers import JSONRenderer
 
 from demsausage.app.enums import PollingPlaceStatus, StallStatus
 from demsausage.app.models import Elections, PollingPlaces, Stalls
 from demsausage.app.sausage import publish_keys
 from demsausage.app.sausage.elections import PERTH, get_polling_date
 from demsausage.app.sausage.polling_places import get_active_polling_place_queryset
+from demsausage.app.sausage.sausagelytics import get_sausagelytics
 from demsausage.app.serializers import NomsBooleanJSONField
 from demsausage.rq.jobs import task_regenerate_cached_election_data
 from demsausage.util import get_url_safe_election_name, make_logger
@@ -38,6 +40,10 @@ CACHE_IMMUTABLE = "public, max-age=31536000, immutable"
 CACHE_SHORT = "public, max-age=5, stale-while-revalidate=30, stale-if-error=86400"
 
 JSON_CONTENT_TYPE = "application/json"
+
+# `last_publish_error` between listing a new version and finishing the run. If the
+# worker is killed there, it stays, so the retry runs again instead of skipping.
+PUBLISH_UNFINISHED = "The last publish started but didn't finish"
 
 # About 100 booths per card file (doc 15 §4.1, rounds 83, 131).
 CARD_FILE_SIZE = 100
@@ -633,7 +639,7 @@ def _prune_superseded_versions(
 
 
 def _elections_json_entry(
-    election: Elections, version: int, published_at: datetime
+    election: Elections, version: int, published_at: datetime, has_stats: bool
 ) -> dict:
     """
     Return an election's entry in `elections.json`: its public details and
@@ -641,7 +647,8 @@ def _elections_json_entry(
 
     `polling_day` is the plain polling date (A26); with `jurisdiction` it gives
     the site the time zone for the "open" rule. There's no submissions-open
-    flag (round 129).
+    flag (round 129). `has_stats` says whether its version folder holds a
+    stats file (A16).
     """
     parts = _folder_parts(election.id, version, published_at)
     return {
@@ -662,14 +669,40 @@ def _elections_json_entry(
         ),
         # The folder's name, for example v143-20270116093012 (round 158).
         "version_folder": "v{version}-{timestamp}".format(**parts),
-        # Same-origin paths (round 51). A15 writes the points, card and stalls files.
+        # Same-origin paths (round 51). A15 writes the points, card and stalls
+        # files, A16 the stats file; elections without stats have none.
         "files": {
             "points": "/" + publish_keys.POINTS.format(**parts),
             "cards": "/" + publish_keys.CARDS_FOLDER.format(**parts),
             "stalls": "/" + publish_keys.STALLS.format(**parts),
+            "stats": "/" + publish_keys.STATS.format(**parts) if has_stats else None,
         },
         # The old API address, which serves the election's map image (A24, doc 15 §4.5).
         "map_image_url": f"/api/0.1/map_image/{election.id}/",
+    }
+
+
+def _listed_stats(sink: Sink) -> dict[tuple[int, str], bool]:
+    """
+    Return whether each version listed in the sink's `elections.json` has a
+    stats file, keyed by (election id, version folder name).
+
+    Whether a folder holds `stats.json` is a fact about that folder: a stats
+    failure (`_build_stats`) or a folder from before A16 has none. Rebuilding
+    another election's entry from Postgres can't tell, so it's carried over
+    from the entry that listed the same folder, or checked in the sink when
+    no entry lists it.
+
+    Example:
+        >>> _listed_stats(sink)
+        {(1, 'v143-20270116093012'): False, (2, 'v3-20270116093012'): True}
+    """
+    manifest = sink.get(publish_keys.ELECTIONS)
+    return {
+        (entry["id"], entry["version_folder"]): bool(
+            entry.get("files", {}).get("stats")
+        )
+        for entry in (json.loads(manifest) if manifest else [])
     }
 
 
@@ -683,6 +716,34 @@ def _upcoming_entry(election: Elections) -> dict:
     }
 
 
+def _build_stats(election: Elections) -> bytes | None:
+    """
+    Return an election's stats as the stats view renders them, or None if it
+    has none or they can't be built.
+
+    Stats are an extra (A16): an election whose vote counts break the
+    Sausagelytics queries (the stats view returns a 500 for it today) still
+    gets its points and card files. The error is logged, so it reaches Sentry.
+    """
+    try:
+        # A savepoint: a failed stats query mustn't abort the publish's
+        # transaction.
+        with transaction.atomic():
+            sausagelytics = get_sausagelytics(election)
+            return _api_json_bytes(sausagelytics.get_stats()) if sausagelytics else None
+    except Exception:
+        logger.exception(f"Stats for election {election.id} failed; publishing without")
+        return None
+
+
+def _api_json_bytes(data) -> bytes:
+    """
+    Render `data` as today's `/api/0.1` views do (DRF's JSONRenderer: compact,
+    UTF-8), so the stats file matches the stats view's response (A16).
+    """
+    return JSONRenderer().render(data)
+
+
 def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip, prune)
     election_id: int,
     force: bool = False,
@@ -693,10 +754,10 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
     Publish an election's files and rewrite `elections.json` (A14, doc 15 §5.2).
 
     For a public election this writes a new version folder holding the points
-    file, card files and stalls file (A15), lists it in `elections.json`, then
-    prunes superseded folders. For a hidden or test election it deletes the
-    election's files and drops it from `elections.json` (round 161). Either
-    way the upcoming file is rewritten.
+    file, card files, stalls file (A15) and stats (A16), lists it in
+    `elections.json`, then prunes superseded folders. For a hidden or test
+    election it deletes the election's files and drops it from
+    `elections.json` (round 161). Either way the upcoming file is rewritten.
 
     Only the publish worker calls this: `elections.json` is rebuilt from
     Postgres each time, so a second writer with an older read could roll it
@@ -710,7 +771,8 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
 
     Args:
         election_id: the election to publish.
-        force: publish even when `published_version >= data_version`.
+        force: publish even when `published_version >= data_version` and the
+            last run didn't fail.
         sink: where to write; defaults to the `PUBLISH_SINK` setting.
         now: the publish time, for tests; defaults to now.
 
@@ -726,11 +788,17 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         stage_started = time.monotonic()
 
     version_read_at = timezone.now()
-    versions = Elections.objects.values("data_version", "published_version").get(
-        id=election_id
-    )
+    versions = Elections.objects.values(
+        "data_version", "published_version", "last_publish_error"
+    ).get(id=election_id)
     version = versions["data_version"]
-    if not force and versions["published_version"] >= version:
+    # A run that failed or was killed after recording its version (while pruning)
+    # left an error; its retry must run again, not skip.
+    if (
+        not force
+        and versions["published_version"] >= version
+        and not versions["last_publish_error"]
+    ):
         logger.info(
             json.dumps(
                 {
@@ -766,6 +834,9 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
             is_public = not (election.is_hidden or election.is_test)
             booths = _published_booths(election_id) if is_public else []
             stall_booths = _stall_booths(election_id) if is_public else {}
+            # Stats take about 0.1 s on a federal election, so they're built
+            # here, in the same snapshot as the booths (A16).
+            stats = _build_stats(election) if is_public else None
             listed = list(
                 Elections.objects.filter(is_hidden=False, is_test=False)
                 .exclude(id=election_id)
@@ -800,13 +871,32 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
                         pool.map(_brotli_json_bytes, uncompressed.values()),
                     )
                 )
+            if stats is not None:
+                version_files[publish_keys.STATS.format(**parts)] = brotli.compress(
+                    stats, quality=11
+                )
 
-        entries = [
-            _elections_json_entry(e, e.published_version, e.published_at)
-            for e in listed
-        ]
+        listed_stats = _listed_stats(sink)
+        entries = []
+        for e in listed:
+            e_parts = _folder_parts(e.id, e.published_version, e.published_at)
+            folder = "v{version}-{timestamp}".format(**e_parts)
+            # A folder the manifest doesn't list (after a staging refresh, or a
+            # crash before Postgres recorded the flip): look for its file.
+            has_stats = listed_stats.get((e.id, folder))
+            if has_stats is None:
+                has_stats = sink.get(publish_keys.STATS.format(**e_parts)) is not None
+            entries.append(
+                _elections_json_entry(
+                    e, e.published_version, e.published_at, has_stats=has_stats
+                )
+            )
         if is_public:
-            entries.append(_elections_json_entry(election, version, published_at))
+            entries.append(
+                _elections_json_entry(
+                    election, version, published_at, has_stats=stats is not None
+                )
+            )
         entries.sort(key=lambda entry: entry["id"])
 
         today = published_at.astimezone(PERTH).date()
@@ -851,7 +941,8 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
         }
         if is_public:
             Elections.objects.filter(id=election_id).update(
-                published_at=published_at, **recorded
+                published_at=published_at,
+                **{**recorded, "last_publish_error": PUBLISH_UNFINISHED},
             )
 
         # Prune: superseded versions of a public election (round 134); all of a
@@ -872,7 +963,9 @@ def publish_election(  # noqa: C901 (one ordered run: query, build, upload, flip
                 sink.delete(publish_keys.CURRENT_MAP_IMAGE)
         end_stage("prune")
 
-        if not is_public:
+        if is_public:
+            Elections.objects.filter(id=election_id).update(last_publish_error="")
+        else:
             Elections.objects.filter(id=election_id).update(
                 published_at=None, **recorded
             )
