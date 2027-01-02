@@ -255,10 +255,10 @@ def test_stall_can_be_read_with_its_own_link(stall):
     assert response.json()["name"] == "Test stall"
 
 
-def test_confirmation_hash_separates_the_stall_id_from_the_token(monkeypatch):
+def test_links_already_emailed_keep_working(monkeypatch):
+    """The signature was worked out separately, with openssl, for stall 712 and token 3456."""
     monkeypatch.setenv("SECRET_KEY", "test-not-secret")
 
-    assert make_confirmation_hash(1, "23") != make_confirmation_hash(12, "3")
-    assert make_confirmation_hash(12, "3") == generate_signature(
-        "test-not-secret", "12:3"
+    assert make_confirmation_hash(712, "3456") == (
+        "16e5c72b95de7f67d65b617de6e2dbc97c92f22ea6004eb60f335af677c3ce3e"
     )
