@@ -39,6 +39,8 @@ Load on **staging, then production, the same day, with the same file**, so they 
 
 **Federal:** once the election is called, refresh the overseas polling places (they may take a few days to appear), merge them with the official list, then load.
 
+**Fixing a polling place or stall with SQL:** afterwards, press **Republish** on that election in admin, then check the map. Django doesn't see SQL changes, so until then the site keeps the old details and `publish_status` still says it's up to date.
+
 ### Resize (the weekend before polling day)
 
 Resize the weekend before, to miss the peak. **NSW 2027:** use the sizes from D11's sizing load test (doc 20 D11). The history:
