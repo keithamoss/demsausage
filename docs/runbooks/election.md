@@ -41,6 +41,8 @@ Load on **staging, then production, the same day, with the same file**, so they 
 
 **Fixing a polling place or stall with SQL:** afterwards, press **Republish** on that election in admin, then check the map. Django doesn't see SQL changes, so until then the site keeps the old details and `publish_status` still says it's up to date.
 
+**Still to answer** (from the old federal checklist): "How did we pick up the wrong location stuff last time? We're not geocoding everything and then comparing are we? Or is it something vs the historical data?"
+
 ### Resize (the weekend before polling day)
 
 Resize the weekend before, to miss the peak. **NSW 2027:** use the sizes from D11's sizing load test (doc 20 D11). The history:
