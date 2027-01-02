@@ -111,7 +111,7 @@ def test_publish_writes_elections_json_and_upcoming(synthetic_small, sink):
     assert election.last_publish_error == ""
     assert record["version"] == 3
     # The points file, 3 card files for 300 booths, the stalls file and the two
-    # lists.
+    # lists. The map image comes later, from the screenshot job.
     assert record["booths"] == 300
     assert record["files_written"] == 7
     assert set(record["timings"]) == {"query", "build", "upload", "flip", "prune"}

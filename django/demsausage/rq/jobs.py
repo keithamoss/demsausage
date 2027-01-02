@@ -101,14 +101,31 @@ def task_force_publish_election(election_id):
 
 @job(
     "cache_hydration",
-    timeout=40,
+    # Starting Firefox, up to 30 seconds for the map, and 8 for the tiles.
+    timeout=90,
     meta={
         "_custom_job_name": "task_generate_election_map_screenshot_{election_id}",
         "_ensure_task_is_unique_in_scheduled_jobs": True,
     },
+    # Retried like a failed publish, so a new election isn't left without an
+    # image until its next publish.
+    retry=Retry(max=3, interval=[10, 30, 60]) if settings.PUBLISH_TO_SINK else None,
 )
 def task_generate_election_map_screenshot(election_id):
+    """
+    Render an election's map image.
+
+    With `PUBLISH_TO_SINK` on, `publish_election()` queues this after each
+    publish and it writes through the sink (`publish_map_screenshot()`, A24).
+    With it off, it writes memcached, as before.
+    """
     log_task_debug_info(get_current_job())
+
+    if settings.PUBLISH_TO_SINK:
+        from demsausage.app.sausage.publishing import publish_map_screenshot
+
+        publish_map_screenshot(election_id)
+        return
 
     from demsausage.app.models import Elections
     from demsausage.app.sausage.elections import (
